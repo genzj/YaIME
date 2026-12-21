@@ -10,3 +10,13 @@ local.properties
 third_party/fcitx5-prebuilt/
 test-artifacts/
 .DS_Store
+
+# Local release signing & key generation outputs (never commit private keys)
+.local-signing/
+*.p12
+*.jks
+*.keystore
+*.age
+*.agekey
+*-lineage.bin
+yaime-manifest-*.pem

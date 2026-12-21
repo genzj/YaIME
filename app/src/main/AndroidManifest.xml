@@ -44,5 +44,10 @@
             android:exported="false"
             android:label="@string/theme_settings_title" />
 
+        <activity
+            android:name=".settings.LicensesActivity"
+            android:exported="false"
+            android:label="@string/licenses_title" />
+
     </application>
 </manifest>

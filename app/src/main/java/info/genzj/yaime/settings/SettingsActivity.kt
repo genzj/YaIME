@@ -1,5 +1,7 @@
 package info.genzj.yaime.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -34,6 +36,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Minimal, modern Material 3 Settings & Onboarding activity for YaIME.
@@ -54,6 +57,10 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var themeVariantBadge: TextView
     private lateinit var themeSwatchStrip: LinearLayout
     private lateinit var heightSummaryText: TextView
+    private lateinit var aboutVersionText: TextView
+    private lateinit var aboutBuildBadge: TextView
+    private lateinit var aboutDetailsText: TextView
+    private lateinit var currentBuildInfo: AppBuildInfo
 
     private val sectionCards = mutableListOf<MaterialCardView>()
     private val sectionTitles = mutableListOf<TextView>()
@@ -375,6 +382,85 @@ class SettingsActivity : AppCompatActivity() {
         outlinedButtons.add(redeployBtn)
         rimeCard.addView(redeployBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
+        // --- 8. About, Build Provenance & Open-Source Licenses ---
+        val aboutCard = makeSectionCard(content, "关于与开源许可")
+        currentBuildInfo = BuildInfoProvider.createStaticInfo(this)
+
+        val aboutHeadline = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(6))
+        }
+        aboutVersionText = TextView(this).apply {
+            text = currentBuildInfo.headlineVersion()
+            textSize = 14.5f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        primaryTexts.add(aboutVersionText)
+
+        aboutBuildBadge = TextView(this).apply {
+            text = currentBuildInfo.buildBadgeLabel()
+            textSize = 11f
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+        }
+        aboutHeadline.addView(
+            aboutVersionText,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+        )
+        aboutHeadline.addView(
+            aboutBuildBadge,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+        aboutCard.addView(aboutHeadline)
+
+        aboutDetailsText = TextView(this).apply {
+            text = currentBuildInfo.formatSettingsDetails()
+            textSize = 12.5f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setPadding(0, 0, 0, dp(10))
+            setTextIsSelectable(true)
+        }
+        secondaryTexts.add(aboutDetailsText)
+        aboutCard.addView(aboutDetailsText)
+
+        val aboutButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val licensesBtn = MaterialButton(this).apply {
+            text = "开源许可与致谢"
+            setOnClickListener {
+                startActivity(Intent(this@SettingsActivity, LicensesActivity::class.java))
+            }
+        }
+        val copyBuildBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "复制版本信息"
+            setOnClickListener {
+                val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("YaIME Build Info", currentBuildInfo.formatClipboardReport()))
+                Toast.makeText(this@SettingsActivity, "已复制版本与构建信息", Toast.LENGTH_SHORT).show()
+            }
+        }
+        filledButtons.add(licensesBtn)
+        outlinedButtons.add(copyBuildBtn)
+        aboutButtons.addView(
+            licensesBtn,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) }
+        )
+        aboutButtons.addView(
+            copyBuildBtn,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        aboutCard.addView(aboutButtons)
+
+        uiScope.launch {
+            val (abi, sha256) = withContext(Dispatchers.IO) {
+                BuildInfoProvider.resolveNativeLibInfo(applicationContext)
+            }
+            currentBuildInfo = currentBuildInfo.copy(
+                nativeLibAbi = abi,
+                nativeLibSha256 = sha256 ?: "unavailable"
+            )
+            aboutDetailsText.text = currentBuildInfo.formatSettingsDetails()
+        }
+
         scroll.addView(content)
         rootView.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(rootView)
@@ -417,6 +503,11 @@ class SettingsActivity : AppCompatActivity() {
         themeSummaryText.text = spec.displayName
         themeVariantBadge.text = "${spec.variantLabel(isDark)} · ${if (isDark) "深色" else "浅色"}"
         SettingsThemeStyler.styleBadgePill(themeVariantBadge, palette, accent = false)
+        SettingsThemeStyler.styleBadgePill(
+            aboutBuildBadge,
+            palette,
+            accent = currentBuildInfo.isOfficialRelease && !currentBuildInfo.isDebugBuild
+        )
         SettingsThemeStyler.populateSwatchStrip(
             container = themeSwatchStrip,
             previewPalette = palette,

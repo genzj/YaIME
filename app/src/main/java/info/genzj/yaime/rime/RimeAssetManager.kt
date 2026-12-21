@@ -75,6 +75,11 @@ class RimeAssetManager(private val context: Context) {
         return assetVersionRaw.lines().filter { it.isNotBlank() }.getOrElse(1) { "unknown" }
     }
 
+    fun readBundledRimeAssetsHash(): String {
+        val assetVersionRaw = readAssetText("rime/rime_version.txt") ?: return "unknown"
+        return assetVersionRaw.lines().filter { it.isNotBlank() }.getOrElse(0) { "unknown" }
+    }
+
     private fun readAssetText(assetPath: String): String? {
         return runCatching {
             context.assets.open(assetPath).bufferedReader(Charsets.UTF_8).use { it.readText() }

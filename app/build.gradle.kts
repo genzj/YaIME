@@ -5,7 +5,89 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
+fun resolveGitHeadSha(repoDir: File): String = runCatching {
+    val dotGit = File(repoDir, ".git")
+    val gitDir = when {
+        dotGit.isDirectory -> dotGit
+        dotGit.isFile -> {
+            val line = dotGit.readText().trim()
+            if (!line.startsWith("gitdir:")) error("Invalid .git file")
+            val target = line.removePrefix("gitdir:").trim()
+            val f = File(target)
+            if (f.isAbsolute) f else File(repoDir, target).canonicalFile
+        }
+        else -> error("Missing .git metadata")
+    }
+    val headText = File(gitDir, "HEAD").readText().trim()
+    val fullSha = if (headText.startsWith("ref:")) {
+        val refName = headText.removePrefix("ref:").trim()
+        val refFile = File(gitDir, refName)
+        if (refFile.isFile) {
+            refFile.readText().trim()
+        } else {
+            File(gitDir, "packed-refs").readLines()
+                .map { it.trim() }
+                .firstOrNull { !it.startsWith("#") && it.endsWith(" $refName") }
+                ?.substringBefore(' ')
+                ?: error("Unresolved ref $refName")
+        }
+    } else {
+        headText
+    }
+    fullSha.take(12)
+}.getOrDefault("unknown")
+
+fun isGitWorktreeDirty(repoDir: File): Boolean = runCatching {
+    val process = ProcessBuilder("git", "-C", repoDir.absolutePath, "status", "--porcelain", "--untracked-files=no")
+        .redirectErrorStream(true)
+        .start()
+    val output = process.inputStream.bufferedReader().use { it.readText() }.trim()
+    process.waitFor() == 0 && output.isNotEmpty()
+}.getOrDefault(false)
+
+fun readLockfileRef(lockFile: File): String = runCatching {
+    lockFile.readLines()
+        .map { it.trim() }
+        .firstOrNull { !it.startsWith("#") && it.startsWith("ref=") }
+        ?.substringAfter("ref=")
+        ?.trim()
+        ?.take(12)
+        ?: "unknown"
+}.getOrDefault("unknown")
+
+fun String.escapeForBuildConfig(): String =
+    replace("\\", "\\\\").replace("\"", "\\\"")
+
+val baseVersionName = (findProperty("yaimeVersionName") as String?)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: "0.1.0"
+val baseVersionCode = (findProperty("yaimeVersionCode") as String?)
+    ?.trim()
+    ?.toIntOrNull()
+    ?: 1
+val isOfficialRelease = (findProperty("yaimeOfficialRelease") as String?)
+    ?.equals("true", ignoreCase = true) == true
+val enableAbiSplits = (findProperty("yaimeEnableAbiSplits") as String?)
+    ?.equals("true", ignoreCase = true) == true
+val signReleaseWithDebug = (findProperty("yaimeSignReleaseWithDebug") as String?)
+    ?.equals("true", ignoreCase = true) == true
+
+val yaimeGitShaShort = resolveGitHeadSha(rootProject.projectDir)
+val yaimeGitDirty = !isOfficialRelease && isGitWorktreeDirty(rootProject.projectDir)
+val yaimeGitShaDisplay = if (yaimeGitDirty) "${yaimeGitShaShort}-dirty" else yaimeGitShaShort
+val computedVersionName = if (isOfficialRelease) {
+    baseVersionName
+} else {
+    val dirtySuffix = if (yaimeGitDirty) ".dirty" else ""
+    "${baseVersionName}-local+${yaimeGitShaShort.take(7)}$dirtySuffix"
+}
+
+val librimePrebuiltSha = readLockfileRef(rootProject.file("third_party/fcitx5-prebuilt.lock"))
+val rimeIceSha = resolveGitHeadSha(rootProject.file("rime-data/upstream-rime-ice"))
+
 val rimeAssetsDir = layout.buildDirectory.dir("generated/rime-assets")
+val legalAssetsDir = layout.buildDirectory.dir("generated/legal-assets")
 
 val prepareRimeAssets by tasks.registering {
     val upstreamDir = rootProject.layout.projectDirectory.dir("rime-data/upstream-rime-ice")
@@ -80,40 +162,29 @@ val prepareRimeAssets by tasks.registering {
             manifestLines.add(relPath)
         }
         val hash = digest.digest().joinToString("") { "%02x".format(it) }
-        val upstreamSha = runCatching {
-            val dotGit = File(upstreamRoot, ".git")
-            val gitDir = when {
-                dotGit.isDirectory -> dotGit
-                dotGit.isFile -> {
-                    val line = dotGit.readText().trim()
-                    if (!line.startsWith("gitdir:")) error("Invalid .git file")
-                    val target = line.removePrefix("gitdir:").trim()
-                    val f = File(target)
-                    if (f.isAbsolute) f else File(upstreamRoot, target).canonicalFile
-                }
-                else -> error("Missing .git metadata")
-            }
-            val headText = File(gitDir, "HEAD").readText().trim()
-            val fullSha = if (headText.startsWith("ref:")) {
-                val refName = headText.removePrefix("ref:").trim()
-                val refFile = File(gitDir, refName)
-                if (refFile.isFile) {
-                    refFile.readText().trim()
-                } else {
-                    File(gitDir, "packed-refs").readLines()
-                        .map { it.trim() }
-                        .firstOrNull { !it.startsWith("#") && it.endsWith(" $refName") }
-                        ?.substringBefore(' ')
-                        ?: error("Unresolved ref $refName")
-                }
-            } else {
-                headText
-            }
-            fullSha.take(12)
-        }.getOrDefault("unknown")
+        val upstreamSha = resolveGitHeadSha(upstreamRoot)
 
         File(targetRimeDir, "rime_version.txt").writeText("$hash\n$upstreamSha\n")
         File(targetRimeDir, "rime_files.txt").writeText(manifestLines.joinToString("\n") + "\n")
+    }
+}
+
+val prepareLegalAssets by tasks.registering {
+    val rootLicense = rootProject.layout.projectDirectory.file("LICENSE")
+    val thirdPartyLicenses = rootProject.layout.projectDirectory.file("THIRD_PARTY_LICENSES.md")
+    val outDir = legalAssetsDir
+
+    inputs.file(rootLicense)
+    inputs.file(thirdPartyLicenses)
+    outputs.dir(outDir)
+
+    doLast {
+        val targetLegalDir = outDir.get().dir("legal").asFile
+        targetLegalDir.deleteRecursively()
+        targetLegalDir.mkdirs()
+
+        rootLicense.asFile.copyTo(File(targetLegalDir, "LICENSE"), overwrite = true)
+        thirdPartyLicenses.asFile.copyTo(File(targetLegalDir, "THIRD_PARTY_LICENSES.md"), overwrite = true)
     }
 }
 
@@ -126,11 +197,19 @@ android {
         applicationId = "info.genzj.yaime"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = baseVersionCode
+        versionName = computedVersionName
 
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        buildConfigField("boolean", "IS_OFFICIAL_RELEASE", isOfficialRelease.toString())
+        buildConfigField("String", "BASE_VERSION_NAME", "\"${baseVersionName.escapeForBuildConfig()}\"")
+        buildConfigField("String", "YAIME_GIT_SHA", "\"${yaimeGitShaDisplay.escapeForBuildConfig()}\"")
+        buildConfigField("String", "LIBRIME_PREBUILT_SHA", "\"${librimePrebuiltSha.escapeForBuildConfig()}\"")
+        buildConfigField("String", "RIME_ICE_SHA", "\"${rimeIceSha.escapeForBuildConfig()}\"")
+
+        if (!enableAbiSplits) {
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            }
         }
 
         externalNativeBuild {
@@ -142,6 +221,26 @@ android {
                 )
             }
         }
+    }
+
+    if (enableAbiSplits) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a", "armeabi-v7a", "x86_64")
+                isUniversalApk = true
+            }
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 
     signingConfigs {
@@ -160,7 +259,11 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
+                ?: if (signReleaseWithDebug) signingConfigs.getByName("debug") else null
+            ndk {
+                debugSymbolLevel = "SYMBOL_TABLE"
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -187,6 +290,7 @@ android {
     sourceSets {
         getByName("main") {
             assets.srcDir(rimeAssetsDir)
+            assets.srcDir(legalAssetsDir)
         }
     }
 
@@ -198,7 +302,7 @@ android {
 }
 
 tasks.named("preBuild") {
-    dependsOn(prepareRimeAssets)
+    dependsOn(prepareRimeAssets, prepareLegalAssets)
 }
 
 dependencies {

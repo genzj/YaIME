@@ -1,0 +1,292 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing Git release tag (e.g. v0.1.0)'
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify Tag, Schemas & Unit Tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      release_tag: ${{ steps.tag_check.outputs.release_tag }}
+      release_version: ${{ steps.tag_check.outputs.release_version }}
+      is_prerelease: ${{ steps.tag_check.outputs.is_prerelease }}
+
+    steps:
+      - name: Resolve target release tag
+        id: resolve
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout exact release tag (with rime-ice submodule)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ steps.resolve.outputs.tag }}
+          submodules: true
+          fetch-depth: 1
+
+      - name: Validate SemVer tag matches app/build.gradle.kts versionName
+        id: tag_check
+        run: |
+          TAG="${{ steps.resolve.outputs.tag }}"
+          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
+            echo "Error: Tag '$TAG' does not match vMAJOR.MINOR.PATCH[-prerelease]" >&2
+            exit 1
+          fi
+          VERSION="${BASH_REMATCH[1]}"
+          GRADLE_VER="$(awk '/val baseVersionName/,/\?:/' app/build.gradle.kts | grep -oE '"[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?"' | tr -d '"' | head -n 1)"
+          if [ "$VERSION" != "$GRADLE_VER" ]; then
+            echo "Error: Tag version ($VERSION) does not match app/build.gradle.kts baseVersionName ($GRADLE_VER)" >&2
+            exit 1
+          fi
+          IS_PRE="false"
+          if [[ "$VERSION" == *-* ]]; then
+            IS_PRE="true"
+          fi
+          echo "release_tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "release_version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=$IS_PRE" >> "$GITHUB_OUTPUT"
+          echo "Validated tag $TAG == version $VERSION (prerelease=$IS_PRE)"
+
+      - name: Install host librime for Tier 1 schema verification
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends librime-dev librime-bin g++
+
+      - name: Tier 1 — Verify RIME overlay schemas
+        run: python3 scripts/verify_rime_schemas.py
+
+      - name: Set up JDK 17 for unit tests & lint
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Tier 2 — Run JVM unit tests and release lint
+        run: ./gradlew testDebugUnitTest lintRelease --no-daemon --stacktrace
+
+  build-sign-publish:
+    name: Build, Hybrid PQC Sign & Draft Release
+    needs: verify
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+
+    steps:
+      - name: Checkout exact release tag (with rime-ice submodule)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.verify.outputs.release_tag }}
+          submodules: true
+          fetch-depth: 1
+
+      - name: Fetch pinned prebuilt librime (strict lockfile SHA)
+        run: ./scripts/fetch_librime_prebuilt.sh
+
+      - name: Install Android NDK, CMake & Build-Tools 37 (v3.2 PQC apksigner)
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;28.0.13004108" \
+            "cmake;3.22.1" \
+            "build-tools;37.0.0"
+
+      - name: Set up JDK 17 for Gradle / AGP 8.9 release build
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Build unsigned release AAB (all ABIs + native symbol table)
+        run: |
+          ./gradlew bundleRelease \
+            -PyaimeOfficialRelease=true \
+            --no-daemon --no-build-cache --stacktrace
+
+      - name: Build 4 unsigned release APKs (arm64-v8a, armeabi-v7a, x86_64, universal)
+        run: |
+          ./gradlew assembleRelease \
+            -PyaimeOfficialRelease=true \
+            -PyaimeEnableAbiSplits=true \
+            --no-daemon --no-build-cache --stacktrace
+
+      - name: Set up JDK 25 for APK Signature Scheme v3.2 (ML-DSA-65)
+        id: java_pqc
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Verify OpenSSL 3.5+ ML-DSA-87 capability
+        run: |
+          openssl version
+          openssl list -signature-algorithms | grep -qi "ML-DSA-87"
+
+      - name: Decode signing secrets into restricted temp directory
+        env:
+          YAIME_PLAY_UPLOAD_KS_B64: ${{ secrets.YAIME_PLAY_UPLOAD_KS_B64 }}
+          YAIME_DIRECT_STANDALONE_KS_B64: ${{ secrets.YAIME_DIRECT_STANDALONE_KS_B64 }}
+          YAIME_DIRECT_HYBRID_KS_B64: ${{ secrets.YAIME_DIRECT_HYBRID_KS_B64 }}
+          YAIME_DIRECT_CLASSICAL_LINEAGE_B64: ${{ secrets.YAIME_DIRECT_CLASSICAL_LINEAGE_B64 }}
+          YAIME_DIRECT_PQC_LINEAGE_B64: ${{ secrets.YAIME_DIRECT_PQC_LINEAGE_B64 }}
+          YAIME_MANIFEST_MLDSA87_KEY_B64: ${{ secrets.YAIME_MANIFEST_MLDSA87_KEY_B64 }}
+        run: |
+          umask 077
+          SIGN_DIR="$RUNNER_TEMP/yaime-signing"
+          mkdir -p "$SIGN_DIR"
+          chmod 700 "$SIGN_DIR"
+          printf '%s' "$YAIME_PLAY_UPLOAD_KS_B64" | base64 -d > "$SIGN_DIR/yaime-play-upload.p12"
+          printf '%s' "$YAIME_DIRECT_STANDALONE_KS_B64" | base64 -d > "$SIGN_DIR/yaime-direct-standalone.p12"
+          printf '%s' "$YAIME_DIRECT_HYBRID_KS_B64" | base64 -d > "$SIGN_DIR/yaime-direct-hybrid.p12"
+          printf '%s' "$YAIME_DIRECT_CLASSICAL_LINEAGE_B64" | base64 -d > "$SIGN_DIR/classical-lineage.bin"
+          printf '%s' "$YAIME_DIRECT_PQC_LINEAGE_B64" | base64 -d > "$SIGN_DIR/pqc-lineage.bin"
+          printf '%s' "$YAIME_MANIFEST_MLDSA87_KEY_B64" | base64 -d > "$SIGN_DIR/yaime-manifest-mldsa87.enc.pem"
+          chmod 600 "$SIGN_DIR"/*
+
+      - name: Sign 4 APKs (APK Sig v3.2 Hybrid ML-DSA-65) & AAB (Play Upload Key)
+        env:
+          JAVA_HOME_PQC: ${{ steps.java_pqc.outputs.path }}
+          ANDROID_BUILD_TOOLS_DIR: ${{ env.ANDROID_HOME }}/build-tools/37.0.0
+          TAG: ${{ needs.verify.outputs.release_tag }}
+          YAIME_PLAY_UPLOAD_KS: ${{ runner.temp }}/yaime-signing/yaime-play-upload.p12
+          YAIME_PLAY_UPLOAD_PASS: ${{ secrets.YAIME_PLAY_UPLOAD_PASS }}
+          YAIME_DIRECT_STANDALONE_KS: ${{ runner.temp }}/yaime-signing/yaime-direct-standalone.p12
+          YAIME_DIRECT_STANDALONE_PASS: ${{ secrets.YAIME_DIRECT_STANDALONE_PASS }}
+          YAIME_DIRECT_HYBRID_KS: ${{ runner.temp }}/yaime-signing/yaime-direct-hybrid.p12
+          YAIME_DIRECT_HYBRID_PASS: ${{ secrets.YAIME_DIRECT_HYBRID_PASS }}
+          YAIME_DIRECT_CLASSICAL_LINEAGE: ${{ runner.temp }}/yaime-signing/classical-lineage.bin
+          YAIME_DIRECT_PQC_LINEAGE: ${{ runner.temp }}/yaime-signing/pqc-lineage.bin
+          YAIME_MANIFEST_MLDSA87_KEY: ${{ runner.temp }}/yaime-signing/yaime-manifest-mldsa87.enc.pem
+          YAIME_MANIFEST_MLDSA87_PASS: ${{ secrets.YAIME_MANIFEST_MLDSA87_PASS }}
+        run: |
+          mkdir -p release-dist play-artifacts
+          APK_IN_DIR="app/build/outputs/apk/release"
+
+          for abi in arm64-v8a armeabi-v7a x86_64 universal; do
+            ./scripts/release/sign_apk_v32.sh \
+              "$APK_IN_DIR/app-${abi}-release-unsigned.apk" \
+              "release-dist/YaIME-${TAG}-${abi}.apk"
+          done
+
+          ./scripts/release/sign_aab_upload.sh \
+            "app/build/outputs/bundle/release/app-release.aab" \
+            "play-artifacts/YaIME-${TAG}-play-upload.aab"
+
+          cp app/build/outputs/mapping/release/mapping.txt "play-artifacts/YaIME-${TAG}-mapping.txt"
+          if [ -f app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip ]; then
+            cp app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip \
+              "play-artifacts/YaIME-${TAG}-native-debug-symbols.zip"
+          fi
+
+          # Generate SHA256SUMS (covers all 4 GitHub Release APKs + signed header with AAB & source SHAs)
+          GIT_SHA="$(git rev-parse HEAD)"
+          RIME_ICE_SHA="$(git -C rime-data/upstream-rime-ice rev-parse HEAD)"
+          PREBUILT_SHA="$(awk -F= '/^ref=/{print $2}' third_party/fcitx5-prebuilt.lock)"
+          AAB_SHA256="$(sha256sum "play-artifacts/YaIME-${TAG}-play-upload.aab" | awk '{print $1}')"
+          {
+            echo "# YaIME Release Checksums"
+            echo "# Tag: ${TAG}"
+            echo "# Git-Commit: ${GIT_SHA}"
+            echo "# Rime-ICE-Commit: ${RIME_ICE_SHA}"
+            echo "# LibRime-Prebuilt-Commit: ${PREBUILT_SHA}"
+            echo "# Play-Upload-AAB-SHA256: ${AAB_SHA256}  YaIME-${TAG}-play-upload.aab"
+            echo "# Built-UTC: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            (cd release-dist && sha256sum YaIME-${TAG}-*.apk)
+          } > release-dist/SHA256SUMS
+
+          # Sign SHA256SUMS with OpenSSL 3.5+ ML-DSA-87 (FIPS 204)
+          openssl pkeyutl -sign \
+            -inkey "$YAIME_MANIFEST_MLDSA87_KEY" \
+            -passin env:YAIME_MANIFEST_MLDSA87_PASS \
+            -rawin \
+            -in release-dist/SHA256SUMS \
+            -out release-dist/SHA256SUMS.mldsa87.sig
+
+          # Gatekeeper audit before publishing anything
+          PUB_KEY="docs/release/yaime-release-mldsa87.pub.pem"
+          if [ ! -f "$PUB_KEY" ]; then
+            echo "Error: Missing committed public key $PUB_KEY. Commit the public key from offline keygen before releasing." >&2
+            exit 1
+          fi
+
+          ./scripts/release/verify_release_artifacts.sh \
+            --apk "release-dist/YaIME-${TAG}-arm64-v8a.apk" \
+            --apk "release-dist/YaIME-${TAG}-armeabi-v7a.apk" \
+            --apk "release-dist/YaIME-${TAG}-x86_64.apk" \
+            --apk "release-dist/YaIME-${TAG}-universal.apk" \
+            --aab "play-artifacts/YaIME-${TAG}-play-upload.aab" \
+            --sig "release-dist/SHA256SUMS.mldsa87.sig" \
+            --pub "$PUB_KEY" \
+            --checksums "release-dist/SHA256SUMS"
+
+      - name: Attest SLSA Build Provenance for signed APKs & AAB
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release-dist/YaIME-${{ needs.verify.outputs.release_tag }}-arm64-v8a.apk
+            release-dist/YaIME-${{ needs.verify.outputs.release_tag }}-armeabi-v7a.apk
+            release-dist/YaIME-${{ needs.verify.outputs.release_tag }}-x86_64.apk
+            release-dist/YaIME-${{ needs.verify.outputs.release_tag }}-universal.apk
+            play-artifacts/YaIME-${{ needs.verify.outputs.release_tag }}-play-upload.aab
+
+      - name: Upload Play Store AAB & debug symbols as workflow artifact (90d)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: yaime-play-store-${{ needs.verify.outputs.release_tag }}
+          path: play-artifacts/
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Create Draft GitHub Release
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        with:
+          tag_name: ${{ needs.verify.outputs.release_tag }}
+          name: YaIME ${{ needs.verify.outputs.release_tag }}
+          draft: true
+          prerelease: ${{ needs.verify.outputs.is_prerelease == 'true' }}
+          generate_release_notes: true
+          files: |
+            release-dist/YaIME-${{ needs.verify.outputs.release_tag }}-arm64-v8a.apk
+            release-dist/YaIME-${{ needs.verify.outputs.release_tag }}-armeabi-v7a.apk
+            release-dist/YaIME-${{ needs.verify.outputs.release_tag }}-x86_64.apk
+            release-dist/YaIME-${{ needs.verify.outputs.release_tag }}-universal.apk
+            release-dist/SHA256SUMS
+            release-dist/SHA256SUMS.mldsa87.sig
+            LICENSE
+            THIRD_PARTY_LICENSES.md
+
+      - name: Shred temporary signing key material
+        if: always()
+        run: |
+          SIGN_DIR="$RUNNER_TEMP/yaime-signing"
+          if [ -d "$SIGN_DIR" ]; then
+            find "$SIGN_DIR" -type f -exec shred -u {} + || true
+            rmdir "$SIGN_DIR" || true
+          fi

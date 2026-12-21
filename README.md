@@ -56,3 +56,10 @@ YaIME includes a KVM-accelerated Android 15 (API 35 x86_64) AVD test environment
 python3 tests/e2e/run_e2e.py --scenario all           # Run E2E scenarios & capture PNG checkpoints
 ./scripts/avd_session.sh stop                         # Stop AVD cleanly
 ```
+
+## Releases, Verification & License
+
+- **License**: GNU General Public License v3.0 ([LICENSE](LICENSE)) — see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) (also viewable inside **YaIME Settings → 开源许可与致谢**) for bundled libraries, wordlists, and color palette credits.
+- **Release Procedure (Maintainers)**: [docs/release/RELEASE_PROCEDURE.md](docs/release/RELEASE_PROCEDURE.md)
+- **Verifying Official Releases (Post-Quantum ML-DSA & SLSA)**: [docs/release/VERIFYING_RELEASES.md](docs/release/VERIFYING_RELEASES.md)
+- **Local Release Testing (Contributors)**: [docs/release/LOCAL_RELEASE_TESTING.md](docs/release/LOCAL_RELEASE_TESTING.md)
