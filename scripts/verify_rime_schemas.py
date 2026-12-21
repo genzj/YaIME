@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""
+Host-side verification script for YaIME Rime-ICE overlay schemas.
+Stages upstream rime-ice + yaime-overlay, runs rime_deployer --build,
+and verifies candidate outputs + real pinyin comments via host librime.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+UPSTREAM = ROOT / "rime-data" / "upstream-rime-ice"
+OVERLAY = ROOT / "rime-data" / "yaime-overlay"
+
+CPP_VERIFIER = r"""
+#include <rime_api.h>
+#include <cstring>
+#include <iostream>
+#include <string>
+#include <vector>
+
+struct TestCase {
+    std::string schema;
+    std::string keys;
+    std::string expected_text;
+    std::string expected_comment_substr;
+};
+
+int main(int argc, char** argv) {
+    if (argc < 3) {
+        std::cerr << "Usage: verifier <shared_dir> <user_dir>\n";
+        return 2;
+    }
+    RimeApi* api = rime_get_api();
+    RIME_STRUCT(RimeTraits, traits);
+    traits.shared_data_dir = argv[1];
+    traits.user_data_dir = argv[2];
+    traits.distribution_name = "YaIME-Test";
+    traits.distribution_code_name = "yaime-test";
+    traits.distribution_version = "0.1.0";
+    traits.app_name = "rime.yaime_test";
+    traits.min_log_level = 2; // ERROR only
+    traits.log_dir = "";
+
+    api->setup(&traits);
+    api->initialize(&traits);
+    if (api->start_maintenance(True)) {
+        api->join_maintenance_thread();
+    }
+
+    RimeSessionId sid = api->create_session();
+    if (!sid) {
+        std::cerr << "Failed to create Rime session\n";
+        api->finalize();
+        return 1;
+    }
+
+    std::vector<TestCase> tests = {
+        // Baidu Luanxu 17 Pinyin checks
+        {"yaime_luanxu17", "ztgm", "中国", "zhong guo"},
+        {"yaime_luanxu17", "bl", "白", "bai"},
+        {"yaime_luanxu17", "ql", "爱", "ai"},       // zero-initial Q~ + ai(L)
+        {"yaime_luanxu17", "qn", "安", "an"},       // zero-initial Q~ + an(N)
+        {"yaime_luanxu17", "qt", "二", "er"},       // zero-initial Q~ + er(T)
+        {"yaime_luanxu17", "jd", "居", "ju"},       // j + u(D)
+        {"yaime_luanxu17", "jx", "卷", "juan"},     // j + uan(X)
+        {"yaime_luanxu17", "lx", "绿", "lü"},       // l + v(X) -> formatted ü
+        {"yaime_luanxu17", "hsyy", "拼音", "pin yin"}, // p(H)+in(S) y(Y)+in(S) -> wait: hs + ys!
+        // English 9-key T9 checks
+        {"yaime_en_t9", "43556", "hello", ""},
+        {"yaime_en_t9", "96753", "world", ""},
+        // English 26-key QWERTY checks
+        {"yaime_en_qwerty", "android", "android", ""},
+    };
+    // Fix pinyin test case: p(H)+in(S) + y(Y)+in(S) = hsys
+    tests[8].keys = "hsys";
+
+    int failures = 0;
+    std::string current_schema;
+    for (const auto& tc : tests) {
+        if (current_schema != tc.schema) {
+            if (!api->select_schema(sid, tc.schema.c_str())) {
+                std::cerr << "[FAIL] Could not select schema: " << tc.schema << "\n";
+                failures++;
+                continue;
+            }
+            current_schema = tc.schema;
+        }
+        api->clear_composition(sid);
+        api->simulate_key_sequence(sid, tc.keys.c_str());
+
+        RIME_STRUCT(RimeContext, ctx);
+        bool found = false;
+        std::string matched_comment;
+        std::vector<std::string> top_preview;
+        if (api->get_context(sid, &ctx)) {
+            RimeCandidateListIterator it;
+            if (api->candidate_list_begin(sid, &it)) {
+                int count = 0;
+                while (api->candidate_list_next(&it) && count < 30) {
+                    std::string text = it.candidate.text ? it.candidate.text : "";
+                    std::string comment = it.candidate.comment ? it.candidate.comment : "";
+                    if (count < 6) {
+                        top_preview.push_back(text + "(" + comment + ")");
+                    }
+                    if (text == tc.expected_text) {
+                        if (tc.expected_comment_substr.empty() ||
+                            comment.find(tc.expected_comment_substr) != std::string::npos) {
+                            found = true;
+                            matched_comment = comment;
+                            break;
+                        }
+                    }
+                    count++;
+                }
+                api->candidate_list_end(&it);
+            }
+            api->free_context(&ctx);
+        }
+
+        if (found) {
+            std::cout << "[PASS] " << tc.schema << " '" << tc.keys << "' -> "
+                      << tc.expected_text << " [" << matched_comment << "]\n";
+        } else {
+            std::cerr << "[FAIL] " << tc.schema << " '" << tc.keys << "' expected '"
+                      << tc.expected_text << "' (comment~'" << tc.expected_comment_substr
+                      << "'). Top candidates: ";
+            for (const auto& p : top_preview) std::cerr << p << " ";
+            std::cerr << "\n";
+            failures++;
+        }
+    }
+
+    api->destroy_session(sid);
+    api->finalize();
+    return failures == 0 ? 0 : 1;
+}
+"""
+
+
+def stage_rime_dir(target: Path) -> None:
+    if not UPSTREAM.exists():
+        raise RuntimeError(f"Upstream rime-ice missing at {UPSTREAM}")
+    for rel in ("cn_dicts", "en_dicts", "opencc", "lua"):
+        src = UPSTREAM / rel
+        if src.exists():
+            shutil.copytree(src, target / rel, dirs_exist_ok=True)
+    for rel in (
+        "default.yaml",
+        "rime_ice.dict.yaml",
+        "melt_eng.dict.yaml",
+        "symbols_v.yaml",
+        "custom_phrase.txt",
+    ):
+        src = UPSTREAM / rel
+        if src.exists():
+            shutil.copy2(src, target / rel)
+    shutil.copytree(OVERLAY, target, dirs_exist_ok=True)
+
+
+def main() -> int:
+    with tempfile.TemporaryDirectory(prefix="yaime_rime_verify_") as tmp:
+        tmp_path = Path(tmp)
+        shared_dir = tmp_path / "shared"
+        user_dir = tmp_path / "user"
+        shared_dir.mkdir()
+        user_dir.mkdir()
+
+        stage_rime_dir(shared_dir)
+        # Copy default.custom.yaml into user_dir as well (standard Rime deploy layout)
+        shutil.copy2(OVERLAY / "default.custom.yaml", user_dir / "default.custom.yaml")
+
+        print("Running rime_deployer --build ...")
+        dep = subprocess.run(
+            ["rime_deployer", "--build", str(user_dir), str(shared_dir)],
+            capture_output=True,
+            text=True,
+        )
+        if dep.returncode != 0:
+            print(dep.stdout)
+            print(dep.stderr, file=sys.stderr)
+            print("rime_deployer failed!", file=sys.stderr)
+            return dep.returncode
+
+        compiler = shutil.which("g++") or shutil.which("clang++")
+        if not compiler:
+            print("No C++ compiler on host; rime_deployer succeeded, skipping live query assertions.")
+            return 0
+
+        src_cpp = tmp_path / "verifier.cpp"
+        bin_path = tmp_path / "verifier"
+        src_cpp.write_text(CPP_VERIFIER, encoding="utf-8")
+        comp = subprocess.run(
+            [compiler, "-std=c++17", str(src_cpp), "-lrime", "-o", str(bin_path)],
+            capture_output=True,
+            text=True,
+        )
+        if comp.returncode != 0:
+            print(comp.stderr, file=sys.stderr)
+            return comp.returncode
+
+        print("Running live librime schema assertions ...")
+        res = subprocess.run([str(bin_path), str(shared_dir), str(user_dir)])
+        return res.returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

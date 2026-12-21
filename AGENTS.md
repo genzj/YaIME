@@ -1,0 +1,94 @@
+# YaIME (Yet Another IME) — Agent Engineering Guide
+
+This file provides project context, architectural invariants, and the iterative development and testing methodology for future agent sessions working in `/home/genzj/proj/yaime`.
+
+## 1. Project Overview
+
+- **App / Namespace**: **YaIME (Yet Another IME)** · `info.genzj.yaime`
+- **Target**: Modern, lightweight, native Android Chinese **Baidu Luanxu 17 Pinyin (百度乱序17拼音)** IME (`minSdk 26`, `targetSdk 35`, `compileSdk 36`).
+- **Engine & Word Library**: **RIME (`librime` 1.16.1 + merged `librime-lua`)** compiled into `libyaime_rime.so` (`arm64-v8a`, `armeabi-v7a`, `x86_64`) + **Rime-ICE (`iDvel/rime-ice`)**.
+- **Design Rules**:
+  - Keep dependencies minimal and native (Kotlin, AndroidX, Material 3, Coroutines — avoid bloated or unsafe third-party libraries).
+  - Keyboard surface uses pure native Android `View`/`Canvas` rendering and a pure-Kotlin gesture state machine for sub-frame latency and zero Compose-in-IME lifecycle workarounds.
+  - Keep the feature set focused and clean; avoid unrequested aesthetic bloat.
+
+## 2. Repository Map
+
+```text
+app/src/main/
+├── cpp/                            # CMakeLists.txt + yaime_rime_jni.cpp (C++17 JNI bridge)
+└── java/info/genzj/yaime/
+    ├── ime/YaImeService.kt         # InputMethodService, window insets, InputConnection routing
+    ├── rime/                       # RimeNative, RimeEngine (single-threaded), RimeAssetManager, RealPinyinFormatter
+    ├── keyboard/
+    │   ├── model/KeySpec.kt        # Normalized [0..1] key rects, KeyAction, InputMode
+    │   ├── layouts/                # Luanxu17Layouts (Uniform 6-col & Split 3+3), EnglishLayouts (26 & T9), Numpad9Layout, SymbolCatalog
+    │   └── gesture/                # KeyGestureDetector (pure Kotlin, JVM unit-testable)
+    ├── ui/                         # KeyboardView, KeyPopupOverlayView, CandidateBarView, ExpandedCandidateView, SymbolPanelView, HeightResizeBarView, KeyboardThemePalette
+    ├── haptics/HapticController.kt # VibrationEffect.Composition primitives + API 26-29 fallbacks
+    ├── prefs/ImePreferences.kt     # SharedPreferences + StateFlow<ImeSettings>
+    └── settings/                   # SettingsActivity, HeightPreviewActivity (reuses KeyboardView)
+app/src/debug/                      # Debug-only ImeTestHarnessActivity (never in release builds)
+rime-data/
+├── upstream-rime-ice/              # IMMUTABLE upstream iDvel/rime-ice (gitignored; pinned in rime-ice.lock)
+└── yaime-overlay/                  # YaIME schemas (default.custom, yaime_luanxu17, yaime_en_t9, yaime_en_qwerty)
+third_party/fcitx5-prebuilt/        # Prebuilt static Android librime + deps (fetched via script)
+scripts/                            # update_rime_ice.sh, fetch_librime_prebuilt.sh, verify_rime_schemas.py, avd_setup.sh, avd_session.sh, avd_ctl.py, avd_driver.py
+tests/e2e/run_e2e.py                # Baseline AVD E2E + visual-loopback suite
+.agents/skills/yaime-avd-e2e/       # Project-level skill for autonomous AVD E2E testing & triage
+```
+
+## 3. Architectural Invariants & Critical Gotchas
+
+1. **Never edit `rime-data/upstream-rime-ice/`**: All YaIME schema customizations live in `rime-data/yaime-overlay/`. Update upstream via `./scripts/update_rime_ice.sh`, which pulls upstream, updates `rime-data/rime-ice.lock`, and validates merged schemas on host.
+2. **Explicit `translator/prism`**: Any overlay schema mounting an upstream dictionary (`rime_ice`, `melt_eng`) MUST set `translator/prism: <schema_id>` so RIME compiles a dedicated prism for that schema's `speller/algebra`.
+3. **Single-threaded `librime` access**: All JNI calls to `RimeNative` MUST go through `RimeEngine`'s single-threaded `rimeDispatcher`. Never invoke `RimeNative` concurrently.
+4. **Whole-archive static linking**: `CMakeLists.txt` links `librime.a` with `-Wl,--whole-archive` so `RIME_MODULE_INITIALIZER` constructors (`core`, `dict`, `gears`, `lua`) are retained.
+5. **Android 15 Edge-to-Edge & IME Window Sizing**:
+   - `YaImeService` wraps its UI in `ImeRootContainer` so `KeyPopupOverlayView` matches `mainColumn`'s height and NEVER inflates the IME window to full-screen.
+   - `mainColumn` applies `WindowInsetsCompat.Type.navigationBars()` bottom padding so Row 4 never sits behind system navigation controls.
+   - `KeyboardView.onDraw` MUST use `canvas.drawRect(0f, 0f, width, height, paint)` instead of `canvas.drawColor(...)` because ancestor containers have `clipChildren = false`.
+6. **Debug Harness Isolation**: `ImeTestHarnessActivity` and its manifest entries MUST stay strictly under `app/src/debug/`. Always verify `:app:compileReleaseKotlin` when changing shared interfaces.
+
+## 4. Three-Tier Test Pyramid
+
+Always run the fastest tier that covers your change before escalating to heavier tiers:
+
+| Tier | Scope | Command | Speed |
+|---|---|---|---|
+| **Tier 1: Host RIME Schema Verification** | `yaime_luanxu17`, `yaime_en_t9`, `yaime_en_qwerty` algebra, dictionaries, real-pinyin comments | `python3 scripts/verify_rime_schemas.py` | ~5s |
+| **Tier 2: JVM Unit Tests** | `KeyGestureDetector`, `RealPinyinFormatter`, `LayoutIntegrity`, `ImePreferences` | `./gradlew testDebugUnitTest` | ~2–5s |
+| **Tier 3: AVD E2E + Visual Loopback** | Real touch/flick/long-press-slide gestures, Android 15 window insets, `InputConnection`, visual rendering (Light/Dark, popups, height resize), `logcat` crash audit | Activate skill **`yaime-avd-e2e`** (`.agents/skills/yaime-avd-e2e/SKILL.md`):<br>`python3 scripts/avd_ctl.py start`<br>`python3 tests/e2e/run_e2e.py --scenario all`<br>`python3 scripts/avd_ctl.py stop` | ~30s |
+
+## 5. Iterative Development Methodology
+
+### A. Implementing a New Feature (Build -> Test -> Visual Loopback -> Polish)
+
+1. **Clarify & Scope**: Keep the change minimal and native. Identify which layers change (RIME overlay schema, JNI/engine, pure-Kotlin layout/gesture logic, native View/IME service, or Settings).
+2. **Test-First on Pure / Schema Layers (Tiers 1 & 2)**:
+   - If modifying RIME schemas/mappings, add assertions to `scripts/verify_rime_schemas.py` and verify on host `librime` first.
+   - Keep gesture/layout/formatting logic decoupled from Android Views so it is tested in `app/src/test/...` via `./gradlew testDebugUnitTest`.
+3. **Integrate UI & IME Service**:
+   - Wire into `KeyboardView`, `YaImeService`, and/or `SettingsActivity`.
+   - Build and check both debug and release compilation: `./gradlew testDebugUnitTest assembleDebug compileReleaseKotlin`.
+4. **Add & Run AVD E2E + Visual Checkpoints (Tier 3)**:
+   - Follow `.agents/skills/yaime-avd-e2e/SKILL.md`.
+   - Add a scenario (or extend an existing one) in `tests/e2e/run_e2e.py` with functional assertions (`query_state()` text/cursor/height) **and** `driver.checkpoint(...)` screenshots for every visual state.
+   - Run the targeted scenario (`--scenario <name>`), inspect the PNG checkpoints via `read_file` to verify alignment, typography, popups, insets, and Light/Dark contrast, fix any defects, and repeat until clean.
+5. **Final Verification**: Run full Tiers 1, 2, and 3 (`--scenario all`), verify zero crash markers in `logcat.txt`, and stop the AVD (`python3 scripts/avd_ctl.py stop`).
+
+### B. Fixing a Bug (Reproduce -> Diagnose -> Fix -> Lock Regression)
+
+1. **Reproduce Reliably First**:
+   - For RIME mapping/candidate bugs: add a failing case to `scripts/verify_rime_schemas.py`.
+   - For gesture/formatter bugs: add a failing JVM test in `app/src/test/`.
+   - For Android UI, inset, popup, or `InputConnection` bugs: copy `.agents/skills/yaime-avd-e2e/examples/sample_repro_test.py`, reproduce on `yaime_api35`, capture failure PNGs + `logcat.txt` + `dumpsys window windows` / `dumpsys input_method`.
+2. **Visual & Log Root-Cause Analysis**:
+   - Inspect captured PNGs directly via `read_file` alongside `logcat.txt` (`YaIME-RimeJNI`, `YaIME-RimeEngine`, `YAIME_HARNESS`, `AndroidRuntime`, `DEBUG`).
+   - Consult `.agents/skills/yaime-avd-e2e/references/troubleshooting-checklist.md` to pinpoint the exact layer before editing code.
+3. **Implement a Minimal Root-Cause Fix**:
+   - Fix the underlying defect cleanly (avoid sleep hacks or fragile pixel workarounds).
+4. **Promote Repro to Permanent Regression Test**:
+   - Add the assertion + visual checkpoint to `tests/e2e/run_e2e.py` (and/or Tier 1/2 unit tests) so the bug cannot regress silently.
+5. **Re-Verify & Clean Up**:
+   - Rebuild (`./gradlew testDebugUnitTest assembleDebug`), re-run the failing scenario and `--scenario all`, visually inspect the updated PNG checkpoints via `read_file`, and stop the AVD cleanly.

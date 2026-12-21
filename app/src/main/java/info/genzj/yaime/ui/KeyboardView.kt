@@ -1,0 +1,352 @@
+package info.genzj.yaime.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.util.AttributeSet
+import android.view.MotionEvent
+import android.view.View
+import info.genzj.yaime.haptics.HapticController
+import info.genzj.yaime.haptics.HapticEvent
+import info.genzj.yaime.keyboard.gesture.ActiveKeyVisualState
+import info.genzj.yaime.keyboard.gesture.FlickDirection
+import info.genzj.yaime.keyboard.gesture.GestureCallbacks
+import info.genzj.yaime.keyboard.gesture.KeyGestureDetector
+import info.genzj.yaime.keyboard.model.KeyAction
+import info.genzj.yaime.keyboard.model.KeySpec
+import info.genzj.yaime.keyboard.model.KeyStyle
+import info.genzj.yaime.keyboard.model.KeyboardLayout
+import kotlin.math.min
+
+/**
+ * High-performance native Canvas keyboard view shared by both the live InputMethodService
+ * and the interactive Height Preview activity.
+ */
+class KeyboardView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : View(context, attrs, defStyleAttr) {
+
+    var palette: KeyboardThemePalette = KeyboardThemePalette.forContext(context)
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var hapticController: HapticController? = null
+    var onKeyActionListener: ((KeyAction) -> Unit)? = null
+    var onVisualStateListener: ((ActiveKeyVisualState, RectF?) -> Unit)? = null
+    var previewOnly: Boolean = false
+
+    private var layout: KeyboardLayout? = null
+    private var visualState: ActiveKeyVisualState = ActiveKeyVisualState()
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var longPressRunnable: Runnable? = null
+    private var repeatRunnable: Runnable? = null
+
+    private val density = resources.displayMetrics.density
+    private val keyGapPx = 3.5f * density
+    private val edgePadHPx = 4f * density
+    private val edgePadVPx = 4f * density
+    private val cornerRadiusPx = 8f * density
+    private val shadowOffsetPx = 1.2f * density
+
+    private val keyRect = RectF()
+    private val shadowRect = RectF()
+
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 0.8f * density
+    }
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val primaryTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    }
+    private val secondaryTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.SANS_SERIF
+    }
+    private val hintTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.SANS_SERIF
+    }
+
+    private val gestureDetector: KeyGestureDetector = KeyGestureDetector(
+        callbacks = object : GestureCallbacks {
+            override fun onKeyAction(action: KeyAction) {
+                onKeyActionListener?.invoke(action)
+            }
+
+            override fun onVisualStateChanged(state: ActiveKeyVisualState) {
+                visualState = state
+                val pressedRect = state.pressedKey?.let { computeKeyRectCopy(it) }
+                onVisualStateListener?.invoke(state, pressedRect)
+                invalidate()
+            }
+
+            override fun onHapticTap(isModifier: Boolean) {
+                hapticController?.perform(
+                    if (isModifier) HapticEvent.KEY_MODIFIER else HapticEvent.KEY_TAP
+                )
+            }
+
+            override fun onHapticFlick() {
+                hapticController?.perform(HapticEvent.FLICK_TRIGGER)
+            }
+
+            override fun onHapticLongPressOpen() {
+                hapticController?.perform(HapticEvent.LONG_PRESS_OPEN)
+            }
+
+            override fun onHapticPopupStep() {
+                hapticController?.perform(HapticEvent.POPUP_SLIDE_STEP)
+            }
+
+            override fun scheduleLongPress(delayMs: Long, token: Int) {
+                cancelLongPress()
+                val r = Runnable { gestureDetector.onLongPressTimeout(token) }
+                longPressRunnable = r
+                handler.postDelayed(r, delayMs)
+            }
+
+            override fun cancelLongPress() {
+                longPressRunnable?.let { handler.removeCallbacks(it) }
+                longPressRunnable = null
+            }
+
+            override fun scheduleRepeat(delayMs: Long, token: Int) {
+                cancelRepeat()
+                val r = Runnable { gestureDetector.onRepeatTimeout(token) }
+                repeatRunnable = r
+                handler.postDelayed(r, delayMs)
+            }
+
+            override fun cancelRepeat() {
+                repeatRunnable?.let { handler.removeCallbacks(it) }
+                repeatRunnable = null
+            }
+        },
+        flickThresholdPxProvider = { 24f * density },
+        popupCellWidthPxProvider = { 44f * density },
+        popupBoundsProvider = { key, count -> computePopupHorizontalBounds(key, count) }
+    )
+
+    fun setKeyboardLayout(newLayout: KeyboardLayout) {
+        if (layout == newLayout) return
+        gestureDetector.onCancel()
+        layout = newLayout
+        invalidate()
+    }
+
+    fun cancelActiveTouches() {
+        gestureDetector.onCancel()
+    }
+
+    fun computePopupHorizontalBounds(key: KeySpec, optionCount: Int): Pair<Float, Float> {
+        val margin = 8f * density
+        val maxAvail = (width - margin * 2f).coerceAtLeast(120f * density)
+        val cellW = min(46f * density, maxAvail / optionCount.coerceAtLeast(1))
+        val totalW = cellW * optionCount
+        val rect = computeKeyRectCopy(key)
+        val idealLeft = rect.centerX() - totalW * 0.5f
+        val clampedLeft = idealLeft.coerceIn(margin, (width - margin - totalW).coerceAtLeast(margin))
+        return clampedLeft to cellW
+    }
+
+    private fun computeKeyRect(key: KeySpec, out: RectF) {
+        val availW = (width - edgePadHPx * 2f).coerceAtLeast(1f)
+        val availH = (height - edgePadVPx * 2f).coerceAtLeast(1f)
+        out.set(
+            edgePadHPx + key.left * availW + keyGapPx * 0.5f,
+            edgePadVPx + key.top * availH + keyGapPx * 0.5f,
+            edgePadHPx + key.right * availW - keyGapPx * 0.5f,
+            edgePadVPx + key.bottom * availH - keyGapPx * 0.5f
+        )
+    }
+
+    private fun computeKeyRectCopy(key: KeySpec): RectF {
+        val r = RectF()
+        computeKeyRect(key, r)
+        return r
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (previewOnly) return false
+        val currentLayout = layout ?: return false
+        val availW = (width - edgePadHPx * 2f).coerceAtLeast(1f)
+        val availH = (height - edgePadVPx * 2f).coerceAtLeast(1f)
+
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val idx = event.actionIndex
+                val pid = event.getPointerId(idx)
+                val x = event.getX(idx)
+                val y = event.getY(idx)
+                val nx = ((x - edgePadHPx) / availW).coerceIn(0f, 1f)
+                val ny = ((y - edgePadVPx) / availH).coerceIn(0f, 1f)
+                val hitKey = currentLayout.findKeyAt(nx, ny)
+                gestureDetector.onPointerDown(pid, x, y, hitKey)
+                return true
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                for (i in 0 until event.pointerCount) {
+                    gestureDetector.onPointerMove(
+                        event.getPointerId(i),
+                        event.getX(i),
+                        event.getY(i)
+                    )
+                }
+                return true
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val idx = event.actionIndex
+                gestureDetector.onPointerUp(
+                    event.getPointerId(idx),
+                    event.getX(idx),
+                    event.getY(idx)
+                )
+                return true
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                gestureDetector.onCancel()
+                return true
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val currentLayout = layout ?: return
+        val pal = palette
+
+        fillPaint.color = pal.keyboardBackground
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fillPaint)
+
+        val rowHeightPx = ((height - edgePadVPx * 2f) / 4f).coerceAtLeast(36f * density)
+        val heightScale = (rowHeightPx / (64f * density)).coerceIn(0.74f, 1.32f)
+
+        shadowPaint.color = pal.keyShadow
+        strokePaint.color = pal.keyStroke
+
+        for (key in currentLayout.keys) {
+            computeKeyRect(key, keyRect)
+            val isPressed = visualState.pressedKey?.id == key.id
+            val flick = if (isPressed) visualState.flickDirection else FlickDirection.NONE
+
+            // Key background shadow + fill
+            if (!isPressed) {
+                shadowRect.set(
+                    keyRect.left,
+                    keyRect.top + shadowOffsetPx,
+                    keyRect.right,
+                    keyRect.bottom + shadowOffsetPx
+                )
+                canvas.drawRoundRect(shadowRect, cornerRadiusPx, cornerRadiusPx, shadowPaint)
+            }
+
+            fillPaint.color = when (key.style) {
+                KeyStyle.NORMAL, KeyStyle.SPACE -> if (isPressed) pal.normalKeyPressed else pal.normalKeyFill
+                KeyStyle.FUNCTION -> if (isPressed) pal.functionKeyPressed else pal.functionKeyFill
+                KeyStyle.PUNCT_STRIP -> if (isPressed) pal.punctStripPressed else pal.punctStripFill
+                KeyStyle.ACCENT -> if (isPressed) pal.accentKeyPressed else pal.accentKeyFill
+            }
+            canvas.drawRoundRect(keyRect, cornerRadiusPx, cornerRadiusPx, fillPaint)
+            canvas.drawRoundRect(keyRect, cornerRadiusPx, cornerRadiusPx, strokePaint)
+
+            drawKeyLabels(canvas, key, keyRect, pal, heightScale, currentLayout.isCompactKeys, flick)
+        }
+    }
+
+    private fun drawKeyLabels(
+        canvas: Canvas,
+        key: KeySpec,
+        rect: RectF,
+        pal: KeyboardThemePalette,
+        heightScale: Float,
+        isCompact: Boolean,
+        activeFlick: FlickDirection
+    ) {
+        val cx = rect.centerX()
+        val hasSecondary = !key.secondaryLabel.isNullOrEmpty()
+        val hasFlickUp = !key.flickUpLabel.isNullOrEmpty()
+        val hasFlickDown = !key.flickDownLabel.isNullOrEmpty()
+
+        // Flick-up hint (top-center)
+        if (hasFlickUp) {
+            hintTextPaint.textSize = (if (isCompact) 9f else 10f) * density * heightScale
+            hintTextPaint.color = if (activeFlick == FlickDirection.UP) pal.accentKeyFill else pal.hintText
+            hintTextPaint.typeface = if (activeFlick == FlickDirection.UP) {
+                Typeface.DEFAULT_BOLD
+            } else {
+                Typeface.SANS_SERIF
+            }
+            val topY = rect.top + hintTextPaint.textSize + 2.5f * density
+            canvas.drawText(key.flickUpLabel!!, cx, topY, hintTextPaint)
+        }
+
+        // Primary label
+        val basePrimarySp = when {
+            key.style == KeyStyle.SPACE -> 13.5f
+            key.style == KeyStyle.FUNCTION || key.style == KeyStyle.ACCENT ->
+                if (key.primaryLabel.length > 2) 12.5f else 15.5f
+            key.style == KeyStyle.PUNCT_STRIP -> 16f
+            isCompact -> 18f
+            key.primaryLabel.length >= 3 -> 16.5f
+            else -> 18.5f
+        }
+        primaryTextPaint.textSize = (basePrimarySp * density * heightScale)
+            .coerceAtMost(rect.width() * 0.56f)
+        primaryTextPaint.color = if (key.style == KeyStyle.ACCENT) pal.accentText else pal.primaryText
+
+        val primaryOffsetY = when {
+            hasSecondary && hasFlickUp -> -1.5f * density * heightScale
+            hasSecondary -> -4.5f * density * heightScale
+            hasFlickUp -> 2.5f * density * heightScale
+            else -> 0f
+        }
+        val primaryBaseline = rect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f + primaryOffsetY
+        canvas.drawText(key.primaryLabel, cx, primaryBaseline, primaryTextPaint)
+
+        // Secondary label (e.g., Luanxu 17 finals hint like "a ia ua")
+        if (hasSecondary) {
+            val secBase = if (key.style == KeyStyle.SPACE) 9.5f else 9.8f
+            secondaryTextPaint.textSize = (secBase * density * heightScale)
+                .coerceAtMost(rect.width() * 0.24f.coerceAtLeast(8.5f * density))
+            secondaryTextPaint.color = pal.secondaryText
+            val secY = if (hasFlickDown) {
+                rect.bottom - 10.5f * density * heightScale
+            } else {
+                rect.bottom - 5.5f * density * heightScale
+            }
+            canvas.drawText(key.secondaryLabel!!, cx, secY, secondaryTextPaint)
+        }
+
+        // Flick-down hint (bottom-center or bottom-right)
+        if (hasFlickDown && !isCompact) {
+            hintTextPaint.textSize = 8.5f * density * heightScale
+            hintTextPaint.color = if (activeFlick == FlickDirection.DOWN) pal.accentKeyFill else pal.hintText
+            hintTextPaint.typeface = if (activeFlick == FlickDirection.DOWN) {
+                Typeface.DEFAULT_BOLD
+            } else {
+                Typeface.SANS_SERIF
+            }
+            val downX = if (hasSecondary) rect.right - 8f * density else cx
+            val downY = rect.bottom - 3f * density
+            canvas.drawText(key.flickDownLabel!!, downX, downY, hintTextPaint)
+        }
+    }
+}

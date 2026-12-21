@@ -1,0 +1,228 @@
+package info.genzj.yaime.rime
+
+import android.content.Context
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.newSingleThreadContext
+import kotlinx.coroutines.withContext
+
+/**
+ * Thread-safe manager around librime. All native calls run sequentially on a single
+ * dedicated dispatcher thread because librime sessions are not thread-safe.
+ */
+@OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
+class RimeEngine(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val assetManager = RimeAssetManager(appContext)
+    private val rimeDispatcher = newSingleThreadContext("yaime-rime-engine")
+    private val scope = CoroutineScope(SupervisorJob() + rimeDispatcher)
+
+    private var sessionId: Long = 0L
+    private var currentSchema: RimeSchema = RimeSchema.LUANXU_17
+    private var initialized = false
+
+    private val _uiState = MutableStateFlow(RimeUiState())
+    val uiState: StateFlow<RimeUiState> = _uiState.asStateFlow()
+
+    suspend fun initialize(): Boolean = withContext(rimeDispatcher) {
+        if (initialized && sessionId != 0L) return@withContext true
+        _uiState.value = _uiState.value.copy(isDeploying = true, errorMessage = null)
+        try {
+            val dirs = assetManager.ensureExtracted(forceExtract = false)
+            val ok = RimeNative.nativeStartup(
+                sharedDataDir = dirs.sharedDir.absolutePath,
+                userDataDir = dirs.userDir.absolutePath,
+                logDir = dirs.logDir.absolutePath,
+                fullCheck = dirs.assetsUpdated
+            )
+            if (!ok) {
+                _uiState.value = _uiState.value.copy(
+                    isReady = false,
+                    isDeploying = false,
+                    errorMessage = "Failed to start RIME engine"
+                )
+                return@withContext false
+            }
+            sessionId = RimeNative.nativeCreateSession()
+            if (sessionId == 0L) {
+                _uiState.value = _uiState.value.copy(
+                    isReady = false,
+                    isDeploying = false,
+                    errorMessage = "Failed to create RIME session"
+                )
+                return@withContext false
+            }
+            RimeNative.nativeSelectSchema(sessionId, currentSchema.schemaId)
+            initialized = true
+            _uiState.value = RimeUiState(
+                isReady = true,
+                isDeploying = false,
+                activeSchema = currentSchema
+            )
+            Log.i(TAG, "RIME initialized (librime ${RimeNative.nativeGetVersion()})")
+            true
+        } catch (t: Throwable) {
+            Log.e(TAG, "RIME initialization error", t)
+            _uiState.value = _uiState.value.copy(
+                isReady = false,
+                isDeploying = false,
+                errorMessage = t.message ?: "RIME error"
+            )
+            false
+        }
+    }
+
+    suspend fun redeploy(): Boolean = withContext(rimeDispatcher) {
+        _uiState.value = _uiState.value.copy(isDeploying = true, errorMessage = null)
+        try {
+            if (sessionId != 0L) {
+                RimeNative.nativeDestroySession(sessionId)
+                sessionId = 0L
+            }
+            val dirs = assetManager.ensureExtracted(forceExtract = true)
+            val ok = RimeNative.nativeDeploy(
+                sharedDataDir = dirs.sharedDir.absolutePath,
+                userDataDir = dirs.userDir.absolutePath,
+                logDir = dirs.logDir.absolutePath
+            )
+            if (ok) {
+                sessionId = RimeNative.nativeCreateSession()
+                if (sessionId != 0L) {
+                    RimeNative.nativeSelectSchema(sessionId, currentSchema.schemaId)
+                }
+            }
+            initialized = ok && sessionId != 0L
+            _uiState.value = RimeUiState(
+                isReady = initialized,
+                isDeploying = false,
+                activeSchema = currentSchema,
+                errorMessage = if (initialized) null else "RIME deploy failed"
+            )
+            initialized
+        } catch (t: Throwable) {
+            Log.e(TAG, "RIME redeploy error", t)
+            _uiState.value = _uiState.value.copy(
+                isDeploying = false,
+                errorMessage = t.message ?: "Redeploy error"
+            )
+            false
+        }
+    }
+
+    suspend fun selectSchema(schema: RimeSchema): RimeUiState = withContext(rimeDispatcher) {
+        currentSchema = schema
+        if (!initialized || sessionId == 0L) {
+            initialize()
+        }
+        if (sessionId != 0L) {
+            RimeNative.nativeClearComposition(sessionId)
+            RimeNative.nativeSelectSchema(sessionId, schema.schemaId)
+        }
+        publishSnapshot()
+    }
+
+    suspend fun processKey(keyCode: Int, mask: Int = 0): RimeActionResult = withContext(rimeDispatcher) {
+        if (!initialized || sessionId == 0L) {
+            if (!initialize()) {
+                return@withContext RimeActionResult(false, null, _uiState.value)
+            }
+        }
+        val handled = RimeNative.nativeProcessKey(sessionId, keyCode, mask)
+        val committed = RimeNative.nativeGetCommitText(sessionId)
+        val state = publishSnapshot()
+        RimeActionResult(handled = handled, committedText = committed, uiState = state)
+    }
+
+    suspend fun selectCandidate(index: Int): RimeActionResult = withContext(rimeDispatcher) {
+        if (!initialized || sessionId == 0L) {
+            return@withContext RimeActionResult(false, null, _uiState.value)
+        }
+        val ok = RimeNative.nativeSelectCandidate(sessionId, index)
+        val committed = RimeNative.nativeGetCommitText(sessionId)
+        val state = publishSnapshot()
+        RimeActionResult(handled = ok, committedText = committed, uiState = state)
+    }
+
+    suspend fun commitCurrentComposition(): String? = withContext(rimeDispatcher) {
+        if (!initialized || sessionId == 0L) return@withContext null
+        val committed = if (RimeNative.nativeCommitComposition(sessionId)) {
+            RimeNative.nativeGetCommitText(sessionId)
+        } else {
+            null
+        }
+        publishSnapshot()
+        committed
+    }
+
+    suspend fun clearComposition(): RimeUiState = withContext(rimeDispatcher) {
+        if (initialized && sessionId != 0L) {
+            RimeNative.nativeClearComposition(sessionId)
+        }
+        publishSnapshot()
+    }
+
+    suspend fun loadMoreCandidates(currentCount: Int): RimeUiState = withContext(rimeDispatcher) {
+        publishSnapshot(maxCandidates = (currentCount + 40).coerceAtMost(200))
+    }
+
+    suspend fun getEngineVersion(): String = withContext(rimeDispatcher) {
+        runCatching { RimeNative.nativeGetVersion() }.getOrDefault("unknown")
+    }
+
+    fun getBundledRimeIceRevision(): String = assetManager.readBundledRimeIceRevision()
+
+    suspend fun shutdown() = withContext(rimeDispatcher) {
+        if (sessionId != 0L) {
+            RimeNative.nativeDestroySession(sessionId)
+            sessionId = 0L
+        }
+        if (initialized) {
+            RimeNative.nativeShutdown()
+            initialized = false
+        }
+        _uiState.value = RimeUiState()
+    }
+
+    private fun publishSnapshot(maxCandidates: Int = DEFAULT_CANDIDATE_LIMIT): RimeUiState {
+        if (!initialized || sessionId == 0L) {
+            val empty = RimeUiState(isReady = false, activeSchema = currentSchema)
+            _uiState.value = empty
+            return empty
+        }
+        val snap = RimeNative.nativeGetContext(sessionId, maxCandidates)
+        val realPinyin = RealPinyinFormatter.format(currentSchema, snap)
+        val state = RimeUiState(
+            isReady = true,
+            isDeploying = false,
+            activeSchema = currentSchema,
+            rawInput = snap.rawInput,
+            preedit = snap.preedit,
+            realPinyinHint = realPinyin,
+            commitPreview = snap.commitPreview,
+            highlightedIndex = snap.highlightedIndex,
+            candidates = snap.candidates.toList(),
+            hasMoreCandidates = snap.hasMoreCandidates,
+            errorMessage = null
+        )
+        _uiState.value = state
+        return state
+    }
+
+    companion object {
+        private const val TAG = "YaIME-RimeEngine"
+        private const val DEFAULT_CANDIDATE_LIMIT = 60
+
+        // X11 / RIME keysym constants
+        const val KEY_BACKSPACE = 0xff08
+        const val KEY_RETURN = 0xff0d
+        const val KEY_ESCAPE = 0xff1b
+        const val KEY_SPACE = 0x0020
+    }
+}

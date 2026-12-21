@@ -1,0 +1,7 @@
+# YaIME default configuration overlay (never edits upstream default.yaml)
+patch:
+  schema_list:
+    - schema: yaime_luanxu17
+    - schema: yaime_en_t9
+    - schema: yaime_en_qwerty
+  menu/page_size: 20

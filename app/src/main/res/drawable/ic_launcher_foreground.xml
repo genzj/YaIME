@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Minimal modern keycap glyph representing 17-key YaIME -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M28,34 C28,30.7 30.7,28 34,28 L74,28 C77.3,28 80,30.7 80,34 L80,74 C80,77.3 77.3,80 74,80 L34,80 C30.7,80 28,77.3 28,74 Z" />
+    <path
+        android:fillColor="#1A73E8"
+        android:pathData="M37,43 L44,43 L44,65 L39,65 L39,47 L37,47 Z" />
+    <path
+        android:fillColor="#1A73E8"
+        android:pathData="M51,43 L71,43 L71,47 L60,65 L54,65 L65,47 L51,47 Z" />
+</vector>

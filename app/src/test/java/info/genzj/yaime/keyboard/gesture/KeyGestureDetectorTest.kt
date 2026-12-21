@@ -1,0 +1,175 @@
+package info.genzj.yaime.keyboard.gesture
+
+import info.genzj.yaime.keyboard.model.KeyAction
+import info.genzj.yaime.keyboard.model.KeySpec
+import info.genzj.yaime.keyboard.model.PopupOption
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class KeyGestureDetectorTest {
+
+    private class FakeCallbacks : GestureCallbacks {
+        val actions = mutableListOf<KeyAction>()
+        var lastVisual = ActiveKeyVisualState()
+        var tapHaptics = 0
+        var flickHaptics = 0
+        var longPressHaptics = 0
+        var popupStepHaptics = 0
+        var scheduledLongPressToken: Int? = null
+        var scheduledRepeatToken: Int? = null
+
+        override fun onKeyAction(action: KeyAction) { actions.add(action) }
+        override fun onVisualStateChanged(state: ActiveKeyVisualState) { lastVisual = state }
+        override fun onHapticTap(isModifier: Boolean) { tapHaptics++ }
+        override fun onHapticFlick() { flickHaptics++ }
+        override fun onHapticLongPressOpen() { longPressHaptics++ }
+        override fun onHapticPopupStep() { popupStepHaptics++ }
+        override fun scheduleLongPress(delayMs: Long, token: Int) { scheduledLongPressToken = token }
+        override fun cancelLongPress() { scheduledLongPressToken = null }
+        override fun scheduleRepeat(delayMs: Long, token: Int) { scheduledRepeatToken = token }
+        override fun cancelRepeat() { scheduledRepeatToken = null }
+    }
+
+    private val sampleKey = KeySpec(
+        id = "hp",
+        primaryLabel = "HP",
+        secondaryLabel = "a ia ua",
+        flickUpLabel = "1",
+        flickUpAction = KeyAction.CommitText("1"),
+        flickDownLabel = "+",
+        flickDownAction = KeyAction.CommitText("+"),
+        longPressOptions = listOf(
+            PopupOption("h", KeyAction.CommitText("h")),
+            PopupOption("p", KeyAction.CommitText("p")),
+            PopupOption("1", KeyAction.CommitText("1")),
+            PopupOption("+", KeyAction.CommitText("+"))
+        ),
+        primaryAction = KeyAction.RimeKey('h'.code, 'h'),
+        left = 0f, top = 0f, right = 0.2f, bottom = 0.25f
+    )
+
+    private val secondKey = KeySpec(
+        id = "l",
+        primaryLabel = "L",
+        primaryAction = KeyAction.RimeKey('l'.code, 'l'),
+        left = 0f, top = 0.25f, right = 0.2f, bottom = 0.5f
+    )
+
+    private val backspaceKey = KeySpec(
+        id = "bs",
+        primaryLabel = "⌫",
+        flickUpLabel = "清空",
+        flickUpAction = KeyAction.ClearComposition,
+        primaryAction = KeyAction.Backspace,
+        repeatable = true,
+        left = 0.8f, top = 0.5f, right = 1f, bottom = 0.75f
+    )
+
+    @Test
+    fun tapCommitsPrimaryAction() {
+        val cb = FakeCallbacks()
+        val det = KeyGestureDetector(cb, { 40f }, { 50f })
+
+        det.onPointerDown(0, 100f, 100f, sampleKey)
+        det.onPointerUp(0, 105f, 102f)
+
+        assertEquals(listOf(sampleKey.primaryAction), cb.actions)
+        assertEquals(1, cb.tapHaptics)
+        assertEquals(0, cb.flickHaptics)
+    }
+
+    @Test
+    fun flickUpCommitsFlickUpAction() {
+        val cb = FakeCallbacks()
+        val det = KeyGestureDetector(cb, { 40f }, { 50f })
+
+        det.onPointerDown(0, 100f, 100f, sampleKey)
+        det.onPointerMove(0, 102f, 50f)
+        assertEquals(FlickDirection.UP, cb.lastVisual.flickDirection)
+        det.onPointerUp(0, 102f, 50f)
+
+        assertEquals(listOf(KeyAction.CommitText("1")), cb.actions)
+        assertEquals(1, cb.flickHaptics)
+    }
+
+    @Test
+    fun flickDownCommitsFlickDownAction() {
+        val cb = FakeCallbacks()
+        val det = KeyGestureDetector(cb, { 40f }, { 50f })
+
+        det.onPointerDown(0, 100f, 100f, sampleKey)
+        det.onPointerMove(0, 100f, 155f)
+        assertEquals(FlickDirection.DOWN, cb.lastVisual.flickDirection)
+        det.onPointerUp(0, 100f, 155f)
+
+        assertEquals(listOf(KeyAction.CommitText("+")), cb.actions)
+        assertEquals(1, cb.flickHaptics)
+    }
+
+    @Test
+    fun longPressPopupSlideAndReleaseCommitsSelectedOption() {
+        val cb = FakeCallbacks()
+        val det = KeyGestureDetector(
+            callbacks = cb,
+            flickThresholdPxProvider = { 40f },
+            popupCellWidthPxProvider = { 50f },
+            popupBoundsProvider = { _, _ -> 80f to 50f }
+        )
+
+        det.onPointerDown(0, 100f, 100f, sampleKey)
+        val token = cb.scheduledLongPressToken!!
+        det.onLongPressTimeout(token)
+        assertEquals(1, cb.longPressHaptics)
+        assertEquals(0, cb.lastVisual.popupSelectedIndex)
+
+        // Slide right into cell index 2 ("1"): left=80, cellW=50 -> [180..230)
+        det.onPointerMove(0, 200f, 95f)
+        assertEquals(2, cb.lastVisual.popupSelectedIndex)
+        assertEquals(1, cb.popupStepHaptics)
+
+        det.onPointerUp(0, 200f, 95f)
+        assertEquals(listOf(KeyAction.CommitText("1")), cb.actions)
+    }
+
+    @Test
+    fun longPressDragFarDownCancelsCommit() {
+        val cb = FakeCallbacks()
+        val det = KeyGestureDetector(cb, { 40f }, { 50f })
+
+        det.onPointerDown(0, 100f, 100f, sampleKey)
+        det.onLongPressTimeout(cb.scheduledLongPressToken!!)
+        det.onPointerMove(0, 100f, 300f)
+        assertEquals(-1, cb.lastVisual.popupSelectedIndex)
+        det.onPointerUp(0, 100f, 300f)
+
+        assertTrue(cb.actions.isEmpty())
+    }
+
+    @Test
+    fun multiTouchRolloverCommitsFirstKeyImmediately() {
+        val cb = FakeCallbacks()
+        val det = KeyGestureDetector(cb, { 40f }, { 50f })
+
+        det.onPointerDown(0, 50f, 50f, sampleKey)
+        det.onPointerDown(1, 50f, 150f, secondKey)
+        assertEquals(listOf(sampleKey.primaryAction), cb.actions)
+
+        det.onPointerUp(1, 50f, 150f)
+        assertEquals(listOf(sampleKey.primaryAction, secondKey.primaryAction), cb.actions)
+    }
+
+    @Test
+    fun backspaceHoldRepeatsAndDoesNotDoubleDeleteOnRelease() {
+        val cb = FakeCallbacks()
+        val det = KeyGestureDetector(cb, { 40f }, { 50f })
+
+        det.onPointerDown(0, 200f, 200f, backspaceKey)
+        val token = cb.scheduledRepeatToken!!
+        det.onRepeatTimeout(token)
+        det.onRepeatTimeout(token)
+        det.onPointerUp(0, 200f, 200f)
+
+        assertEquals(listOf(KeyAction.Backspace, KeyAction.Backspace), cb.actions)
+    }
+}

@@ -1,0 +1,92 @@
+package info.genzj.yaime.rime
+
+import android.content.Context
+import java.io.File
+
+data class RimeDirectories(
+    val sharedDir: File,
+    val userDir: File,
+    val logDir: File,
+    val assetsUpdated: Boolean,
+    val rimeIceRevision: String
+)
+
+/**
+ * Extracts bundled Rime-ICE + YaIME overlay assets into app-internal storage.
+ * Uses a SHA-256 stamp (rime_version.txt) generated at build time so assets are
+ * only re-extracted and re-deployed when upstream rime-ice or overlays change,
+ * preserving user frequency databases in [userDir].
+ */
+class RimeAssetManager(private val context: Context) {
+
+    fun ensureExtracted(forceExtract: Boolean = false): RimeDirectories {
+        val baseDir = File(context.filesDir, "rime")
+        val sharedDir = File(baseDir, "shared")
+        val userDir = File(baseDir, "user")
+        val logDir = File(baseDir, "logs")
+
+        sharedDir.mkdirs()
+        userDir.mkdirs()
+        logDir.mkdirs()
+
+        val assetVersionRaw = readAssetText("rime/rime_version.txt") ?: "dev\nunknown"
+        val versionLines = assetVersionRaw.lines().filter { it.isNotBlank() }
+        val expectedHash = versionLines.getOrElse(0) { "dev" }
+        val upstreamRev = versionLines.getOrElse(1) { "unknown" }
+
+        val installedStamp = File(sharedDir, ".yaime_version")
+        val buildMarker = File(userDir, "build/yaime_luanxu17.schema.yaml")
+        val needsExtract = forceExtract ||
+            !installedStamp.exists() ||
+            installedStamp.readText().trim() != expectedHash ||
+            !buildMarker.exists()
+
+        if (needsExtract) {
+            // Clear stale shared data cleanly while keeping user/ userdb intact
+            sharedDir.deleteRecursively()
+            sharedDir.mkdirs()
+
+            val fileListText = readAssetText("rime/rime_files.txt").orEmpty()
+            val files = fileListText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            for (relPath in files) {
+                copyAssetFile("rime/$relPath", File(sharedDir, relPath))
+            }
+
+            // Ensure default.custom.yaml also resides in userDir so Rime deployer picks up YaIME's schema_list
+            val overlayDefault = File(sharedDir, "default.custom.yaml")
+            if (overlayDefault.exists()) {
+                overlayDefault.copyTo(File(userDir, "default.custom.yaml"), overwrite = true)
+            }
+
+            installedStamp.writeText(expectedHash)
+        }
+
+        return RimeDirectories(
+            sharedDir = sharedDir,
+            userDir = userDir,
+            logDir = logDir,
+            assetsUpdated = needsExtract,
+            rimeIceRevision = upstreamRev
+        )
+    }
+
+    fun readBundledRimeIceRevision(): String {
+        val assetVersionRaw = readAssetText("rime/rime_version.txt") ?: return "unknown"
+        return assetVersionRaw.lines().filter { it.isNotBlank() }.getOrElse(1) { "unknown" }
+    }
+
+    private fun readAssetText(assetPath: String): String? {
+        return runCatching {
+            context.assets.open(assetPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        }.getOrNull()
+    }
+
+    private fun copyAssetFile(assetPath: String, destFile: File) {
+        destFile.parentFile?.mkdirs()
+        context.assets.open(assetPath).use { input ->
+            destFile.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        }
+    }
+}

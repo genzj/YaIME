@@ -1,0 +1,134 @@
+package info.genzj.yaime.prefs
+
+import android.content.Context
+import android.content.SharedPreferences
+import info.genzj.yaime.haptics.HapticStrength
+import info.genzj.yaime.keyboard.model.EnglishLayoutMode
+import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class ImeSettings(
+    val luanxu17GridStyle: Luanxu17GridStyle = Luanxu17GridStyle.UNIFORM_6COL,
+    val showLuanxuFinalsHint: Boolean = true,
+    val englishMode: EnglishLayoutMode = EnglishLayoutMode.QWERTY_26,
+    val keyboardHeightPortraitDp: Int = ImePreferences.DEFAULT_HEIGHT_PORTRAIT_DP,
+    val keyboardHeightLandscapeDp: Int = ImePreferences.DEFAULT_HEIGHT_LANDSCAPE_DP,
+    val hapticEnabled: Boolean = true,
+    val hapticStrength: HapticStrength = HapticStrength.MEDIUM
+)
+
+class ImePreferences(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val _settings = MutableStateFlow(readSettings())
+    val settings: StateFlow<ImeSettings> = _settings.asStateFlow()
+
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        _settings.value = readSettings()
+    }
+
+    init {
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun release() {
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun current(): ImeSettings = _settings.value
+
+    fun setLuanxu17GridStyle(style: Luanxu17GridStyle) {
+        prefs.edit().putString(KEY_GRID_STYLE, style.name).apply()
+    }
+
+    fun setShowLuanxuFinalsHint(show: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_FINALS_HINT, show).apply()
+    }
+
+    fun setEnglishMode(mode: EnglishLayoutMode) {
+        prefs.edit().putString(KEY_ENGLISH_MODE, mode.name).apply()
+    }
+
+    fun setKeyboardHeightDp(heightDp: Int, isLandscape: Boolean) {
+        if (isLandscape) {
+            prefs.edit().putInt(KEY_HEIGHT_LANDSCAPE, clampLandscapeHeight(heightDp)).apply()
+        } else {
+            prefs.edit().putInt(KEY_HEIGHT_PORTRAIT, clampPortraitHeight(heightDp)).apply()
+        }
+    }
+
+    fun resetKeyboardHeight(isLandscape: Boolean) {
+        setKeyboardHeightDp(
+            if (isLandscape) DEFAULT_HEIGHT_LANDSCAPE_DP else DEFAULT_HEIGHT_PORTRAIT_DP,
+            isLandscape
+        )
+    }
+
+    fun setHapticEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HAPTIC_ENABLED, enabled).apply()
+    }
+
+    fun setHapticStrength(strength: HapticStrength) {
+        prefs.edit().putString(KEY_HAPTIC_STRENGTH, strength.name).apply()
+    }
+
+    private fun readSettings(): ImeSettings {
+        val gridStyle = runCatching {
+            Luanxu17GridStyle.valueOf(
+                prefs.getString(KEY_GRID_STYLE, Luanxu17GridStyle.UNIFORM_6COL.name)!!
+            )
+        }.getOrDefault(Luanxu17GridStyle.UNIFORM_6COL)
+
+        val englishMode = runCatching {
+            EnglishLayoutMode.valueOf(
+                prefs.getString(KEY_ENGLISH_MODE, EnglishLayoutMode.QWERTY_26.name)!!
+            )
+        }.getOrDefault(EnglishLayoutMode.QWERTY_26)
+
+        val hapticStrength = runCatching {
+            HapticStrength.valueOf(
+                prefs.getString(KEY_HAPTIC_STRENGTH, HapticStrength.MEDIUM.name)!!
+            )
+        }.getOrDefault(HapticStrength.MEDIUM)
+
+        return ImeSettings(
+            luanxu17GridStyle = gridStyle,
+            showLuanxuFinalsHint = prefs.getBoolean(KEY_SHOW_FINALS_HINT, true),
+            englishMode = englishMode,
+            keyboardHeightPortraitDp = clampPortraitHeight(
+                prefs.getInt(KEY_HEIGHT_PORTRAIT, DEFAULT_HEIGHT_PORTRAIT_DP)
+            ),
+            keyboardHeightLandscapeDp = clampLandscapeHeight(
+                prefs.getInt(KEY_HEIGHT_LANDSCAPE, DEFAULT_HEIGHT_LANDSCAPE_DP)
+            ),
+            hapticEnabled = prefs.getBoolean(KEY_HAPTIC_ENABLED, true),
+            hapticStrength = hapticStrength
+        )
+    }
+
+    companion object {
+        private const val PREFS_NAME = "yaime_settings"
+        private const val KEY_GRID_STYLE = "luanxu17_grid_style"
+        private const val KEY_SHOW_FINALS_HINT = "show_luanxu_finals_hint"
+        private const val KEY_ENGLISH_MODE = "english_layout_mode"
+        private const val KEY_HEIGHT_PORTRAIT = "keyboard_height_portrait_dp"
+        private const val KEY_HEIGHT_LANDSCAPE = "keyboard_height_landscape_dp"
+        private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
+        private const val KEY_HAPTIC_STRENGTH = "haptic_strength"
+
+        const val MIN_HEIGHT_PORTRAIT_DP = 180
+        const val MAX_HEIGHT_PORTRAIT_DP = 420
+        const val DEFAULT_HEIGHT_PORTRAIT_DP = 268
+
+        const val MIN_HEIGHT_LANDSCAPE_DP = 150
+        const val MAX_HEIGHT_LANDSCAPE_DP = 280
+        const val DEFAULT_HEIGHT_LANDSCAPE_DP = 196
+
+        fun clampPortraitHeight(dp: Int): Int = dp.coerceIn(MIN_HEIGHT_PORTRAIT_DP, MAX_HEIGHT_PORTRAIT_DP)
+        fun clampLandscapeHeight(dp: Int): Int = dp.coerceIn(MIN_HEIGHT_LANDSCAPE_DP, MAX_HEIGHT_LANDSCAPE_DP)
+    }
+}

@@ -1,0 +1,71 @@
+# Rime schema: YaIME English 9-Key T9 Predictive Input
+# Backed by upstream rime-ice melt_eng dictionary.
+# encoding: utf-8
+
+schema:
+  schema_id: yaime_en_t9
+  name: English 9-Key T9 (YaIME)
+  version: "1.0"
+  author:
+    - YaIME
+  description: |
+    T9 predictive English input powered by Rime-ICE melt_eng dictionary.
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ T9, Raw ]
+
+engine:
+  processors:
+    - ascii_composer
+    - recognizer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - matcher
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - table_translator
+    - punct_translator
+  filters:
+    - uniquifier
+
+speller:
+  alphabet: "23456789"
+  initials: "23456789"
+  delimiter: " '"
+  algebra:
+    - xlit/ABCDEFGHIJKLMNOPQRSTUVWXYZ/abcdefghijklmnopqrstuvwxyz/
+    - erase/[^a-z]/
+    - xlit/abcdefghijklmnopqrstuvwxyz/22233344455566677778889999/
+
+menu:
+  page_size: 20
+  alternative_select_keys: ABCDEFGHIJ
+
+translator:
+  dictionary: melt_eng
+  prism: yaime_en_t9
+  enable_completion: true
+  enable_sentence: false
+  enable_user_dict: true
+  spelling_hints: 0
+  comment_format:
+    - xform/.*//
+
+key_binder:
+  import_preset: default
+
+punctuator:
+  import_preset: default
+
+recognizer:
+  import_preset: default

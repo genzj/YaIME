@@ -1,0 +1,142 @@
+# Rime schema: YaIME Baidu Luanxu 17 Pinyin (百度乱序17拼音)
+# Overlay schema referencing upstream iDvel/rime-ice dictionaries cleanly without modifying upstream files.
+# encoding: utf-8
+
+schema:
+  schema_id: yaime_luanxu17
+  name: 乱序17拼音 (YaIME)
+  version: "1.0"
+  author:
+    - YaIME
+  description: |
+    Baidu Luanxu 17 Pinyin layout backed by Rime-ICE word library.
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ 中, En ]
+  - name: ascii_punct
+    reset: 0
+    states: [ 。，, ., ]
+  - name: traditionalization
+    reset: 0
+    states: [ 简, 繁 ]
+  - name: full_shape
+    reset: 0
+    states: [ 半角, 全角 ]
+
+engine:
+  processors:
+    - ascii_composer
+    - recognizer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - matcher
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - punct_translator
+    - script_translator
+    - table_translator@custom_phrase
+  filters:
+    - lua_filter@*long_word_filter
+    - simplifier@traditionalize
+    - uniquifier
+
+long_word_filter:
+  count: 2
+  idx: 4
+
+translator:
+  dictionary: rime_ice
+  prism: yaime_luanxu17
+  enable_word_completion: true
+  spelling_hints: 100
+  always_show_comments: true
+  initial_quality: 1.2
+  comment_format:
+    - xform/([nl])v/$1ü/
+    - xform/([nl])ve/$1üe/
+    - xform/([jqxy])v/$1u/
+
+custom_phrase:
+  dictionary: ""
+  user_dict: custom_phrase
+  db_class: stabledb
+  enable_completion: false
+  enable_sentence: false
+  initial_quality: 99
+
+traditionalize:
+  option_name: traditionalization
+  opencc_config: s2t.json
+  tips: none
+
+punctuator:
+  __include: default:/punctuator
+  full_shape:
+    __include: default:/punctuator/full_shape
+  half_shape:
+    __include: default:/punctuator/half_shape
+
+key_binder:
+  import_preset: default
+
+recognizer:
+  import_preset: default
+
+# Baidu Luanxu 17 Pinyin (百度乱序17) key codes:
+# Row 1: HP(h) Sh(s) Zh(z) B(b) oXv(x) MS(m)
+# Row 2: L(l)  D(d)  Y(y)  WZ(w) JK(j) NR(n)
+# Row 3: Ch(c) Q~(q) G(g)  CF(f) T(t)
+speller:
+  alphabet: hszbxmldywjncqgft
+  initials: hszbxmldywjncqgft
+  delimiter: " '"
+  algebra:
+    - erase/^xx$/
+    - erase/^[A-Z]+$/
+    - erase/^hm$/
+    - erase/^m$/
+    - erase/^n$/
+    - erase/^ng$/
+    # Initials mapping (23 initials + zero-initial -> 17 canonical uppercase placeholders)
+    - xform/^ch/C/
+    - xform/^c/F/
+    - xform/^k/J/
+    - xform/^([aoe].*)$/Q$1/
+    - xform/^p/H/
+    - xform/^r/N/
+    - xform/^sh/S/
+    - xform/^s/M/
+    - xform/^zh/Z/
+    - xform/^z/W/
+    # Finals mapping (order matters: longest suffixes before shorter suffixes)
+    - xform/(uang|ian)$/Q/
+    - xform/(iang|ui)$/C/
+    - xform/(ang|iao)$/Z/
+    - xform/(iong|ao)$/B/
+    - xform/(eng|ing)$/Y/
+    - xform/(ong|er)$/T/
+    - xform/(ie|uo)$/M/
+    - xform/(uai|uan|o|v)$/X/
+    - xform/(ai|[uv]e)$/L/
+    - xform/an$/N/
+    - xform/(ei|un)$/G/
+    - xform/(en|in)$/S/
+    - xform/(ua|ia|a)$/H/
+    - xform/(iu|ou)$/F/
+    - xform/e$/W/
+    - xform/i$/J/
+    - xform/u$/D/
+    # Normalize all 17 canonical key codes to lowercase
+    - xlit/QWRTYUIOPSDFGHJKLZXCVBNM/qwrtyuiopsdfghjklzxcvbnm/
+    # Initial-only abbreviation (简拼)
+    - abbrev/^([a-z]).+$/$1/

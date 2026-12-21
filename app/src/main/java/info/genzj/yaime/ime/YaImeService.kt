@@ -1,0 +1,751 @@
+package info.genzj.yaime.ime
+
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.RectF
+import android.inputmethodservice.InputMethodService
+import android.os.SystemClock
+import android.text.InputType
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import info.genzj.yaime.haptics.HapticController
+import info.genzj.yaime.haptics.HapticEvent
+import info.genzj.yaime.keyboard.layouts.EnglishLayouts
+import info.genzj.yaime.keyboard.layouts.Luanxu17Layouts
+import info.genzj.yaime.keyboard.layouts.Numpad9Layout
+import info.genzj.yaime.keyboard.model.EnglishLayoutMode
+import info.genzj.yaime.keyboard.model.InputMode
+import info.genzj.yaime.keyboard.model.KeyAction
+import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
+import info.genzj.yaime.keyboard.model.ShiftState
+import info.genzj.yaime.prefs.ImePreferences
+import info.genzj.yaime.prefs.ImeSettings
+import info.genzj.yaime.rime.RimeEngine
+import info.genzj.yaime.rime.RimeSchema
+import info.genzj.yaime.rime.RimeUiState
+import info.genzj.yaime.settings.SettingsActivity
+import info.genzj.yaime.ui.CandidateBarView
+import info.genzj.yaime.ui.ExpandedCandidateView
+import info.genzj.yaime.ui.HeightResizeBarView
+import info.genzj.yaime.ui.KeyPopupOverlayView
+import info.genzj.yaime.ui.KeyboardThemePalette
+import info.genzj.yaime.ui.KeyboardView
+import info.genzj.yaime.ui.SymbolPanelView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+/**
+ * Main Android InputMethodService for YaIME (Yet Another IME).
+ */
+class YaImeService : InputMethodService() {
+
+    private lateinit var preferences: ImePreferences
+    private lateinit var hapticController: HapticController
+    private lateinit var rimeEngine: RimeEngine
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private var rootFrame: FrameLayout? = null
+    private var mainColumn: LinearLayout? = null
+    private var heightResizeBar: HeightResizeBarView? = null
+    private var candidateBar: CandidateBarView? = null
+    private var deckContainer: FrameLayout? = null
+    private var keyboardView: KeyboardView? = null
+    private var expandedCandidatesView: ExpandedCandidateView? = null
+    private var symbolPanelView: SymbolPanelView? = null
+    private var popupOverlay: KeyPopupOverlayView? = null
+
+    private var currentMode: InputMode = InputMode.LUANXU_17
+    private var previousMainMode: InputMode = InputMode.LUANXU_17
+    private var shiftState: ShiftState = ShiftState.LOWER
+    private var lastShiftTapMs: Long = 0L
+    private var directCommitOnly: Boolean = false
+    private var isCandidateExpanded: Boolean = false
+    private var isResizingInline: Boolean = false
+    private var currentEnterLabel: String = "换行"
+    private var currentImeAction: Int = EditorInfo.IME_ACTION_NONE
+    private var currentRimeState: RimeUiState = RimeUiState()
+
+    override fun onCreate() {
+        super.onCreate()
+        preferences = ImePreferences(this)
+        hapticController = HapticController(this)
+        rimeEngine = RimeEngine(this)
+
+        applySettings(preferences.current())
+
+        serviceScope.launch {
+            rimeEngine.initialize()
+        }
+
+        serviceScope.launch {
+            preferences.settings.collectLatest { settings ->
+                applySettings(settings)
+            }
+        }
+
+        serviceScope.launch {
+            rimeEngine.uiState.collectLatest { state ->
+                currentRimeState = state
+                renderRimeUi(state)
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        preferences.release()
+        serviceScope.launch { rimeEngine.shutdown() }
+        serviceScope.cancel()
+    }
+
+    override fun onCreateInputView(): View {
+        val density = resources.displayMetrics.density
+        val palette = KeyboardThemePalette.forContext(this)
+
+        val root = ImeRootContainer(this).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(palette.keyboardBackground)
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        ViewCompat.setOnApplyWindowInsetsListener(column) { v, insets ->
+            val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            v.setPadding(nav.left, 0, nav.right, nav.bottom)
+            insets
+        }
+
+        // Inline height resize bar (hidden until user clicks ↕ 高度)
+        val resizeBar = HeightResizeBarView(this).apply {
+            visibility = View.GONE
+            hapticController = this@YaImeService.hapticController
+            applyPalette(palette)
+            onHeightChanged = { newDp ->
+                preferences.setKeyboardHeightDp(newDp, isLandscape())
+                updateDeckHeight(newDp)
+            }
+            onDoneClick = {
+                setInlineResizeMode(false)
+            }
+        }
+
+        // Candidate / Real-Pinyin / Toolbar strip
+        val candBar = CandidateBarView(this).apply {
+            applyPalette(palette)
+            onCandidateClick = { index ->
+                hapticController.perform(HapticEvent.KEY_TAP)
+                selectRimeCandidate(index)
+            }
+            onExpandToggle = {
+                hapticController.perform(HapticEvent.KEY_TAP)
+                setCandidateExpanded(!isCandidateExpanded)
+            }
+            onClearClick = {
+                hapticController.perform(HapticEvent.KEY_MODIFIER)
+                clearRimeComposition()
+            }
+            onResizeClick = {
+                hapticController.perform(HapticEvent.KEY_TAP)
+                setInlineResizeMode(!isResizingInline)
+            }
+            onSettingsClick = {
+                hapticController.perform(HapticEvent.KEY_TAP)
+                openSettingsActivity()
+            }
+            onDismissClick = {
+                hapticController.perform(HapticEvent.KEY_TAP)
+                requestHideSelf(0)
+            }
+        }
+
+        val deck = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        val kbView = KeyboardView(this).apply {
+            this.palette = palette
+            hapticController = this@YaImeService.hapticController
+            onKeyActionListener = { action -> handleKeyAction(action) }
+            onVisualStateListener = { state, keyRect ->
+                updatePopupOverlay(state, keyRect)
+            }
+        }
+
+        val expView = ExpandedCandidateView(this).apply {
+            visibility = View.GONE
+            applyPalette(palette)
+            onCandidateSelected = { index ->
+                hapticController.perform(HapticEvent.KEY_TAP)
+                setCandidateExpanded(false)
+                selectRimeCandidate(index)
+            }
+            onLoadMoreRequested = { count ->
+                serviceScope.launch { rimeEngine.loadMoreCandidates(count) }
+            }
+        }
+
+        val symView = SymbolPanelView(this).apply {
+            visibility = View.GONE
+            applyPalette(palette)
+            onSymbolSelected = { action, locked ->
+                hapticController.perform(HapticEvent.KEY_TAP)
+                handleKeyAction(action)
+                if (!locked) {
+                    switchToMode(previousMainMode)
+                }
+            }
+            onBackspaceClick = {
+                hapticController.perform(HapticEvent.KEY_MODIFIER)
+                handleBackspace()
+            }
+            onReturnClick = {
+                hapticController.perform(HapticEvent.KEY_TAP)
+                switchToMode(previousMainMode)
+            }
+        }
+
+        deck.addView(kbView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        deck.addView(expView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        deck.addView(symView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+
+        val initialHeightDp = currentConfiguredHeightDp(preferences.current())
+        column.addView(resizeBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(candBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (52 * density).toInt()))
+        column.addView(deck, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (initialHeightDp * density).toInt()))
+
+        val overlay = KeyPopupOverlayView(this).apply {
+            this.palette = palette
+        }
+
+        root.addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.bind(column, overlay)
+
+        rootFrame = root
+        mainColumn = column
+        heightResizeBar = resizeBar
+        candidateBar = candBar
+        deckContainer = deck
+        keyboardView = kbView
+        expandedCandidatesView = expView
+        symbolPanelView = symView
+        popupOverlay = overlay
+
+        refreshKeyboardLayout()
+        renderRimeUi(currentRimeState)
+        return root
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        applyThemePalette()
+        setCandidateExpanded(false)
+        setInlineResizeMode(false)
+        popupOverlay?.clear()
+        keyboardView?.cancelActiveTouches()
+
+        configureForEditor(info)
+        clearRimeComposition()
+        refreshKeyboardLayout()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        popupOverlay?.clear()
+        keyboardView?.cancelActiveTouches()
+        setCandidateExpanded(false)
+        setInlineResizeMode(false)
+        clearRimeComposition()
+    }
+
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyThemePalette()
+        updateDeckHeight(currentConfiguredHeightDp(preferences.current()))
+        refreshKeyboardLayout()
+    }
+
+    private fun configureForEditor(info: EditorInfo?) {
+        val inputType = info?.inputType ?: InputType.TYPE_CLASS_TEXT
+        val inputClass = inputType and InputType.TYPE_MASK_CLASS
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+
+        currentImeAction = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
+        currentEnterLabel = when (currentImeAction) {
+            EditorInfo.IME_ACTION_SEARCH -> "搜索"
+            EditorInfo.IME_ACTION_SEND -> "发送"
+            EditorInfo.IME_ACTION_GO -> "前往"
+            EditorInfo.IME_ACTION_NEXT -> "下一项"
+            EditorInfo.IME_ACTION_DONE -> "完成"
+            else -> if (currentMode == InputMode.ENGLISH) "Enter" else "换行"
+        }
+
+        val isPassword = inputClass == InputType.TYPE_CLASS_TEXT && (
+            variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            )
+        val isUriOrEmail = inputClass == InputType.TYPE_CLASS_TEXT && (
+            variation == InputType.TYPE_TEXT_VARIATION_URI ||
+                variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+            )
+        val isNumeric = inputClass == InputType.TYPE_CLASS_NUMBER ||
+            inputClass == InputType.TYPE_CLASS_PHONE ||
+            inputClass == InputType.TYPE_CLASS_DATETIME
+
+        directCommitOnly = isPassword || isUriOrEmail
+        shiftState = ShiftState.LOWER
+
+        when {
+            isNumeric -> {
+                switchToMode(InputMode.NUMPAD_9)
+            }
+            directCommitOnly -> {
+                switchToMode(InputMode.ENGLISH)
+            }
+            else -> {
+                if (currentMode == InputMode.NUMPAD_9 || currentMode == InputMode.SYMBOLS) {
+                    switchToMode(previousMainMode)
+                } else {
+                    syncRimeSchemaForCurrentMode()
+                }
+            }
+        }
+    }
+
+    private fun applySettings(settings: ImeSettings) {
+        hapticController.enabled = settings.hapticEnabled
+        hapticController.strength = settings.hapticStrength
+        updateDeckHeight(currentConfiguredHeightDp(settings))
+        syncRimeSchemaForCurrentMode()
+        refreshKeyboardLayout()
+    }
+
+    private fun applyThemePalette() {
+        val palette = KeyboardThemePalette.forContext(this)
+        mainColumn?.setBackgroundColor(palette.keyboardBackground)
+        keyboardView?.palette = palette
+        popupOverlay?.palette = palette
+        candidateBar?.applyPalette(palette)
+        expandedCandidatesView?.applyPalette(palette)
+        symbolPanelView?.applyPalette(palette)
+        heightResizeBar?.applyPalette(palette)
+    }
+
+    private fun handleKeyAction(action: KeyAction) {
+        when (action) {
+            is KeyAction.RimeKey -> handleRimeKey(action)
+            is KeyAction.CommitText -> {
+                commitRimeCompositionThen {
+                    currentInputConnection?.commitText(action.text, 1)
+                }
+            }
+            is KeyAction.CommitPair -> {
+                commitRimeCompositionThen {
+                    currentInputConnection?.let { ic ->
+                        ic.beginBatchEdit()
+                        ic.commitText(action.open, 1)
+                        ic.commitText(action.close, 0)
+                        ic.endBatchEdit()
+                    }
+                }
+            }
+            KeyAction.Backspace -> handleBackspace()
+            KeyAction.Space -> handleSpace()
+            KeyAction.Enter -> handleEnter()
+            KeyAction.Shift -> handleShift()
+            KeyAction.ToggleLanguage -> toggleChineseEnglish()
+            is KeyAction.SwitchMode -> switchToMode(action.mode)
+            KeyAction.OpenSymbols -> switchToMode(InputMode.SYMBOLS)
+            KeyAction.ReturnPreviousMode -> switchToMode(previousMainMode)
+            KeyAction.ClearComposition -> clearRimeComposition()
+        }
+    }
+
+    private fun handleRimeKey(action: KeyAction.RimeKey) {
+        if (directCommitOnly) {
+            currentInputConnection?.commitText(action.rawChar.toString(), 1)
+            consumeSingleShift()
+            return
+        }
+
+        serviceScope.launch {
+            val result = rimeEngine.processKey(action.keyCode)
+            if (!result.committedText.isNullOrEmpty()) {
+                val out = applyEnglishCasingIfNeeded(result.committedText)
+                currentInputConnection?.commitText(out, 1)
+                consumeSingleShift()
+            } else if (!result.handled) {
+                currentInputConnection?.commitText(action.rawChar.toString(), 1)
+                consumeSingleShift()
+            }
+            syncInputConnectionComposing(result.uiState)
+        }
+    }
+
+    private fun handleBackspace() {
+        if (currentRimeState.isComposing) {
+            serviceScope.launch {
+                val result = rimeEngine.processKey(RimeEngine.KEY_BACKSPACE)
+                syncInputConnectionComposing(result.uiState)
+                if (!result.uiState.isComposing) {
+                    setCandidateExpanded(false)
+                }
+            }
+            return
+        }
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)
+        if (!selected.isNullOrEmpty()) {
+            ic.commitText("", 1)
+        } else {
+            ic.deleteSurroundingText(1, 0)
+        }
+    }
+
+    private fun handleSpace() {
+        if (currentRimeState.isComposing) {
+            selectRimeCandidate(currentRimeState.highlightedIndex)
+            return
+        }
+        currentInputConnection?.commitText(" ", 1)
+    }
+
+    private fun handleEnter() {
+        if (currentRimeState.isComposing) {
+            serviceScope.launch {
+                val raw = currentRimeState.rawInput
+                rimeEngine.clearComposition()
+                currentInputConnection?.finishComposingText()
+                if (raw.isNotEmpty()) {
+                    val out = applyEnglishCasingIfNeeded(raw)
+                    currentInputConnection?.commitText(out, 1)
+                }
+                setCandidateExpanded(false)
+            }
+            return
+        }
+        val ic = currentInputConnection ?: return
+        val canPerformAction = currentImeAction != EditorInfo.IME_ACTION_NONE &&
+            currentImeAction != EditorInfo.IME_ACTION_UNSPECIFIED &&
+            (currentInputEditorInfo?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_ENTER_ACTION == 0
+        if (canPerformAction) {
+            ic.performEditorAction(currentImeAction)
+        } else {
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+            ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+        }
+    }
+
+    private fun handleShift() {
+        val now = SystemClock.uptimeMillis()
+        shiftState = when (shiftState) {
+            ShiftState.LOWER -> ShiftState.SHIFTED
+            ShiftState.SHIFTED -> if (now - lastShiftTapMs <= 360L) ShiftState.CAPS_LOCK else ShiftState.LOWER
+            ShiftState.CAPS_LOCK -> ShiftState.LOWER
+        }
+        lastShiftTapMs = now
+        refreshKeyboardLayout()
+    }
+
+    private fun consumeSingleShift() {
+        if (shiftState == ShiftState.SHIFTED) {
+            shiftState = ShiftState.LOWER
+            refreshKeyboardLayout()
+        }
+    }
+
+    private fun toggleChineseEnglish() {
+        commitRimeCompositionThen {
+            val next = if (currentMode == InputMode.LUANXU_17) InputMode.ENGLISH else InputMode.LUANXU_17
+            switchToMode(next)
+        }
+    }
+
+    private fun switchToMode(mode: InputMode) {
+        if (mode == InputMode.LUANXU_17 || mode == InputMode.ENGLISH) {
+            previousMainMode = mode
+        }
+        currentMode = mode
+        setCandidateExpanded(false)
+        popupOverlay?.clear()
+
+        val showSymbols = mode == InputMode.SYMBOLS
+        symbolPanelView?.visibility = if (showSymbols) View.VISIBLE else View.GONE
+        keyboardView?.visibility = if (showSymbols) View.GONE else View.VISIBLE
+
+        syncRimeSchemaForCurrentMode()
+        refreshKeyboardLayout()
+    }
+
+    private fun syncRimeSchemaForCurrentMode() {
+        val settings = preferences.current()
+        val targetSchema = when (currentMode) {
+            InputMode.LUANXU_17 -> RimeSchema.LUANXU_17
+            InputMode.ENGLISH -> if (settings.englishMode == EnglishLayoutMode.T9_9 && !directCommitOnly) {
+                RimeSchema.ENGLISH_T9
+            } else {
+                RimeSchema.ENGLISH_QWERTY
+            }
+            InputMode.NUMPAD_9, InputMode.SYMBOLS -> return
+        }
+
+        if (currentRimeState.activeSchema != targetSchema) {
+            serviceScope.launch {
+                rimeEngine.selectSchema(targetSchema)
+            }
+        }
+    }
+
+    private fun selectRimeCandidate(index: Int) {
+        serviceScope.launch {
+            val result = rimeEngine.selectCandidate(index)
+            if (!result.committedText.isNullOrEmpty()) {
+                val out = applyEnglishCasingIfNeeded(result.committedText)
+                val appendSpace = currentMode == InputMode.ENGLISH &&
+                    !directCommitOnly &&
+                    out.lastOrNull()?.isLetter() == true
+                currentInputConnection?.commitText(if (appendSpace) "$out " else out, 1)
+                consumeSingleShift()
+            }
+            syncInputConnectionComposing(result.uiState)
+            if (!result.uiState.isComposing) {
+                setCandidateExpanded(false)
+            }
+        }
+    }
+
+    private fun commitRimeCompositionThen(after: () -> Unit) {
+        if (!currentRimeState.isComposing) {
+            after()
+            return
+        }
+        serviceScope.launch {
+            val committed = rimeEngine.commitCurrentComposition()
+            currentInputConnection?.finishComposingText()
+            if (!committed.isNullOrEmpty()) {
+                currentInputConnection?.commitText(applyEnglishCasingIfNeeded(committed), 1)
+            }
+            after()
+        }
+    }
+
+    private fun clearRimeComposition() {
+        serviceScope.launch {
+            rimeEngine.clearComposition()
+            currentInputConnection?.finishComposingText()
+        }
+    }
+
+    private fun applyEnglishCasingIfNeeded(text: String): String {
+        if (currentMode != InputMode.ENGLISH) return text
+        return when (shiftState) {
+            ShiftState.LOWER -> text
+            ShiftState.SHIFTED -> text.replaceFirstChar { it.uppercaseChar() }
+            ShiftState.CAPS_LOCK -> text.uppercase()
+        }
+    }
+
+    private fun syncInputConnectionComposing(state: RimeUiState) {
+        val ic = currentInputConnection ?: return
+        if (state.isComposing) {
+            val preview = state.commitPreview.ifEmpty { state.realPinyinHint.ifEmpty { state.rawInput } }
+            ic.setComposingText(preview, 1)
+        } else {
+            ic.finishComposingText()
+        }
+    }
+
+    private fun renderRimeUi(state: RimeUiState) {
+        candidateBar?.renderRimeState(state)
+        if (isCandidateExpanded) {
+            if (!state.isComposing) {
+                setCandidateExpanded(false)
+            } else {
+                expandedCandidatesView?.submit(state.candidates, state.hasMoreCandidates)
+            }
+        }
+    }
+
+    private fun setCandidateExpanded(expanded: Boolean) {
+        isCandidateExpanded = expanded && currentRimeState.isComposing
+        candidateBar?.setExpanded(isCandidateExpanded)
+        expandedCandidatesView?.visibility = if (isCandidateExpanded) View.VISIBLE else View.GONE
+        if (isCandidateExpanded) {
+            expandedCandidatesView?.submit(currentRimeState.candidates, currentRimeState.hasMoreCandidates)
+            keyboardView?.visibility = View.GONE
+            symbolPanelView?.visibility = View.GONE
+        } else {
+            val showSymbols = currentMode == InputMode.SYMBOLS
+            symbolPanelView?.visibility = if (showSymbols) View.VISIBLE else View.GONE
+            keyboardView?.visibility = if (showSymbols) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun setInlineResizeMode(active: Boolean) {
+        isResizingInline = active
+        val bar = heightResizeBar ?: return
+        if (active) {
+            val landscape = isLandscape()
+            bar.minHeightDp = if (landscape) ImePreferences.MIN_HEIGHT_LANDSCAPE_DP else ImePreferences.MIN_HEIGHT_PORTRAIT_DP
+            bar.maxHeightDp = if (landscape) ImePreferences.MAX_HEIGHT_LANDSCAPE_DP else ImePreferences.MAX_HEIGHT_PORTRAIT_DP
+            bar.defaultHeightDp = if (landscape) ImePreferences.DEFAULT_HEIGHT_LANDSCAPE_DP else ImePreferences.DEFAULT_HEIGHT_PORTRAIT_DP
+            bar.currentHeightDp = currentConfiguredHeightDp(preferences.current())
+            bar.visibility = View.VISIBLE
+        } else {
+            bar.visibility = View.GONE
+        }
+    }
+
+    private fun refreshKeyboardLayout() {
+        val kb = keyboardView ?: return
+        val settings = preferences.current()
+
+        val enterLabel = if (currentImeAction == EditorInfo.IME_ACTION_NONE ||
+            currentImeAction == EditorInfo.IME_ACTION_UNSPECIFIED
+        ) {
+            if (currentMode == InputMode.ENGLISH) "Enter" else "换行"
+        } else {
+            currentEnterLabel
+        }
+
+        val badge = when (currentMode) {
+            InputMode.LUANXU_17 -> "乱序17"
+            InputMode.ENGLISH -> if (settings.englishMode == EnglishLayoutMode.T9_9 && !directCommitOnly) "EN 9键" else "EN 26键"
+            InputMode.NUMPAD_9 -> "数字"
+            InputMode.SYMBOLS -> "符号"
+        }
+        candidateBar?.setModeBadge(badge)
+
+        val layout = when (currentMode) {
+            InputMode.LUANXU_17 -> when (settings.luanxu17GridStyle) {
+                Luanxu17GridStyle.UNIFORM_6COL ->
+                    Luanxu17Layouts.buildUniform6Col(settings.showLuanxuFinalsHint, enterLabel)
+                Luanxu17GridStyle.SPLIT_3X3 ->
+                    Luanxu17Layouts.buildSplit3x3(settings.showLuanxuFinalsHint, enterLabel)
+            }
+            InputMode.ENGLISH -> if (settings.englishMode == EnglishLayoutMode.T9_9 && !directCommitOnly) {
+                EnglishLayouts.buildT9(shiftState, enterLabel)
+            } else {
+                EnglishLayouts.buildQwerty26(shiftState, enterLabel, directCommit = directCommitOnly)
+            }
+            InputMode.NUMPAD_9 -> Numpad9Layout.build(enterLabel)
+            InputMode.SYMBOLS -> return
+        }
+
+        kb.setKeyboardLayout(layout)
+    }
+
+    private fun updateDeckHeight(heightDp: Int) {
+        val deck = deckContainer ?: return
+        val px = (heightDp * resources.displayMetrics.density).toInt()
+        val lp = deck.layoutParams
+        if (lp != null && lp.height != px) {
+            lp.height = px
+            deck.layoutParams = lp
+            deck.requestLayout()
+        }
+    }
+
+    private fun updatePopupOverlay(
+        state: info.genzj.yaime.keyboard.gesture.ActiveKeyVisualState,
+        keyRectInKeyboard: RectF?
+    ) {
+        val overlay = popupOverlay ?: return
+        val kb = keyboardView ?: return
+        val deck = deckContainer ?: return
+        if (keyRectInKeyboard == null || state.pressedKey == null) {
+            overlay.clear()
+            return
+        }
+
+        // Translate key rect from KeyboardView coordinates into rootFrame/overlay coordinates
+        val offsetX = deck.left + kb.left
+        val offsetY = (mainColumn?.top ?: 0) + deck.top + kb.top
+        val translated = RectF(
+            keyRectInKeyboard.left + offsetX,
+            keyRectInKeyboard.top + offsetY,
+            keyRectInKeyboard.right + offsetX,
+            keyRectInKeyboard.bottom + offsetY
+        )
+
+        var popupLeft = 0f
+        var popupCellW = 0f
+        if (state.popupOptions.isNotEmpty()) {
+            val (l, w) = kb.computePopupHorizontalBounds(state.pressedKey, state.popupOptions.size)
+            popupLeft = l + offsetX
+            popupCellW = w
+        }
+        overlay.updateState(state, translated, popupLeft, popupCellW)
+    }
+
+    private fun openSettingsActivity() {
+        val intent = Intent(this, SettingsActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
+    }
+
+    private fun isLandscape(): Boolean {
+        return resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    }
+
+    private fun currentConfiguredHeightDp(settings: ImeSettings): Int {
+        return if (isLandscape()) settings.keyboardHeightLandscapeDp else settings.keyboardHeightPortraitDp
+    }
+
+    /**
+     * Measures strictly to [contentView]'s natural height and sizes [overlayView] to match it,
+     * preventing the overlay from inflating the InputMethodService window to full-screen height.
+     */
+    private class ImeRootContainer(context: android.content.Context) : FrameLayout(context) {
+        private var contentView: View? = null
+        private var overlayView: View? = null
+
+        fun bind(content: View, overlay: View) {
+            contentView = content
+            overlayView = overlay
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val content = contentView
+            if (content == null) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                return
+            }
+            measureChildWithMargins(content, widthMeasureSpec, 0, heightMeasureSpec, 0)
+            val w = content.measuredWidth
+            val h = content.measuredHeight
+            overlayView?.measure(
+                MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
+            )
+            setMeasuredDimension(w, h)
+        }
+    }
+}

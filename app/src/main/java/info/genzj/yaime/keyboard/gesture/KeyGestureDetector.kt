@@ -1,0 +1,270 @@
+package info.genzj.yaime.keyboard.gesture
+
+import info.genzj.yaime.keyboard.model.KeyAction
+import info.genzj.yaime.keyboard.model.KeySpec
+import info.genzj.yaime.keyboard.model.PopupOption
+import kotlin.math.abs
+
+enum class FlickDirection {
+    NONE,
+    UP,
+    DOWN
+}
+
+data class ActiveKeyVisualState(
+    val pressedKey: KeySpec? = null,
+    val flickDirection: FlickDirection = FlickDirection.NONE,
+    val popupOptions: List<PopupOption> = emptyList(),
+    val popupSelectedIndex: Int = -1
+)
+
+interface GestureCallbacks {
+    fun onKeyAction(action: KeyAction)
+    fun onVisualStateChanged(state: ActiveKeyVisualState)
+    fun onHapticTap(isModifier: Boolean)
+    fun onHapticFlick()
+    fun onHapticLongPressOpen()
+    fun onHapticPopupStep()
+    fun scheduleLongPress(delayMs: Long, token: Int)
+    fun cancelLongPress()
+    fun scheduleRepeat(delayMs: Long, token: Int)
+    fun cancelRepeat()
+}
+
+/**
+ * Pure state-machine gesture engine decoupled from Android MotionEvent for deterministic testing.
+ * Supports tap, flick up/down, long-press popup with finger slide-and-release,
+ * multi-touch rollover for rapid two-thumb typing, and hold-to-repeat on Backspace.
+ */
+class KeyGestureDetector(
+    private val callbacks: GestureCallbacks,
+    private val flickThresholdPxProvider: () -> Float,
+    private val popupCellWidthPxProvider: () -> Float,
+    private val popupBoundsProvider: ((key: KeySpec, optionCount: Int) -> Pair<Float, Float>)? = null,
+    private val longPressTimeoutMs: Long = 290L,
+    private val repeatInitialDelayMs: Long = 350L,
+    private val repeatIntervalMs: Long = 55L
+) {
+    private var activePointerId: Int = -1
+    private var activeKey: KeySpec? = null
+    private var downX: Float = 0f
+    private var downY: Float = 0f
+    private var currentFlick: FlickDirection = FlickDirection.NONE
+    private var popupActive: Boolean = false
+    private var popupOptions: List<PopupOption> = emptyList()
+    private var popupSelectedIndex: Int = -1
+    private var popupOriginX: Float = 0f
+    private var popupOriginY: Float = 0f
+    private var repeatActive: Boolean = false
+    private var tokenCounter: Int = 0
+
+    fun onPointerDown(pointerId: Int, x: Float, y: Float, key: KeySpec?) {
+        if (key == null) return
+
+        // Multi-touch rollover: immediately commit any pending single-key press before starting new key
+        if (activePointerId != -1 && activePointerId != pointerId && activeKey != null) {
+            commitCurrentActiveKey()
+        }
+
+        cancelTimers()
+        activePointerId = pointerId
+        activeKey = key
+        downX = x
+        downY = y
+        currentFlick = FlickDirection.NONE
+        popupActive = false
+        popupOptions = emptyList()
+        popupSelectedIndex = -1
+        repeatActive = false
+
+        val token = ++tokenCounter
+        val isModifier = key.primaryAction is KeyAction.Backspace ||
+            key.primaryAction is KeyAction.Space ||
+            key.primaryAction is KeyAction.Enter ||
+            key.primaryAction is KeyAction.Shift
+        callbacks.onHapticTap(isModifier)
+
+        if (key.repeatable) {
+            callbacks.scheduleRepeat(repeatInitialDelayMs, token)
+        } else if (key.longPressOptions.isNotEmpty()) {
+            callbacks.scheduleLongPress(longPressTimeoutMs, token)
+        }
+
+        publishVisualState()
+    }
+
+    fun onPointerMove(pointerId: Int, x: Float, y: Float) {
+        if (pointerId != activePointerId) return
+        val key = activeKey ?: return
+
+        if (popupActive) {
+            updatePopupSelection(x, y)
+            return
+        }
+
+        val dx = x - downX
+        val dy = y - downY
+        val threshold = flickThresholdPxProvider().coerceAtLeast(16f)
+
+        // Cancel pending long-press if finger moved significantly
+        if (abs(dx) > threshold * 0.65f || abs(dy) > threshold * 0.65f) {
+            callbacks.cancelLongPress()
+            if (key.repeatable && abs(dy) > threshold * 0.65f) {
+                callbacks.cancelRepeat()
+            }
+        }
+
+        val newFlick = when {
+            dy <= -threshold && abs(dy) >= abs(dx) * 1.15f && key.flickUpAction != null ->
+                FlickDirection.UP
+            dy >= threshold && abs(dy) >= abs(dx) * 1.15f && key.flickDownAction != null ->
+                FlickDirection.DOWN
+            else -> FlickDirection.NONE
+        }
+
+        if (newFlick != currentFlick) {
+            if (newFlick != FlickDirection.NONE) {
+                callbacks.onHapticFlick()
+            }
+            currentFlick = newFlick
+            publishVisualState()
+        }
+    }
+
+    fun onPointerUp(pointerId: Int, x: Float, y: Float) {
+        if (pointerId != activePointerId) return
+        if (popupActive) {
+            updatePopupSelection(x, y)
+        }
+        commitCurrentActiveKey()
+    }
+
+    fun onCancel() {
+        cancelTimers()
+        resetState()
+        publishVisualState()
+    }
+
+    fun onLongPressTimeout(token: Int) {
+        if (token != tokenCounter) return
+        val key = activeKey ?: return
+        if (currentFlick != FlickDirection.NONE || key.longPressOptions.isEmpty()) return
+
+        popupActive = true
+        popupOptions = key.longPressOptions
+        popupOriginX = downX
+        popupOriginY = downY
+        popupSelectedIndex = computePopupIndex(key, downX, popupOptions.size)
+        callbacks.onHapticLongPressOpen()
+        publishVisualState()
+    }
+
+    fun onRepeatTimeout(token: Int) {
+        if (token != tokenCounter) return
+        val key = activeKey ?: return
+        if (!key.repeatable || currentFlick != FlickDirection.NONE) return
+
+        repeatActive = true
+        callbacks.onHapticTap(isModifier = true)
+        callbacks.onKeyAction(key.primaryAction)
+        callbacks.scheduleRepeat(repeatIntervalMs, token)
+    }
+
+    private fun computePopupIndex(key: KeySpec, x: Float, count: Int): Int {
+        if (count <= 0) return -1
+        val bounds = popupBoundsProvider?.invoke(key, count)
+        return if (bounds != null) {
+            val (leftPx, cellW) = bounds
+            val safeCellW = cellW.coerceAtLeast(24f)
+            kotlin.math.floor((x - leftPx) / safeCellW).toInt().coerceIn(0, count - 1)
+        } else {
+            val cellW = popupCellWidthPxProvider().coerceAtLeast(32f)
+            val dx = x - popupOriginX
+            kotlin.math.floor((dx + cellW * 0.5f) / cellW).toInt().coerceIn(0, count - 1)
+        }
+    }
+
+    private fun updatePopupSelection(x: Float, y: Float) {
+        val options = popupOptions
+        val key = activeKey ?: return
+        if (options.isEmpty()) return
+
+        val cellW = popupCellWidthPxProvider().coerceAtLeast(32f)
+        // Cancel selection if user drags far downward away from the popup
+        if (y - popupOriginY > cellW * 2.5f) {
+            if (popupSelectedIndex != -1) {
+                popupSelectedIndex = -1
+                publishVisualState()
+            }
+            return
+        }
+
+        val clamped = computePopupIndex(key, x, options.size)
+        if (clamped != popupSelectedIndex) {
+            popupSelectedIndex = clamped
+            callbacks.onHapticPopupStep()
+            publishVisualState()
+        }
+    }
+
+    private fun commitCurrentActiveKey() {
+        val key = activeKey
+        val flick = currentFlick
+        val wasPopup = popupActive
+        val selectedIdx = popupSelectedIndex
+        val options = popupOptions
+        val wasRepeating = repeatActive
+
+        cancelTimers()
+        resetState()
+        publishVisualState()
+
+        if (key == null) return
+
+        when {
+            wasPopup -> {
+                if (selectedIdx in options.indices) {
+                    callbacks.onKeyAction(options[selectedIdx].action)
+                }
+            }
+            flick == FlickDirection.UP && key.flickUpAction != null -> {
+                callbacks.onKeyAction(key.flickUpAction)
+            }
+            flick == FlickDirection.DOWN && key.flickDownAction != null -> {
+                callbacks.onKeyAction(key.flickDownAction)
+            }
+            wasRepeating -> {
+                // Repeats already fired during hold; avoid extra trailing delete on lift
+            }
+            else -> {
+                callbacks.onKeyAction(key.primaryAction)
+            }
+        }
+    }
+
+    private fun cancelTimers() {
+        callbacks.cancelLongPress()
+        callbacks.cancelRepeat()
+    }
+
+    private fun resetState() {
+        activePointerId = -1
+        activeKey = null
+        currentFlick = FlickDirection.NONE
+        popupActive = false
+        popupOptions = emptyList()
+        popupSelectedIndex = -1
+        repeatActive = false
+    }
+
+    private fun publishVisualState() {
+        callbacks.onVisualStateChanged(
+            ActiveKeyVisualState(
+                pressedKey = activeKey,
+                flickDirection = currentFlick,
+                popupOptions = if (popupActive) popupOptions else emptyList(),
+                popupSelectedIndex = if (popupActive) popupSelectedIndex else -1
+            )
+        )
+    }
+}

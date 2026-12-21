@@ -1,0 +1,64 @@
+# Rime schema: YaIME English 26-Key QWERTY Predictive Input
+# Backed by upstream rime-ice melt_eng dictionary.
+# encoding: utf-8
+
+schema:
+  schema_id: yaime_en_qwerty
+  name: English 26-Key (YaIME)
+  version: "1.0"
+  author:
+    - YaIME
+  description: |
+    English 26-key predictive input powered by Rime-ICE melt_eng dictionary.
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ En, Raw ]
+
+engine:
+  processors:
+    - ascii_composer
+    - recognizer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - matcher
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - table_translator
+    - punct_translator
+  filters:
+    - uniquifier
+
+speller:
+  alphabet: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'"
+  delimiter: " "
+  algebra:
+    - derive/^(.*)$/\L$1/
+
+translator:
+  dictionary: melt_eng
+  prism: yaime_en_qwerty
+  enable_completion: true
+  enable_sentence: false
+  enable_user_dict: true
+  spelling_hints: 0
+  comment_format:
+    - xform/.*//
+
+key_binder:
+  import_preset: default
+
+punctuator:
+  import_preset: default
+
+recognizer:
+  import_preset: default

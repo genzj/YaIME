@@ -1,0 +1,274 @@
+package info.genzj.yaime.debug
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Typeface
+import android.os.Bundle
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.util.Log
+import android.view.Gravity
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import info.genzj.yaime.keyboard.model.EnglishLayoutMode
+import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
+import info.genzj.yaime.prefs.ImePreferences
+import info.genzj.yaime.settings.HeightPreviewActivity
+import org.json.JSONObject
+
+/**
+ * Debug-only deterministic test host for automated AVD E2E & visual-loopback testing.
+ * Never compiled into release builds (lives strictly under app/src/debug/).
+ */
+class ImeTestHarnessActivity : AppCompatActivity() {
+
+    private lateinit var preferences: ImePreferences
+    private lateinit var hudView: TextView
+    private lateinit var editText: EditText
+
+    private var currentMode: String = "text"
+    private var imeVisible: Boolean = false
+    private var imeInsetPx: Int = 0
+    private var navBarInsetPx: Int = 0
+    private var statusBarInsetPx: Int = 0
+
+    private val controlReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                ACTION_QUERY_STATE -> {
+                    val json = buildStateJson().toString()
+                    Log.i(TAG, "state=$json")
+                    setResultData(json)
+                }
+                ACTION_CLEAR -> {
+                    editText.setText("")
+                    editText.requestFocus()
+                    showSoftKeyboard()
+                    updateHud()
+                    setResultData(buildStateJson().toString())
+                }
+                ACTION_SHOW_IME -> {
+                    editText.requestFocus()
+                    showSoftKeyboard()
+                    setResultData(buildStateJson().toString())
+                }
+                ACTION_SET_PREF -> {
+                    applyPrefIntent(intent)
+                    updateHud()
+                    setResultData(buildStateJson().toString())
+                }
+                ACTION_OPEN_HEIGHT_PREVIEW -> {
+                    startActivity(Intent(this@ImeTestHarnessActivity, HeightPreviewActivity::class.java))
+                    setResultData(buildStateJson().toString())
+                }
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        preferences = ImePreferences(this)
+
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(36), dp(16), dp(12))
+        }
+
+        hudView = TextView(this).apply {
+            textSize = 12f
+            typeface = Typeface.MONOSPACE
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setBackgroundColor(0x14000000)
+        }
+
+        editText = EditText(this).apply {
+            hint = "YaIME E2E Test Input"
+            textSize = 20f
+            gravity = Gravity.TOP or Gravity.START
+            minLines = 3
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) {
+                    updateHud()
+                    Log.i(TAG, "state=${buildStateJson()}")
+                }
+            })
+        }
+
+        root.addView(
+            hudView,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        )
+        root.addView(
+            editText,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
+
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            val status = insets.getInsets(WindowInsetsCompat.Type.statusBars())
+            imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+            imeInsetPx = ime.bottom
+            navBarInsetPx = nav.bottom
+            statusBarInsetPx = status.top
+            v.setPadding(dp(16), status.top + dp(12), dp(16), maxOf(ime.bottom, nav.bottom) + dp(8))
+            updateHud()
+            insets
+        }
+
+        setContentView(root)
+        applyLaunchIntent(intent)
+
+        val filter = IntentFilter().apply {
+            addAction(ACTION_QUERY_STATE)
+            addAction(ACTION_CLEAR)
+            addAction(ACTION_SHOW_IME)
+            addAction(ACTION_SET_PREF)
+            addAction(ACTION_OPEN_HEIGHT_PREVIEW)
+        }
+        ContextCompat.registerReceiver(this, controlReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        applyLaunchIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        editText.postDelayed({
+            editText.requestFocus()
+            showSoftKeyboard()
+        }, 120L)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        runCatching { unregisterReceiver(controlReceiver) }
+        preferences.release()
+    }
+
+    private fun applyLaunchIntent(intent: Intent?) {
+        val mode = intent?.getStringExtra("mode") ?: "text"
+        val clear = intent?.getBooleanExtra("clear", false) ?: false
+        currentMode = mode
+
+        when (mode) {
+            "number" -> {
+                editText.inputType = InputType.TYPE_CLASS_NUMBER
+                editText.imeOptions = EditorInfo.IME_ACTION_DONE
+            }
+            "password" -> {
+                editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                editText.imeOptions = EditorInfo.IME_ACTION_GO
+            }
+            "uri" -> {
+                editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                editText.imeOptions = EditorInfo.IME_ACTION_SEARCH
+            }
+            else -> {
+                editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                editText.imeOptions = EditorInfo.IME_ACTION_NONE
+            }
+        }
+
+        if (clear) {
+            editText.setText("")
+        }
+        editText.requestFocus()
+        showSoftKeyboard()
+        updateHud()
+    }
+
+    private fun applyPrefIntent(intent: Intent) {
+        intent.getStringExtra("grid_style")?.let { raw ->
+            runCatching { Luanxu17GridStyle.valueOf(raw) }.getOrNull()?.let {
+                preferences.setLuanxu17GridStyle(it)
+            }
+        }
+        if (intent.hasExtra("finals_hint")) {
+            preferences.setShowLuanxuFinalsHint(intent.getBooleanExtra("finals_hint", true))
+        }
+        intent.getStringExtra("english_mode")?.let { raw ->
+            runCatching { EnglishLayoutMode.valueOf(raw) }.getOrNull()?.let {
+                preferences.setEnglishMode(it)
+            }
+        }
+        if (intent.hasExtra("height_portrait_dp")) {
+            preferences.setKeyboardHeightDp(
+                intent.getIntExtra("height_portrait_dp", ImePreferences.DEFAULT_HEIGHT_PORTRAIT_DP),
+                isLandscape = false
+            )
+        }
+        if (intent.hasExtra("haptic_enabled")) {
+            preferences.setHapticEnabled(intent.getBooleanExtra("haptic_enabled", true))
+        }
+    }
+
+    private fun showSoftKeyboard() {
+        WindowInsetsControllerCompat(window, editText).show(WindowInsetsCompat.Type.ime())
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.showSoftInput(editText, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    private fun updateHud() {
+        val dm = resources.displayMetrics
+        val imeDp = (imeInsetPx / dm.density).toInt()
+        val navDp = (navBarInsetPx / dm.density).toInt()
+        val txt = editText.text?.toString().orEmpty().replace("\n", "\\n")
+        val s = preferences.current()
+        hudView.text = "mode=$currentMode | text=\"$txt\" | sel=[${editText.selectionStart}..${editText.selectionEnd}]\n" +
+            "imeVisible=$imeVisible | imeInset=${imeInsetPx}px(${imeDp}dp) | nav=${navBarInsetPx}px(${navDp}dp) | cfgH=${s.keyboardHeightPortraitDp}dp"
+    }
+
+    private fun buildStateJson(): JSONObject {
+        val dm = resources.displayMetrics
+        val s = preferences.current()
+        return JSONObject().apply {
+            put("mode", currentMode)
+            put("text", editText.text?.toString().orEmpty())
+            put("selStart", editText.selectionStart)
+            put("selEnd", editText.selectionEnd)
+            put("imeVisible", imeVisible)
+            put("imeInsetPx", imeInsetPx)
+            put("navBarInsetPx", navBarInsetPx)
+            put("statusBarInsetPx", statusBarInsetPx)
+            put("screenW", dm.widthPixels)
+            put("screenH", dm.heightPixels)
+            put("density", dm.density.toDouble())
+            put("gridStyle", s.luanxu17GridStyle.name)
+            put("finalsHint", s.showLuanxuFinalsHint)
+            put("englishMode", s.englishMode.name)
+            put("heightPortraitDp", s.keyboardHeightPortraitDp)
+        }
+    }
+
+    companion object {
+        private const val TAG = "YAIME_HARNESS"
+        const val ACTION_QUERY_STATE = "info.genzj.yaime.debug.ACTION_QUERY_STATE"
+        const val ACTION_CLEAR = "info.genzj.yaime.debug.ACTION_CLEAR"
+        const val ACTION_SHOW_IME = "info.genzj.yaime.debug.ACTION_SHOW_IME"
+        const val ACTION_SET_PREF = "info.genzj.yaime.debug.ACTION_SET_PREF"
+        const val ACTION_OPEN_HEIGHT_PREVIEW = "info.genzj.yaime.debug.ACTION_OPEN_HEIGHT_PREVIEW"
+    }
+}
