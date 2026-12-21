@@ -442,33 +442,51 @@ def sc_pinyin_disambiguation(d: AvdImeDriver) -> None:
     d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, height_portrait_dp=268)
     s = d.open_harness(mode="text", clear=True)
 
-    # MS + WZ ('mw') -> pinyin candidates ['se', 'me'] -> tap second pill ('me') -> Space commits '么'
+    # MS + WZ ('mw') -> pinyin candidates ['se', 'me'] (or ['me', 'se'] after userdb learning)
+    # Tapping second pill switches to the alternate reading and Space commits a matching character
     d.tap_keys("luanxu17_uniform", ["m", "w"], state=s)
     time.sleep(0.25)
+    initial_mw = d.query_state().text
+    assert_true(initial_mw in ("se", "me"), f"Bug #1: MS+WZ composing text should be 'se' or 'me', got {initial_mw!r}")
     d.checkpoint("pinyin_selector_mw")
 
     cl, ct, cr, cb = d.candidate_bar_bounds(s)
-    # Top pinyin pill row is ~24dp tall; pill 0 ('se') starts at ~10dp (~48dp wide), pill 1 ('me') sits around ~82dp
+    # Top pinyin pill row is ~25dp tall; pill 0 starts at ~8dp (~48dp wide), pill 1 sits around ~82dp
     pill1_x = cl + int(82 * s.density)
     pill_y = ct + int(12 * s.density)
     d.tap(pill1_x, pill_y, pause_s=0.25)
+    expected_mw_reading = "me" if initial_mw == "se" else "se"
+    assert_eq(d.query_state().text, expected_mw_reading, f"Bug #1: Tapping pill 1 for MS+WZ should switch composing text to {expected_mw_reading!r}")
     d.checkpoint("pinyin_selector_mw_me_filtered")
 
     d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "么", "Bug #1: Selecting 'me' pinyin candidate for MS+WZ should commit '么'")
+    mw_committed = d.query_state().text
+    expected_mw_chars = ("么", "嚒", "庅") if expected_mw_reading == "me" else ("色", "瑟", "涩", "塞", "啬", "穑")
+    assert_true(
+        mw_committed in expected_mw_chars,
+        f"Bug #1: Selecting '{expected_mw_reading}' pinyin candidate for MS+WZ should commit one of {expected_mw_chars}, got {mw_committed!r}",
+    )
 
-    # NR + NR ('nn') -> pinyin candidates ['ran', 'nan'] -> tap second pill ('nan') -> Space commits '难'/'男'/'南'
+    # NR + NR ('nn') -> pinyin candidates ['ran', 'nan'] (or ['nan', 'ran']) -> tap second pill -> Space commits matching char
     d.clear_text()
     d.tap_keys("luanxu17_uniform", ["n", "n"], state=s)
     time.sleep(0.25)
+    initial_nn = d.query_state().text
+    assert_true(initial_nn in ("ran", "nan"), f"Bug #1: NR+NR composing text should be 'ran' or 'nan', got {initial_nn!r}")
     d.checkpoint("pinyin_selector_nn")
 
-    # 'ran' pill is slightly wider (~54dp), so pill 1 ('nan') center sits around ~90dp
+    # Pill 0 ('ran'/'nan') is ~54dp wide, so pill 1 center sits around ~90dp
     d.tap(cl + int(90 * s.density), pill_y, pause_s=0.25)
+    expected_nn_reading = "nan" if initial_nn == "ran" else "ran"
+    assert_eq(d.query_state().text, expected_nn_reading, f"Bug #1: Tapping pill 1 for NR+NR should switch composing text to {expected_nn_reading!r}")
     d.checkpoint("pinyin_selector_nn_nan_filtered")
     d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
     st = d.query_state()
-    assert_true(st.text in ("难", "男", "南", "楠", "喃"), f"Bug #1: Selecting 'nan' for NR+NR should commit a 'nan' char, got {st.text!r}")
+    expected_nn_chars = ("难", "男", "南", "楠", "喃") if expected_nn_reading == "nan" else ("然", "染", "燃", "冉", "髯")
+    assert_true(
+        st.text in expected_nn_chars,
+        f"Bug #1: Selecting '{expected_nn_reading}' for NR+NR should commit one of {expected_nn_chars}, got {st.text!r}",
+    )
 
 
 def sc_lx17_multichar_backspace_syllables(d: AvdImeDriver) -> None:
@@ -503,12 +521,16 @@ def sc_lx17_multichar_backspace_syllables(d: AvdImeDriver) -> None:
     assert_eq(d.query_state().text, "不好说", "Issue #1: bdhbsm + BackSpace + Space should commit '不好说'")
 
     # 3. Ambiguous multi-char + BackSpace: hlsj (hai/pai + shi) -> BackSpace -> hls
-    #    Must show only ['hai', 'pai'] pills (not 35 h*/p* pills); tapping pill 1 switches to the alternate reading
+    #    Must show only ['hai', 'pai'] pills (not 35 h*/p* pills) + trailing 'sh' hint; tapping pill 1 switches reading
     d.clear_text()
     d.tap_keys("luanxu17_uniform", ["h", "l", "s", "j"], state=s)
     d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
     d.checkpoint("issue1_hls_after_bs")
     before_pill_text = d.query_state().text
+    assert_true(
+        before_pill_text in ("hai sh", "pai sh"),
+        f"Issue #1: hlsj + BackSpace composing text should be 'hai sh' or 'pai sh', got {before_pill_text!r}",
+    )
 
     pill_y = ct + int(12 * s.density)
     d.tap(cl + int(82 * s.density), pill_y, pause_s=0.25)
@@ -517,11 +539,122 @@ def sc_lx17_multichar_backspace_syllables(d: AvdImeDriver) -> None:
     st = d.query_state()
     hai_chars = ("还", "海", "孩", "害", "亥", "骇", "氦", "骸")
     pai_chars = ("拍", "排", "派", "牌", "徘", "迫", "湃")
-    expected_alt = pai_chars if (before_pill_text and before_pill_text[0] in hai_chars) else hai_chars
+    expected_alt = pai_chars if before_pill_text.startswith("hai") else hai_chars
     assert_true(
         len(st.text) >= 1 and st.text[0] in expected_alt,
         f"Issue #1: Tapping alternate pill after hlsj+BackSpace (before={before_pill_text!r}) should commit alternate reading, got {st.text!r}",
     )
+
+
+def sc_lx17_composing_ui_feedback(d: AvdImeDriver) -> None:
+    """
+    Verifies Luanxu 17 composing UX improvements:
+    1. T Y Sh MS ('tysm') shows full decoded pinyin ('ting shuo') in EditText and pills + remaining 'shuo' in bar.
+    2. Backspace ('tysm' -> 'tys') gives immediate visual feedback ('ting shuo' -> 'ting sh') in both EditText and bar.
+    3. Tapping alternate pill ('teng') updates EditText to 'teng shuo' while keeping 'shuo' visible.
+    4. Selecting single char '听' from 'tysm' shows '听 shuo' (never raw '听sm' or unchanged '听说'),
+       and Backspace after partial selection cleanly reverts to 'ting shuo' (never '听sm').
+    5. Unambiguous odd-length Backspace ('bdhbsm' -> 'bdhbs') and Dark mode visual contrast.
+    """
+    d.set_night_mode(False)
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, english_mode="QWERTY_26", height_portrait_dp=268)
+    s = d.open_harness(mode="text", clear=True)
+    cl, ct, cr, cb = d.candidate_bar_bounds(s)
+    pill_y = ct + int(12 * s.density)
+    cand_y = ct + int(41 * s.density)
+
+    # 1. Type T Y Sh MS -> EditText shows 'ting shuo', top bar shows [ting][teng] | shuo
+    d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s)
+    time.sleep(0.25)
+    assert_eq(d.query_state().text, "ting shuo", "tysm composing EditText should show 'ting shuo'")
+    d.checkpoint("composing_tysm_light")
+
+    # 2. Backspace once -> 'tys' -> EditText immediately updates to 'ting sh', top bar shows [ting][teng] | [sh]
+    d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "ting sh", "tysm + Backspace must show 'ting sh' for clear deletion feedback")
+    d.checkpoint("composing_tys_after_bs_light")
+
+    # 3. Backspace again -> 'ty' -> 'ting'; Backspace again -> 't' -> 't'; Backspace -> ''
+    d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "ting", "tys + Backspace must show 'ting'")
+    d.checkpoint("composing_ty_after_2bs_light")
+
+    d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "t", "ty + Backspace must show 't'")
+    d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "", "t + Backspace must clear composing text")
+
+    # 4. Type T Y Sh MS, tap 2nd pill ('teng') -> EditText becomes 'teng shuo' (keeps 'shuo'),
+    #    then Backspace -> EditText becomes 'teng sh' (retains 'teng' choice!),
+    #    then Backspace -> 'teng' (still retains 'teng'!), then Backspace -> 't' (clears choice).
+    d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s)
+    time.sleep(0.25)
+    d.tap(cl + int(84 * s.density), pill_y, pause_s=0.25)
+    assert_eq(d.query_state().text, "teng shuo", "Selecting 'teng' pill on tysm should show 'teng shuo'")
+    d.checkpoint("composing_tysm_teng_pill_light")
+
+    d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "teng sh", "Backspace after selecting 'teng' on tysm must retain 'teng' ('teng sh')")
+    d.checkpoint("composing_tys_teng_retained_after_bs_light")
+
+    d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "teng", "Second Backspace after selecting 'teng' must retain 'teng'")
+
+    d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "t", "Deleting into first syllable must clear 'teng' filter to 't'")
+
+    # Clear composition via top-bar X button
+    d.tap(cr - int(18 * s.density), pill_y, pause_s=0.25)
+    assert_eq(d.query_state().text, "", "Clear button should clear composing text")
+
+    # 5. Type T Y Sh MS, tap single-char candidate '听' (cand #1) -> EditText becomes '听 shuo' (never '听sm')
+    d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s)
+    time.sleep(0.25)
+    d.tap(cl + int(85 * s.density), cand_y, pause_s=0.25)
+    assert_eq(d.query_state().text, "听 shuo", "Selecting single char '听' on tysm must show '听 shuo' (never '听sm')")
+    d.checkpoint("composing_tysm_select_ting_light")
+
+    # 6. Press Backspace right after selecting '听' -> cleanly reverts to 'ting shuo' (never '听sm')
+    d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "ting shuo", "Backspace after selecting '听' must revert cleanly to 'ting shuo' (never '听sm')")
+    d.checkpoint("composing_tysm_select_ting_bs_light")
+
+    # 7. Select '听' again and press Space to commit '听说'
+    d.tap(cl + int(85 * s.density), cand_y, pause_s=0.25)
+    assert_eq(d.query_state().text, "听 shuo", "Re-selecting '听' should show '听 shuo'")
+    d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "听说", "Space after selecting '听' should commit '听说'")
+
+    # 8. Unambiguous multi-syllable Backspace: bdhbsm -> bdhbs ('bu hao shuo' -> 'bu hao sh')
+    d.clear_text()
+    d.tap_keys("luanxu17_uniform", ["b", "d", "h", "b", "s", "m"], state=s)
+    time.sleep(0.25)
+    assert_eq(d.query_state().text, "bu hao shuo", "bdhbsm should show 'bu hao shuo'")
+    d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "bu hao sh", "bdhbsm + Backspace should show 'bu hao sh'")
+    d.checkpoint("composing_bdhbs_light")
+    d.tap(cr - int(18 * s.density), pill_y, pause_s=0.2)
+
+    # 9. Dark mode visual checkpoints: tysm, tys (after BS), and tysm -> select 听
+    d.set_night_mode(True)
+    s_dark = d.open_harness(mode="text", clear=True)
+    cl_d, ct_d, cr_d, _ = d.candidate_bar_bounds(s_dark)
+    cand_y_d = ct_d + int(41 * s_dark.density)
+
+    d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s_dark)
+    time.sleep(0.25)
+    assert_eq(d.query_state().text, "ting shuo", "Dark mode tysm should show 'ting shuo'")
+    d.checkpoint("composing_tysm_dark")
+
+    d.tap_key("luanxu17_uniform", "backspace", state=s_dark, pause_s=0.25)
+    assert_eq(d.query_state().text, "ting sh", "Dark mode tysm + BS should show 'ting sh'")
+    d.checkpoint("composing_tys_dark")
+
+    d.tap_key("luanxu17_uniform", "m", state=s_dark, pause_s=0.25)
+    d.tap(cl_d + int(85 * s_dark.density), cand_y_d, pause_s=0.25)
+    assert_eq(d.query_state().text, "听 shuo", "Dark mode tysm -> select '听' should show '听 shuo'")
+    d.checkpoint("composing_select_ting_dark")
+    d.set_night_mode(False)
 
 
 def sc_emoji_input(d: AvdImeDriver) -> None:
@@ -676,6 +809,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "lx17_longpress_26_letters": sc_lx17_longpress_26_letters,
     "lx17_backspace_enter_space_switch": sc_lx17_backspace_enter_space_switch,
     "lx17_multichar_backspace_syllables": sc_lx17_multichar_backspace_syllables,
+    "lx17_composing_ui_feedback": sc_lx17_composing_ui_feedback,
 }
 
 

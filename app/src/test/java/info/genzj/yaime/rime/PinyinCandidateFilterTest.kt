@@ -141,7 +141,7 @@ class PinyinCandidateFilterTest {
             activeSchema = RimeSchema.LUANXU_17,
             rawInput = "bdhbs",
             preedit = "不好s",
-            realPinyinHint = "shi",
+            realPinyinHint = "不好 sh",
             candidates = listOf(
                 RimeCandidate("是", "shi"),
                 RimeCandidate("说", "shuo"),
@@ -152,7 +152,10 @@ class PinyinCandidateFilterTest {
         val res = PinyinCandidateFilter.compute(state, selectedPinyin = null)
         assertTrue(res.pinyinOptions.isEmpty())
         assertNull(res.selectedPinyin)
-        assertEquals("shi", res.displayHint)
+        assertEquals("不好", res.confirmedPrefix)
+        assertEquals("sh", res.trailingInitialHint)
+        assertEquals("不好 sh", res.displayHint)
+        assertEquals("不好 sh", res.composingText)
     }
 
     @Test
@@ -162,7 +165,7 @@ class PinyinCandidateFilterTest {
             activeSchema = RimeSchema.LUANXU_17,
             rawInput = "bdhbsm",
             preedit = "不hb sm",
-            realPinyinHint = "hao shuo",
+            realPinyinHint = "不 hao shuo",
             candidates = listOf(
                 RimeCandidate("好说", "hao shuo"),
                 RimeCandidate("好", "hao"),
@@ -173,6 +176,10 @@ class PinyinCandidateFilterTest {
         val res = PinyinCandidateFilter.compute(state, selectedPinyin = "pao")
         assertEquals(listOf("hao", "pao"), res.pinyinOptions)
         assertEquals("pao", res.selectedPinyin)
+        assertEquals("不", res.confirmedPrefix)
+        assertEquals(listOf("pao", "shuo"), res.completedSyllables)
+        assertEquals(listOf("shuo"), res.remainingSyllablesAfterLeading)
+        assertEquals("不 pao shuo", res.composingText)
         assertEquals(listOf("跑"), res.filteredCandidates.map { it.candidate.text })
     }
 
@@ -183,7 +190,7 @@ class PinyinCandidateFilterTest {
             activeSchema = RimeSchema.LUANXU_17,
             rawInput = "bdhbs",
             preedit = "bd hb s",
-            realPinyinHint = "bu hao shuo",
+            realPinyinHint = "bu hao sh",
             candidates = listOf(
                 RimeCandidate("不好说", "bu hao shuo"),
                 RimeCandidate("不好受", "bu hao shou"),
@@ -195,7 +202,144 @@ class PinyinCandidateFilterTest {
 
         val res = PinyinCandidateFilter.compute(state, selectedPinyin = null)
         assertTrue(res.pinyinOptions.isEmpty())
-        assertEquals("bu hao shuo", res.displayHint)
+        assertEquals(listOf("bu", "hao"), res.completedSyllables)
+        assertEquals("sh", res.trailingInitialHint)
+        assertEquals("bu hao sh", res.displayHint)
+        assertEquals("bu hao sh", res.composingText)
         assertEquals(5, res.filteredCandidates.size)
+    }
+
+    @Test
+    fun tysmToTysBackspaceGivesClearComposingAndTailFeedback() {
+        val beforeBs = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.LUANXU_17,
+            rawInput = "tysm",
+            preedit = "ty sm",
+            realPinyinHint = "ting shuo",
+            commitPreview = "听说",
+            candidates = listOf(
+                RimeCandidate("听说", "ting shuo"),
+                RimeCandidate("听", "ting"),
+                RimeCandidate("疼", "teng")
+            )
+        )
+        val resBefore = PinyinCandidateFilter.compute(beforeBs, selectedPinyin = null)
+        assertEquals(listOf("ting", "teng"), resBefore.pinyinOptions)
+        assertEquals(listOf("shuo"), resBefore.remainingSyllablesAfterLeading)
+        assertNull(resBefore.trailingInitialHint)
+        assertEquals("ting shuo", resBefore.composingText)
+
+        // Filtering to "teng" keeps remaining "shuo" visible
+        val resTeng = PinyinCandidateFilter.compute(beforeBs, selectedPinyin = "teng")
+        assertEquals(listOf("shuo"), resTeng.remainingSyllablesAfterLeading)
+        assertEquals("teng shuo", resTeng.composingText)
+
+        // Backspace removes 'm' -> tys: remaining syllable "shuo" clears to trailing initial "sh"
+        val afterBs = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.LUANXU_17,
+            rawInput = "tys",
+            preedit = "ty s",
+            realPinyinHint = "ting sh",
+            commitPreview = "听说",
+            candidates = listOf(
+                RimeCandidate("听说", "ting shuo"),
+                RimeCandidate("停水", "ting shui"),
+                RimeCandidate("腾升", "teng sheng")
+            )
+        )
+        val resAfter = PinyinCandidateFilter.compute(afterBs, selectedPinyin = null)
+        assertEquals(listOf("ting", "teng"), resAfter.pinyinOptions)
+        assertTrue(resAfter.remainingSyllablesAfterLeading.isEmpty())
+        assertEquals("sh", resAfter.trailingInitialHint)
+        assertEquals("ting sh", resAfter.composingText)
+    }
+
+    @Test
+    fun tysmSelectSingleCharTingShowsConfirmedPrefixAndShuo() {
+        val afterSelect = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.LUANXU_17,
+            rawInput = "tysm",
+            preedit = "听sm",
+            realPinyinHint = "听 shuo",
+            commitPreview = "听说",
+            candidates = listOf(
+                RimeCandidate("说", "shuo"),
+                RimeCandidate("烁", "shuo")
+            )
+        )
+        val res = PinyinCandidateFilter.compute(afterSelect, selectedPinyin = null)
+        assertTrue(res.pinyinOptions.isEmpty())
+        assertEquals("听", res.confirmedPrefix)
+        assertEquals(listOf("shuo"), res.completedSyllables)
+        assertNull(res.trailingInitialHint)
+        assertEquals("听 shuo", res.composingText)
+    }
+
+    @Test
+    fun retainSelectionAcrossBackspaceAndContinuationKeepsChosenLeadingPinyin() {
+        val tysm = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.LUANXU_17,
+            rawInput = "tysm",
+            preedit = "ty sm"
+        )
+        val tys = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.LUANXU_17,
+            rawInput = "tys",
+            preedit = "ty s"
+        )
+        val ty = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.LUANXU_17,
+            rawInput = "ty",
+            preedit = "ty"
+        )
+        val singleT = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.LUANXU_17,
+            rawInput = "t",
+            preedit = "t"
+        )
+        val tysy = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.LUANXU_17,
+            rawInput = "tysy",
+            preedit = "ty sy"
+        )
+
+        // tysm -> BS -> tys keeps "teng"
+        assertEquals("teng", PinyinCandidateFilter.retainSelectionAcrossEdit(tysm, tys, "teng"))
+        // tys -> BS -> ty keeps "teng"
+        assertEquals("teng", PinyinCandidateFilter.retainSelectionAcrossEdit(tys, ty, "teng"))
+        // tys -> type 'y' -> tysy keeps "teng"
+        assertEquals("teng", PinyinCandidateFilter.retainSelectionAcrossEdit(tys, tysy, "teng"))
+        // ty -> BS -> t clears "teng" (leading 2-key pair no longer intact)
+        assertNull(PinyinCandidateFilter.retainSelectionAcrossEdit(ty, singleT, "teng"))
+
+        // Confirmed prefix change clears selection
+        val withPrefix = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.LUANXU_17,
+            rawInput = "bdhbsm",
+            preedit = "不hb sm"
+        )
+        val withPrefixBs = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.LUANXU_17,
+            rawInput = "bdhbs",
+            preedit = "不hb s"
+        )
+        val prefixUndone = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.LUANXU_17,
+            rawInput = "bdhbsm",
+            preedit = "bd hb sm"
+        )
+        assertEquals("pao", PinyinCandidateFilter.retainSelectionAcrossEdit(withPrefix, withPrefixBs, "pao"))
+        assertNull(PinyinCandidateFilter.retainSelectionAcrossEdit(withPrefix, prefixUndone, "pao"))
     }
 }

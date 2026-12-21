@@ -136,7 +136,8 @@ class RimeEngine(context: Context) {
         }
         val handled = RimeNative.nativeProcessKey(sessionId, keyCode, mask)
         val committed = RimeNative.nativeGetCommitText(sessionId)
-        val state = publishSnapshot()
+        val resetHighlight = keyCode == KEY_BACKSPACE && currentSchema == RimeSchema.LUANXU_17
+        val state = publishSnapshot(resetHighlightAfterBackspace = resetHighlight)
         RimeActionResult(handled = handled, committedText = committed, uiState = state)
     }
 
@@ -190,13 +191,25 @@ class RimeEngine(context: Context) {
         _uiState.value = RimeUiState()
     }
 
-    private fun publishSnapshot(maxCandidates: Int = DEFAULT_CANDIDATE_LIMIT): RimeUiState {
+    private fun publishSnapshot(
+        maxCandidates: Int = DEFAULT_CANDIDATE_LIMIT,
+        resetHighlightAfterBackspace: Boolean = false
+    ): RimeUiState {
         if (!initialized || sessionId == 0L) {
             val empty = RimeUiState(isReady = false, activeSchema = currentSchema)
             _uiState.value = empty
             return empty
         }
-        val snap = RimeNative.nativeGetContext(sessionId, maxCandidates)
+        var snap = RimeNative.nativeGetContext(sessionId, maxCandidates)
+        // When Backspace undoes a partial candidate selection in Luanxu 17 (e.g. "听sm" -> BS),
+        // librime leaves the previously selected single-char candidate highlighted (index > 0),
+        // which causes commit_text_preview to leak raw ASCII remainder like "听sm" and highlights
+        // a non-first candidate. Reset highlight back to 0 so the full composition is cleanly restored.
+        if (resetHighlightAfterBackspace && snap.isComposing && snap.highlightedIndex > 0) {
+            if (RimeNative.nativeHighlightCandidate(sessionId, 0)) {
+                snap = RimeNative.nativeGetContext(sessionId, maxCandidates)
+            }
+        }
         val realPinyin = RealPinyinFormatter.format(currentSchema, snap)
         val state = RimeUiState(
             isReady = true,

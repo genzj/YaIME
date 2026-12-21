@@ -117,7 +117,13 @@ class YaImeService : InputMethodService() {
 
         serviceScope.launch {
             rimeEngine.uiState.collectLatest { state ->
+                val prevState = currentRimeState
                 currentRimeState = state
+                selectedPinyinFilter = PinyinCandidateFilter.retainSelectionAcrossEdit(
+                    previousState = prevState,
+                    newState = state,
+                    currentFilter = selectedPinyinFilter
+                )
                 renderRimeUi(state)
             }
         }
@@ -512,9 +518,14 @@ class YaImeService : InputMethodService() {
         }
 
         val isQwertyEn = isEnglishQwertyMode()
-        selectedPinyinFilter = null
+        val prevState = currentRimeState
         serviceScope.launch {
             val result = rimeEngine.processKey(action.keyCode)
+            selectedPinyinFilter = PinyinCandidateFilter.retainSelectionAcrossEdit(
+                previousState = prevState,
+                newState = result.uiState,
+                currentFilter = selectedPinyinFilter
+            )
             var committedNow = false
             if (!result.committedText.isNullOrEmpty()) {
                 val out = if (isQwertyEn) result.committedText else applyEnglishCasingIfNeeded(result.committedText)
@@ -543,9 +554,14 @@ class YaImeService : InputMethodService() {
 
     private fun handleBackspace() {
         if (currentRimeState.isComposing) {
-            selectedPinyinFilter = null
+            val prevState = currentRimeState
             serviceScope.launch {
                 val result = rimeEngine.processKey(RimeEngine.KEY_BACKSPACE)
+                selectedPinyinFilter = PinyinCandidateFilter.retainSelectionAcrossEdit(
+                    previousState = prevState,
+                    newState = result.uiState,
+                    currentFilter = selectedPinyinFilter
+                )
                 syncInputConnectionComposing(result.uiState, committedJustNow = false)
                 if (!result.uiState.isComposing) {
                     setCandidateExpanded(false)
@@ -837,6 +853,9 @@ class YaImeService : InputMethodService() {
         val composingDisplay = when {
             !state.isComposing -> ""
             isQwertyEn -> state.rawInput
+            state.activeSchema == RimeSchema.LUANXU_17 -> {
+                currentSelectorState.composingText.ifEmpty { state.realPinyinHint.ifEmpty { state.rawInput } }
+            }
             else -> state.commitPreview.ifEmpty { state.realPinyinHint.ifEmpty { state.rawInput } }
         }
 
@@ -1009,13 +1028,13 @@ class YaImeService : InputMethodService() {
         }
         val ic = currentInputConnection ?: return
         if (state.isComposing) {
-            val preview = if (isEnglishQwertyMode()) {
-                state.rawInput
-            } else if (selectedPinyinFilter != null) {
-                currentSelectorState.filteredCandidates.firstOrNull()?.candidate?.text
-                    ?: state.commitPreview.ifEmpty { state.realPinyinHint.ifEmpty { state.rawInput } }
-            } else {
-                state.commitPreview.ifEmpty { state.realPinyinHint.ifEmpty { state.rawInput } }
+            val selector = PinyinCandidateFilter.compute(state, selectedPinyinFilter)
+            val preview = when {
+                isEnglishQwertyMode() -> state.rawInput
+                state.activeSchema == RimeSchema.LUANXU_17 -> {
+                    selector.composingText.ifEmpty { state.realPinyinHint.ifEmpty { state.rawInput } }
+                }
+                else -> state.commitPreview.ifEmpty { state.realPinyinHint.ifEmpty { state.rawInput } }
             }
             ic.setComposingText(preview, 1)
         } else if (!committedJustNow) {
