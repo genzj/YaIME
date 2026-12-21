@@ -36,6 +36,8 @@ import info.genzj.yaime.rime.RimeSchema
 import info.genzj.yaime.rime.RimeUiState
 import info.genzj.yaime.settings.SettingsActivity
 import info.genzj.yaime.ui.CandidateBarView
+import info.genzj.yaime.ui.CandidateDeleteOverlay
+import info.genzj.yaime.ui.CandidateDragDeleteListener
 import info.genzj.yaime.ui.EmojiSearchBarView
 import info.genzj.yaime.ui.ExpandedCandidateView
 import info.genzj.yaime.ui.HeightResizeBarView
@@ -72,6 +74,8 @@ class YaImeService : InputMethodService() {
     private var expandedCandidatesView: ExpandedCandidateView? = null
     private var symbolPanelView: SymbolPanelView? = null
     private var popupOverlay: KeyPopupOverlayView? = null
+    private var candidateDeleteOverlay: CandidateDeleteOverlay? = null
+    private val candidateBarLoc = IntArray(2)
 
     private var currentMode: InputMode = InputMode.LUANXU_17
     private var previousMainMode: InputMode = InputMode.LUANXU_17
@@ -131,6 +135,7 @@ class YaImeService : InputMethodService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        candidateDeleteOverlay?.dismiss()
         preferences.release()
         serviceScope.launch { rimeEngine.shutdown() }
         serviceScope.cancel()
@@ -194,6 +199,61 @@ class YaImeService : InputMethodService() {
             }
         }
 
+        val deleteOverlay = CandidateDeleteOverlay(this).apply {
+            applyPalette(palette)
+        }
+        val dragDeleteListener = object : CandidateDragDeleteListener {
+            override fun getDropZoneArmRawY(): Float {
+                val bar = candidateBar ?: return 0f
+                bar.getLocationOnScreen(candidateBarLoc)
+                return candidateBarLoc[1] - 2f * density
+            }
+
+            override fun onCandidateDragStarted(
+                originalIndex: Int,
+                candidateText: String,
+                rawX: Float,
+                rawY: Float,
+                isArmed: Boolean
+            ) {
+                hapticController.perform(
+                    if (isArmed) HapticEvent.DELETE_ZONE_ENTER else HapticEvent.LONG_PRESS_OPEN
+                )
+                val bar = candidateBar ?: return
+                val bottomAnchor = deckContainer ?: rootFrame ?: return
+                if (isCandidateExpanded) {
+                    bar.setExternalDimmedCandidateIndex(originalIndex)
+                }
+                deleteOverlay.showDrag(bar, bottomAnchor, candidateText, rawX, rawY, isArmed)
+            }
+
+            override fun onCandidateDragMoved(
+                rawX: Float,
+                rawY: Float,
+                isArmed: Boolean,
+                armedChanged: Boolean
+            ) {
+                if (armedChanged) {
+                    hapticController.perform(
+                        if (isArmed) HapticEvent.DELETE_ZONE_ENTER else HapticEvent.POPUP_SLIDE_STEP
+                    )
+                }
+                deleteOverlay.updateDrag(rawX, rawY, isArmed)
+            }
+
+            override fun onCandidateDeleteConfirmed(originalIndex: Int, candidateText: String) {
+                candidateBar?.setExternalDimmedCandidateIndex(null)
+                deleteOverlay.hideDrag()
+                hapticController.perform(HapticEvent.DELETE_CONFIRMED)
+                deleteRimeCandidate(originalIndex)
+            }
+
+            override fun onCandidateDragCancelled() {
+                candidateBar?.setExternalDimmedCandidateIndex(null)
+                deleteOverlay.hideDrag()
+            }
+        }
+
         // Candidate / Real-Pinyin / Toolbar strip
         val candBar = CandidateBarView(this).apply {
             applyPalette(palette)
@@ -201,6 +261,7 @@ class YaImeService : InputMethodService() {
                 hapticController.perform(HapticEvent.KEY_TAP)
                 selectRimeCandidate(index)
             }
+            onCandidateDragDeleteListener = dragDeleteListener
             onPinyinOptionClick = { syllable ->
                 hapticController.perform(HapticEvent.KEY_TAP)
                 selectedPinyinFilter = if (selectedPinyinFilter == syllable) null else syllable
@@ -251,6 +312,7 @@ class YaImeService : InputMethodService() {
                 setCandidateExpanded(false)
                 selectRimeCandidate(index)
             }
+            onCandidateDragDeleteListener = dragDeleteListener
             onLoadMoreRequested = { count ->
                 serviceScope.launch { rimeEngine.loadMoreCandidates(count) }
             }
@@ -332,6 +394,8 @@ class YaImeService : InputMethodService() {
         expandedCandidatesView = expView
         symbolPanelView = symView
         popupOverlay = overlay
+        candidateDeleteOverlay?.dismiss()
+        candidateDeleteOverlay = deleteOverlay
 
         refreshEmojiPanelData()
         refreshKeyboardLayout()
@@ -345,6 +409,9 @@ class YaImeService : InputMethodService() {
         setCandidateExpanded(false)
         setInlineResizeMode(false)
         popupOverlay?.clear()
+        candidateBar?.cancelActiveCandidateDrag()
+        expandedCandidatesView?.cancelActiveCandidateDrag()
+        candidateDeleteOverlay?.dismiss()
         keyboardView?.cancelActiveTouches()
         emojiRepository.reloadFrequencies()
 
@@ -365,6 +432,9 @@ class YaImeService : InputMethodService() {
         super.onFinishInputView(finishingInput)
         exitEmojiSearchMode(returnToEmojiTab = false)
         popupOverlay?.clear()
+        candidateBar?.cancelActiveCandidateDrag()
+        expandedCandidatesView?.cancelActiveCandidateDrag()
+        candidateDeleteOverlay?.dismiss()
         keyboardView?.cancelActiveTouches()
         setCandidateExpanded(false)
         setInlineResizeMode(false)
@@ -376,6 +446,9 @@ class YaImeService : InputMethodService() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        candidateBar?.cancelActiveCandidateDrag()
+        expandedCandidatesView?.cancelActiveCandidateDrag()
+        candidateDeleteOverlay?.dismiss()
         applyThemePalette()
         updateDeckHeight(currentConfiguredHeightDp(preferences.current()))
         refreshKeyboardLayout()
@@ -446,6 +519,7 @@ class YaImeService : InputMethodService() {
         mainColumn?.setBackgroundColor(palette.keyboardBackground)
         keyboardView?.palette = palette
         popupOverlay?.palette = palette
+        candidateDeleteOverlay?.applyPalette(palette)
         candidateBar?.applyPalette(palette)
         expandedCandidatesView?.applyPalette(palette)
         symbolPanelView?.applyPalette(palette)
@@ -454,6 +528,7 @@ class YaImeService : InputMethodService() {
     }
 
     private fun handleKeyAction(action: KeyAction) {
+        candidateDeleteOverlay?.dismissToastIfShowing()
         when (action) {
             is KeyAction.RimeKey -> handleRimeKey(action)
             is KeyAction.CommitText -> {
@@ -925,6 +1000,7 @@ class YaImeService : InputMethodService() {
     }
 
     private fun selectRimeCandidate(index: Int) {
+        candidateDeleteOverlay?.dismissToastIfShowing()
         val isQwertyEn = isEnglishQwertyMode()
         selectedPinyinFilter = null
         serviceScope.launch {
@@ -946,6 +1022,21 @@ class YaImeService : InputMethodService() {
             syncInputConnectionComposing(result.uiState, committedJustNow = committedNow)
             if (!result.uiState.isComposing) {
                 setCandidateExpanded(false)
+            }
+        }
+    }
+
+    private fun deleteRimeCandidate(index: Int) {
+        serviceScope.launch {
+            val result = rimeEngine.deleteCandidate(index)
+            syncInputConnectionComposing(result.uiState, committedJustNow = false)
+            if (!result.uiState.isComposing) {
+                setCandidateExpanded(false)
+            }
+            if (result.deletedText.isNotEmpty()) {
+                candidateBar?.let { bar ->
+                    candidateDeleteOverlay?.showFeedbackToast(bar, result.deletedText, result.outcome)
+                }
             }
         }
     }

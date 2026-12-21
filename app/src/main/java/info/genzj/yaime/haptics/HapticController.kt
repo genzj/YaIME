@@ -18,7 +18,9 @@ enum class HapticEvent {
     FLICK_TRIGGER,
     LONG_PRESS_OPEN,
     POPUP_SLIDE_STEP,
-    RESIZE_DETENT
+    RESIZE_DETENT,
+    DELETE_ZONE_ENTER,
+    DELETE_CONFIRMED
 }
 
 /**
@@ -104,20 +106,43 @@ class HapticController(context: Context) {
                         (baseScale * 0.75f).coerceIn(0.2f, 0.9f)
                     )
                 }
+                HapticEvent.DELETE_ZONE_ENTER -> {
+                    comp.addPrimitive(
+                        VibrationEffect.Composition.PRIMITIVE_CLICK,
+                        (baseScale * 0.95f).coerceIn(0.25f, 1f)
+                    )
+                }
+                HapticEvent.DELETE_CONFIRMED -> {
+                    comp.addPrimitive(
+                        VibrationEffect.Composition.PRIMITIVE_TICK,
+                        (baseScale * 0.85f).coerceIn(0.2f, 1f)
+                    )
+                    comp.addPrimitive(
+                        VibrationEffect.Composition.PRIMITIVE_CLICK,
+                        (baseScale * 1.0f).coerceIn(0.25f, 1f),
+                        32
+                    )
+                }
             }
             return comp.compose()
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val predefined = when (event) {
-                HapticEvent.KEY_MODIFIER, HapticEvent.LONG_PRESS_OPEN -> VibrationEffect.EFFECT_CLICK
+                HapticEvent.KEY_MODIFIER,
+                HapticEvent.LONG_PRESS_OPEN,
+                HapticEvent.DELETE_ZONE_ENTER,
+                HapticEvent.DELETE_CONFIRMED -> VibrationEffect.EFFECT_CLICK
                 else -> VibrationEffect.EFFECT_TICK
             }
             return VibrationEffect.createPredefined(predefined)
         }
 
         val duration = when (event) {
-            HapticEvent.KEY_MODIFIER, HapticEvent.LONG_PRESS_OPEN -> strength.oneShotMs + 3L
+            HapticEvent.KEY_MODIFIER,
+            HapticEvent.LONG_PRESS_OPEN,
+            HapticEvent.DELETE_ZONE_ENTER,
+            HapticEvent.DELETE_CONFIRMED -> strength.oneShotMs + 3L
             HapticEvent.POPUP_SLIDE_STEP -> (strength.oneShotMs - 3L).coerceAtLeast(4L)
             else -> strength.oneShotMs
         }

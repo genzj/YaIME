@@ -792,6 +792,174 @@ def sc_emoji_input(d: AvdImeDriver) -> None:
     d.set_night_mode(False)
 
 
+def sc_candidate_drag_delete(d: AvdImeDriver) -> None:
+    """
+    Verifies press-and-drag-up user-dictionary word deletion:
+    1. Creates a custom user phrase via partial selection in Luanxu 17 ('tysm' -> '听' + 2nd 'shuo' char).
+    2. Verifies dragging up partway (unarmed) and releasing cancels cleanly without deleting or committing.
+    3. Verifies dragging up into the floating delete region arms the red open-lid trash bar and removes
+       the user phrase immediately and permanently from userdb (Space commits '听说' again).
+    4. Verifies built-in dictionary word ('中国') shows honest non-removable notice and stays intact.
+    5. Verifies long-press + drag-up deletion from ExpandedCandidateView in Dark mode.
+    """
+    d.set_night_mode(False)
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, english_mode="QWERTY_26", height_portrait_dp=268)
+    s = d.open_harness(mode="text", clear=True)
+    cl, ct, cr, cb = d.candidate_bar_bounds(s)
+    dens = s.density
+    cand_y = ct + int(41 * dens)
+    cand0_x = cl + int(32 * dens)
+
+    def reset_tysm_top_userdb(state) -> None:
+        """Clear any prior userdb boost on 'tysm' top candidate so custom phrases deterministically rank at slot 0."""
+        c_l, c_t, c_r, _ = d.candidate_bar_bounds(state)
+        c_y = c_t + int(41 * state.density)
+        d.clear_text()
+        d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=state)
+        time.sleep(0.2)
+        d.drag(
+            c_l + int(32 * state.density),
+            c_y,
+            c_l + int(32 * state.density),
+            c_t - int(32 * state.density),
+            steps=5,
+            hold_before_move_ms=60,
+            pause_after_up_s=0.2,
+        )
+        # Clear composition via X button
+        d.tap(c_r - int(18 * state.density), c_t + int(12 * state.density), pause_s=0.2)
+
+    def create_tysm_user_phrase(state) -> str:
+        c_l, c_t, _, _ = d.candidate_bar_bounds(state)
+        c_y = c_t + int(41 * state.density)
+        d.clear_text()
+        d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=state)
+        time.sleep(0.25)
+        # Tap single char '听' (candidate 1 at ~85dp), leaving 'shuo'
+        d.tap(c_l + int(85 * state.density), c_y, pause_s=0.25)
+        # Tap 2nd candidate for 'shuo' (~68dp, e.g. '烁' / '硕') to form a non-dict user phrase
+        d.tap(c_l + int(68 * state.density), c_y, pause_s=0.25)
+        word = d.query_state().text
+        assert_true(
+            len(word) == 2 and word.startswith("听") and word != "听说",
+            f"Expected 2-char custom user phrase starting with '听' (not '听说'), got {word!r}",
+        )
+        return word
+
+    # Ensure clean 'tysm' userdb state even across repeated runs on the same emulator
+    reset_tysm_top_userdb(s)
+
+    # 1. Create custom user phrase in Light mode
+    user_word = create_tysm_user_phrase(s)
+    d.clear_text()
+    d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s)
+    time.sleep(0.25)
+    d.checkpoint("delete_user_word_present_light")
+
+    # 2. Press & drag up partway (unarmed: stay below candidate bar top) -> release cancels cleanly
+    d.drag(
+        cand0_x,
+        cand_y,
+        cand0_x,
+        ct + int(18 * dens),
+        steps=4,
+        hold_before_move_ms=60,
+        on_before_up=lambda: d.checkpoint("delete_drag_unarmed_light"),
+        pause_after_up_s=0.25,
+    )
+    assert_eq(
+        d.query_state().text,
+        "ting shuo",
+        "Releasing candidate drag below drop zone must cancel without committing or clearing composition",
+    )
+
+    # 3. Press & drag up into floating drop zone above CandidateBarView -> armed -> release deletes!
+    d.drag(
+        cand0_x,
+        cand_y,
+        cand0_x,
+        ct - int(32 * dens),
+        steps=6,
+        hold_before_move_ms=60,
+        on_before_up=lambda: d.checkpoint("delete_drag_armed_light"),
+        pause_after_up_s=0.25,
+    )
+    d.checkpoint("delete_toast_removed_light")
+
+    # Space should now commit built-in '听说' (not the deleted custom user phrase)
+    d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "听说", f"After deleting user word {user_word!r}, Space must commit '听说'")
+
+    # Retype 'tysm' + Space to verify deletion persisted in userdb
+    d.clear_text()
+    d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s)
+    d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "听说", f"Deleted user word {user_word!r} must remain gone on retype")
+
+    # Reset '听说' userdb frequency so Dark-mode custom user phrase ranks deterministically at cell 0
+    reset_tysm_top_userdb(s)
+
+    # 4. Built-in word ('中国') dragged into drop zone shows honest notice and remains intact
+    d.clear_text()
+    d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s)
+    time.sleep(0.25)
+    d.drag(
+        cand0_x,
+        cand_y,
+        cand0_x,
+        ct - int(32 * dens),
+        steps=6,
+        hold_before_move_ms=60,
+        pause_after_up_s=0.25,
+    )
+    d.checkpoint("delete_toast_builtin_light")
+    d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "中国", "Built-in dictionary word '中国' must stay available")
+
+    # 5. Dark mode + ExpandedCandidateView long-press & drag-up deletion
+    d.set_night_mode(True)
+    s_dark = d.open_harness(mode="text", clear=True)
+    cl_d, ct_d, cr_d, cb_d = d.candidate_bar_bounds(s_dark)
+    dl_d, dt_d, dr_d, _ = d.keyboard_deck_bounds(s_dark)
+    dens_d = s_dark.density
+
+    user_word_dark = create_tysm_user_phrase(s_dark)
+    d.clear_text()
+    d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s_dark)
+    time.sleep(0.25)
+
+    # Expand candidate grid
+    expand_x = cr_d - int(22 * dens_d)
+    expand_y = cb_d - int(17 * dens_d)
+    d.tap(expand_x, expand_y, pause_s=0.35)
+
+    # Cell (row 0, col 0) in 4-column ExpandedCandidateView
+    cell0_x = dl_d + int((dr_d - dl_d) * 0.125)
+    cell0_y = dt_d + int(24 * dens_d)
+    d.drag(
+        cell0_x,
+        cell0_y,
+        cell0_x,
+        ct_d - int(32 * dens_d),
+        steps=6,
+        hold_before_move_ms=360,
+        on_after_hold=lambda: d.checkpoint("delete_expanded_longpress_dark"),
+        on_before_up=lambda: d.checkpoint("delete_expanded_armed_dark"),
+        pause_after_up_s=0.25,
+    )
+    d.checkpoint("delete_expanded_toast_dark")
+
+    # Tap cell 0 in expanded grid -> should now commit '听说' (not deleted user_word_dark)
+    d.tap(cell0_x, cell0_y, pause_s=0.25)
+    assert_eq(
+        d.query_state().text,
+        "听说",
+        f"After deleting {user_word_dark!r} from ExpandedCandidateView, cell 0 must commit '听说'",
+    )
+    reset_tysm_top_userdb(s_dark)
+    d.set_night_mode(False)
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -810,6 +978,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "lx17_backspace_enter_space_switch": sc_lx17_backspace_enter_space_switch,
     "lx17_multichar_backspace_syllables": sc_lx17_multichar_backspace_syllables,
     "lx17_composing_ui_feedback": sc_lx17_composing_ui_feedback,
+    "candidate_drag_delete": sc_candidate_drag_delete,
 }
 
 

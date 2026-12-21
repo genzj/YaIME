@@ -258,6 +258,69 @@ int main(int argc, char** argv) {
         }
     }
 
+    // User dictionary deletion check: create a custom user phrase ("钟果" via ztgm -> 钟 + 果),
+    // verify it rises to candidate 0, then delete it via delete_candidate() and verify it is gone.
+    if (api->select_schema(sid, "yaime_luanxu17")) {
+        auto find_cand = [&](const std::string& target) -> int {
+            RimeCandidateListIterator it = {};
+            int idx = -1;
+            if (api->candidate_list_begin(sid, &it)) {
+                int i = 0;
+                while (api->candidate_list_next(&it) && i < 150) {
+                    std::string t = it.candidate.text ? it.candidate.text : "";
+                    if (t == target) {
+                        idx = i;
+                        break;
+                    }
+                    i++;
+                }
+                api->candidate_list_end(&it);
+            }
+            return idx;
+        };
+
+        api->clear_composition(sid);
+        api->simulate_key_sequence(sid, "ztgm");
+        int idx_zhong = find_cand("钟");
+        bool created = false;
+        if (idx_zhong >= 0 && api->select_candidate(sid, static_cast<size_t>(idx_zhong))) {
+            int idx_guo = find_cand("果");
+            if (idx_guo >= 0 && api->select_candidate(sid, static_cast<size_t>(idx_guo))) {
+                RIME_STRUCT(RimeCommit, commit);
+                if (api->get_commit(sid, &commit)) {
+                    created = (commit.text && std::string(commit.text) == "钟果");
+                    api->free_commit(&commit);
+                }
+            }
+        }
+
+        if (!created) {
+            std::cerr << "[FAIL] user_dict delete test: failed to create user phrase '钟果'\n";
+            failures++;
+        } else {
+            api->clear_composition(sid);
+            api->simulate_key_sequence(sid, "ztgm");
+            int idx_user = find_cand("钟果");
+            if (idx_user < 0) {
+                std::cerr << "[FAIL] user_dict delete test: created phrase '钟果' not found on retype\n";
+                failures++;
+            } else {
+                Bool deleted = api->delete_candidate(sid, static_cast<size_t>(idx_user));
+                int after_immediate = find_cand("钟果");
+                api->clear_composition(sid);
+                api->simulate_key_sequence(sid, "ztgm");
+                int after_retype = find_cand("钟果");
+                if (deleted && after_immediate == -1 && after_retype == -1) {
+                    std::cout << "[PASS] user_dict delete_candidate removed '钟果' (was idx=" << idx_user << ")\n";
+                } else {
+                    std::cerr << "[FAIL] user_dict delete_candidate: deleted=" << deleted
+                              << " immediate=" << after_immediate << " retype=" << after_retype << "\n";
+                    failures++;
+                }
+            }
+        }
+    }
+
     api->destroy_session(sid);
     api->finalize();
     return failures == 0 ? 0 : 1;

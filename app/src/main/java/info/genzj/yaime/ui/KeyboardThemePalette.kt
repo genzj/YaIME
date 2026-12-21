@@ -29,7 +29,14 @@ data class KeyboardThemePalette(
     val popupStroke: Int,
     val popupSelectedFill: Int,
     val popupSelectedText: Int,
-    val divider: Int
+    val divider: Int,
+    val dangerSurface: Int,
+    val dangerStroke: Int,
+    val dangerText: Int,
+    val dangerArmedFill: Int,
+    val dangerArmedText: Int,
+    val toastSurface: Int,
+    val toastText: Int
 ) {
     companion object {
         fun forContext(context: Context): KeyboardThemePalette {
@@ -58,7 +65,14 @@ data class KeyboardThemePalette(
             popupStroke = Color.parseColor("#22000000"),
             popupSelectedFill = Color.parseColor("#1A73E8"),
             popupSelectedText = Color.parseColor("#FFFFFF"),
-            divider = Color.parseColor("#18000000")
+            divider = Color.parseColor("#18000000"),
+            dangerSurface = Color.parseColor("#FFF7F7"),
+            dangerStroke = Color.parseColor("#44DC2626"),
+            dangerText = Color.parseColor("#B91C1C"),
+            dangerArmedFill = Color.parseColor("#DC2626"),
+            dangerArmedText = Color.parseColor("#FFFFFF"),
+            toastSurface = Color.parseColor("#1F2937"),
+            toastText = Color.parseColor("#FFFFFF")
         )
 
         val DARK = KeyboardThemePalette(
@@ -82,7 +96,14 @@ data class KeyboardThemePalette(
             popupStroke = Color.parseColor("#30FFFFFF"),
             popupSelectedFill = Color.parseColor("#4C8DF6"),
             popupSelectedText = Color.parseColor("#0B1629"),
-            divider = Color.parseColor("#1FFFFFFF")
+            divider = Color.parseColor("#1FFFFFFF"),
+            dangerSurface = Color.parseColor("#2E2326"),
+            dangerStroke = Color.parseColor("#66F87171"),
+            dangerText = Color.parseColor("#FCA5A5"),
+            dangerArmedFill = Color.parseColor("#C62828"),
+            dangerArmedText = Color.parseColor("#FFFFFF"),
+            toastSurface = Color.parseColor("#2F3540"),
+            toastText = Color.parseColor("#F1F3F5")
         )
     }
 }
