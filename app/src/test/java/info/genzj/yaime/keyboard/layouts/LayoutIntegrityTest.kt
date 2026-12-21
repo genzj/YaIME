@@ -25,6 +25,11 @@ class LayoutIntegrityTest {
         val layoutNoHints = Luanxu17Layouts.buildUniform6Col(showFinalsHint = false)
         val noHintRimeKeys = layoutNoHints.keys.filter { it.primaryAction is KeyAction.RimeKey }
         assertTrue(noHintRimeKeys.all { it.secondaryLabel == null })
+
+        assertLuanxuLongPressCoversAll26UpperAndLowerLetters(layoutWithHints)
+        val uniformSpace = layoutWithHints.keys.first { it.id == "lx_space" }
+        assertEquals(KeyAction.ToggleLanguage, uniformSpace.longPressAction)
+        assertEquals("拼音", uniformSpace.secondaryLabel)
     }
 
     @Test
@@ -32,6 +37,10 @@ class LayoutIntegrityTest {
         val layout = Luanxu17Layouts.buildSplit3x3(showFinalsHint = true)
         assertValidBounds(layout)
         assertAll17CodesPresent(layout)
+        assertLuanxuLongPressCoversAll26UpperAndLowerLetters(layout)
+        val splitSpace = layout.keys.first { it.id == "lx_split_space" }
+        assertEquals(KeyAction.ToggleLanguage, splitSpace.longPressAction)
+        assertEquals("拼音", splitSpace.secondaryLabel)
 
         val centerPuncts = layout.keys.filter { it.id.startsWith("lx_split_p") }
         assertEquals(4, centerPuncts.size)
@@ -44,8 +53,13 @@ class LayoutIntegrityTest {
         assertValidBounds(lower)
         val chars = lower.keys.mapNotNull { (it.primaryAction as? KeyAction.RimeKey)?.rawChar }.toSet()
         assertEquals(('a'..'z').toSet(), chars)
+        assertEquals(KeyAction.ToggleCapsLock, lower.keys.first { it.id == "en26_shift" }.longPressAction)
+        assertEquals(KeyAction.ToggleLanguage, lower.keys.first { it.id == "en26_space" }.longPressAction)
+        assertTrue(lower.showCapsLockLed)
+        assertTrue(!lower.capsLockActive)
 
         val upper = EnglishLayouts.buildQwerty26(ShiftState.CAPS_LOCK, directCommit = true)
+        assertTrue(upper.capsLockActive)
         val directTexts = upper.keys
             .filter { it.id.startsWith("en26_") && it.id.length == 6 }
             .mapNotNull { (it.primaryAction as? KeyAction.CommitText)?.text }
@@ -59,9 +73,26 @@ class LayoutIntegrityTest {
         assertValidBounds(t9)
         val t9Codes = t9.keys.mapNotNull { (it.primaryAction as? KeyAction.RimeKey)?.rawChar }.toSet()
         assertEquals(('2'..'9').toSet(), t9Codes)
+        assertEquals(KeyAction.ToggleCapsLock, t9.keys.first { it.id == "ent9_shift" }.longPressAction)
+        assertEquals(KeyAction.ToggleLanguage, t9.keys.first { it.id == "ent9_space" }.longPressAction)
 
         val t9Keys = t9.keys.filter { it.primaryAction is KeyAction.RimeKey }
         assertTrue(t9Keys.all { it.longPressOptions.size >= 7 })
+    }
+
+    private fun assertLuanxuLongPressCoversAll26UpperAndLowerLetters(layout: KeyboardLayout) {
+        val singleLetterCommits = layout.keys
+            .flatMap { it.longPressOptions }
+            .mapNotNull { (it.action as? KeyAction.CommitText)?.text }
+            .filter { it.length == 1 && it[0].isLetter() }
+            .map { it[0] }
+            .toSet()
+        for (ch in 'a'..'z') {
+            assertTrue("Missing lowercase '$ch' in Luanxu 17 long-press options", ch in singleLetterCommits)
+        }
+        for (ch in 'A'..'Z') {
+            assertTrue("Missing uppercase '$ch' in Luanxu 17 long-press options", ch in singleLetterCommits)
+        }
     }
 
     @Test

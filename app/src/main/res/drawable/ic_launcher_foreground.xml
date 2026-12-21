@@ -4,14 +4,33 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Minimal modern keycap glyph representing 17-key YaIME -->
+    <!-- Sculpted keycap base / bottom bevel (layout-agnostic YaIME brand icon) -->
+    <path
+        android:fillColor="#C7DCFF"
+        android:pathData="M40,27 L68,27 A12,12 0 0,1 80,39 L80,69 A12,12 0 0,1 68,81 L40,81 A12,12 0 0,1 28,69 L28,39 A12,12 0 0,1 40,27 Z" />
+    <!-- Sculpted keycap top face -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M28,34 C28,30.7 30.7,28 34,28 L74,28 C77.3,28 80,30.7 80,34 L80,74 C80,77.3 77.3,80 74,80 L34,80 C30.7,80 28,77.3 28,74 Z" />
+        android:pathData="M40.5,28.5 L67.5,28.5 A10,10 0 0,1 77.5,38.5 L77.5,64 A10,10 0 0,1 67.5,74 L40.5,74 A10,10 0 0,1 30.5,64 L30.5,38.5 A10,10 0 0,1 40.5,28.5 Z" />
+    <!-- Geometric "Y" monogram -->
     <path
-        android:fillColor="#1A73E8"
-        android:pathData="M37,43 L44,43 L44,65 L39,65 L39,47 L37,47 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M43.5,38 L54,49.5 L64.5,38"
+        android:strokeColor="#1557D0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6.2" />
     <path
-        android:fillColor="#1A73E8"
-        android:pathData="M51,43 L71,43 L71,47 L60,65 L54,65 L65,47 L51,47 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M54,49.5 L54,60"
+        android:strokeColor="#1557D0"
+        android:strokeLineCap="round"
+        android:strokeWidth="6.2" />
+    <!-- Tactile keyboard homing ridge -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M47,68.2 L61,68.2"
+        android:strokeColor="#60A5FA"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.8" />
 </vector>

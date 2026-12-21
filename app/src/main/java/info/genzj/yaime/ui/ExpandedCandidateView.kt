@@ -10,7 +10,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import info.genzj.yaime.rime.RimeCandidate
+import info.genzj.yaime.rime.IndexedCandidate
 
 /**
  * Full-keyboard-area scrollable candidate grid opened when the user taps expand (⌄).
@@ -56,7 +56,7 @@ class ExpandedCandidateView @JvmOverloads constructor(
         adapter.notifyDataSetChanged()
     }
 
-    fun submit(candidates: List<RimeCandidate>, moreAvailable: Boolean) {
+    fun submit(candidates: List<IndexedCandidate>, moreAvailable: Boolean) {
         hasMore = moreAvailable
         adapter.submit(candidates)
     }
@@ -65,9 +65,9 @@ class ExpandedCandidateView @JvmOverloads constructor(
         private val onClick: (Int) -> Unit
     ) : RecyclerView.Adapter<GridAdapter.VH>() {
         var palette: KeyboardThemePalette = KeyboardThemePalette.LIGHT
-        private var items: List<RimeCandidate> = emptyList()
+        private var items: List<IndexedCandidate> = emptyList()
 
-        fun submit(newItems: List<RimeCandidate>) {
+        fun submit(newItems: List<IndexedCandidate>) {
             items = newItems
             notifyDataSetChanged()
         }
@@ -90,13 +90,14 @@ class ExpandedCandidateView @JvmOverloads constructor(
 
         override fun onBindViewHolder(holder: VH, position: Int) {
             val d = holder.textView.resources.displayMetrics.density
-            holder.textView.text = items[position].text
+            val item = items[position]
+            holder.textView.text = item.candidate.text
             holder.textView.setTextColor(palette.primaryText)
             holder.textView.background = GradientDrawable().apply {
                 cornerRadius = 8f * d
                 setColor(palette.normalKeyFill)
             }
-            holder.textView.setOnClickListener { onClick(position) }
+            holder.textView.setOnClickListener { onClick(item.originalIndex) }
         }
 
         override fun getItemCount(): Int = items.size

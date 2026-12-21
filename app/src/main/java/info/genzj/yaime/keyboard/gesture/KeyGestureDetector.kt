@@ -56,6 +56,7 @@ class KeyGestureDetector(
     private var popupOriginX: Float = 0f
     private var popupOriginY: Float = 0f
     private var repeatActive: Boolean = false
+    private var longPressActionFired: Boolean = false
     private var tokenCounter: Int = 0
 
     fun onPointerDown(pointerId: Int, x: Float, y: Float, key: KeySpec?) {
@@ -76,6 +77,7 @@ class KeyGestureDetector(
         popupOptions = emptyList()
         popupSelectedIndex = -1
         repeatActive = false
+        longPressActionFired = false
 
         val token = ++tokenCounter
         val isModifier = key.primaryAction is KeyAction.Backspace ||
@@ -86,7 +88,7 @@ class KeyGestureDetector(
 
         if (key.repeatable) {
             callbacks.scheduleRepeat(repeatInitialDelayMs, token)
-        } else if (key.longPressOptions.isNotEmpty()) {
+        } else if (key.longPressOptions.isNotEmpty() || key.longPressAction != null) {
             callbacks.scheduleLongPress(longPressTimeoutMs, token)
         }
 
@@ -148,7 +150,18 @@ class KeyGestureDetector(
     fun onLongPressTimeout(token: Int) {
         if (token != tokenCounter) return
         val key = activeKey ?: return
-        if (currentFlick != FlickDirection.NONE || key.longPressOptions.isEmpty()) return
+        if (currentFlick != FlickDirection.NONE) return
+
+        val directAction = key.longPressAction
+        if (directAction != null) {
+            longPressActionFired = true
+            callbacks.onHapticLongPressOpen()
+            callbacks.onKeyAction(directAction)
+            publishVisualState()
+            return
+        }
+
+        if (key.longPressOptions.isEmpty()) return
 
         popupActive = true
         popupOptions = key.longPressOptions
@@ -214,6 +227,7 @@ class KeyGestureDetector(
         val selectedIdx = popupSelectedIndex
         val options = popupOptions
         val wasRepeating = repeatActive
+        val wasDirectLongPress = longPressActionFired
 
         cancelTimers()
         resetState()
@@ -222,6 +236,9 @@ class KeyGestureDetector(
         if (key == null) return
 
         when {
+            wasDirectLongPress -> {
+                // Direct long-press action already fired on timeout; suppress primary action on lift
+            }
             wasPopup -> {
                 if (selectedIdx in options.indices) {
                     callbacks.onKeyAction(options[selectedIdx].action)
@@ -255,6 +272,7 @@ class KeyGestureDetector(
         popupOptions = emptyList()
         popupSelectedIndex = -1
         repeatActive = false
+        longPressActionFired = false
     }
 
     private fun publishVisualState() {

@@ -5,11 +5,12 @@ This file provides project context, architectural invariants, and the iterative 
 ## 1. Project Overview
 
 - **App / Namespace**: **YaIME (Yet Another IME)** · `info.genzj.yaime`
-- **Target**: Modern, lightweight, native Android Chinese **Baidu Luanxu 17 Pinyin (百度乱序17拼音)** IME (`minSdk 26`, `targetSdk 35`, `compileSdk 36`).
+- **Target**: Modern, lightweight, native Android multi-layout IME (`minSdk 26`, `targetSdk 35`, `compileSdk 36`). Ships with **Baidu Luanxu 17 Pinyin (百度乱序17拼音)** as its first Chinese layout alongside English (26-key QWERTY & 9-key T9), Numpad, and Symbols.
 - **Engine & Word Library**: **RIME (`librime` 1.16.1 + merged `librime-lua`)** compiled into `libyaime_rime.so` (`arm64-v8a`, `armeabi-v7a`, `x86_64`) + **Rime-ICE (`iDvel/rime-ice`)**.
 - **Design Rules**:
   - Keep dependencies minimal and native (Kotlin, AndroidX, Material 3, Coroutines — avoid bloated or unsafe third-party libraries).
   - Keyboard surface uses pure native Android `View`/`Canvas` rendering and a pure-Kotlin gesture state machine for sub-frame latency and zero Compose-in-IME lifecycle workarounds.
+  - Keep the **YaIME** brand identity (app icon, system IME name, toolbar brand, Settings title) layout-agnostic; scope layout-specific names (e.g., Luanxu 17) strictly to layout selection and layout-specific options so future layouts fit seamlessly.
   - Keep the feature set focused and clean; avoid unrequested aesthetic bloat.
 
 ## 2. Repository Map
@@ -30,9 +31,11 @@ app/src/main/
     └── settings/                   # SettingsActivity, HeightPreviewActivity (reuses KeyboardView)
 app/src/debug/                      # Debug-only ImeTestHarnessActivity (never in release builds)
 rime-data/
-├── upstream-rime-ice/              # IMMUTABLE upstream iDvel/rime-ice (gitignored; pinned in rime-ice.lock)
+├── upstream-rime-ice/              # IMMUTABLE upstream iDvel/rime-ice Git submodule (pinned in Git)
 └── yaime-overlay/                  # YaIME schemas (default.custom, yaime_luanxu17, yaime_en_t9, yaime_en_qwerty)
-third_party/fcitx5-prebuilt/        # Prebuilt static Android librime + deps (fetched via script)
+third_party/
+├── fcitx5-prebuilt.lock            # Pinned repo & commit SHA for prebuilt Android librime + deps
+└── fcitx5-prebuilt/                # Sparse-fetched static libs (gitignored; fetched via script from lockfile)
 scripts/                            # update_rime_ice.sh, fetch_librime_prebuilt.sh, verify_rime_schemas.py, avd_setup.sh, avd_session.sh, avd_ctl.py, avd_driver.py
 tests/e2e/run_e2e.py                # Baseline AVD E2E + visual-loopback suite
 .agents/skills/yaime-avd-e2e/       # Project-level skill for autonomous AVD E2E testing & triage
@@ -40,15 +43,16 @@ tests/e2e/run_e2e.py                # Baseline AVD E2E + visual-loopback suite
 
 ## 3. Architectural Invariants & Critical Gotchas
 
-1. **Never edit `rime-data/upstream-rime-ice/`**: All YaIME schema customizations live in `rime-data/yaime-overlay/`. Update upstream via `./scripts/update_rime_ice.sh`, which pulls upstream, updates `rime-data/rime-ice.lock`, and validates merged schemas on host.
-2. **Explicit `translator/prism`**: Any overlay schema mounting an upstream dictionary (`rime_ice`, `melt_eng`) MUST set `translator/prism: <schema_id>` so RIME compiles a dedicated prism for that schema's `speller/algebra`.
-3. **Single-threaded `librime` access**: All JNI calls to `RimeNative` MUST go through `RimeEngine`'s single-threaded `rimeDispatcher`. Never invoke `RimeNative` concurrently.
-4. **Whole-archive static linking**: `CMakeLists.txt` links `librime.a` with `-Wl,--whole-archive` so `RIME_MODULE_INITIALIZER` constructors (`core`, `dict`, `gears`, `lua`) are retained.
-5. **Android 15 Edge-to-Edge & IME Window Sizing**:
+1. **Never edit `rime-data/upstream-rime-ice/`**: It is a pinned Git submodule (`git submodule update --init --depth 1` for reproducible setup). All YaIME schema customizations live in `rime-data/yaime-overlay/`. Only bump upstream intentionally via `./scripts/update_rime_ice.sh` (which runs `git submodule update --remote` and validates merged schemas on host) and commit the gitlink update.
+2. **Keep `third_party/fcitx5-prebuilt.lock` as the single source of truth for native prebuilts**: `./scripts/fetch_librime_prebuilt.sh` reads `repo=` and `ref=` strictly from `third_party/fcitx5-prebuilt.lock` with zero fallback.
+3. **Explicit `translator/prism`**: Any overlay schema mounting an upstream dictionary (`rime_ice`, `melt_eng`) MUST set `translator/prism: <schema_id>` so RIME compiles a dedicated prism for that schema's `speller/algebra`.
+4. **Single-threaded `librime` access**: All JNI calls to `RimeNative` MUST go through `RimeEngine`'s single-threaded `rimeDispatcher`. Never invoke `RimeNative` concurrently.
+5. **Whole-archive static linking**: `CMakeLists.txt` links `librime.a` with `-Wl,--whole-archive` so `RIME_MODULE_INITIALIZER` constructors (`core`, `dict`, `gears`, `lua`) are retained.
+6. **Android 15 Edge-to-Edge & IME Window Sizing**:
    - `YaImeService` wraps its UI in `ImeRootContainer` so `KeyPopupOverlayView` matches `mainColumn`'s height and NEVER inflates the IME window to full-screen.
    - `mainColumn` applies `WindowInsetsCompat.Type.navigationBars()` bottom padding so Row 4 never sits behind system navigation controls.
    - `KeyboardView.onDraw` MUST use `canvas.drawRect(0f, 0f, width, height, paint)` instead of `canvas.drawColor(...)` because ancestor containers have `clipChildren = false`.
-6. **Debug Harness Isolation**: `ImeTestHarnessActivity` and its manifest entries MUST stay strictly under `app/src/debug/`. Always verify `:app:compileReleaseKotlin` when changing shared interfaces.
+7. **Debug Harness Isolation**: `ImeTestHarnessActivity` and its manifest entries MUST stay strictly under `app/src/debug/`. Always verify `:app:compileReleaseKotlin` when changing shared interfaces.
 
 ## 4. Three-Tier Test Pyramid
 

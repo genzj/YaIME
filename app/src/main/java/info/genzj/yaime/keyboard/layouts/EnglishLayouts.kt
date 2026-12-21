@@ -102,6 +102,7 @@ object EnglishLayouts {
             KeySpec(
                 id = "en26_shift",
                 primaryLabel = shiftLabel,
+                longPressAction = KeyAction.ToggleCapsLock,
                 primaryAction = KeyAction.Shift,
                 style = if (shiftState == ShiftState.LOWER) KeyStyle.FUNCTION else KeyStyle.ACCENT,
                 left = 0f, top = 2 * rowH, right = 0.15f, bottom = 3 * rowH
@@ -188,6 +189,7 @@ object EnglishLayouts {
                 secondaryLabel = "EN",
                 flickUpLabel = "中/En",
                 flickUpAction = KeyAction.ToggleLanguage,
+                longPressAction = KeyAction.ToggleLanguage,
                 primaryAction = KeyAction.Space,
                 style = KeyStyle.SPACE,
                 left = l3, top = r4Top, right = r3, bottom = r4Bot
@@ -220,7 +222,9 @@ object EnglishLayouts {
             id = "en_qwerty_26",
             mode = InputMode.ENGLISH,
             keys = keys,
-            isCompactKeys = true
+            isCompactKeys = true,
+            showCapsLockLed = true,
+            capsLockActive = shiftState == ShiftState.CAPS_LOCK
         )
     }
 
@@ -358,6 +362,7 @@ object EnglishLayouts {
             KeySpec(
                 id = "ent9_shift",
                 primaryLabel = shiftLabel,
+                longPressAction = KeyAction.ToggleCapsLock,
                 primaryAction = KeyAction.Shift,
                 style = if (shiftState == ShiftState.LOWER) KeyStyle.FUNCTION else KeyStyle.ACCENT,
                 left = rightL, top = rowH, right = 1f, bottom = 2 * rowH
@@ -386,6 +391,7 @@ object EnglishLayouts {
                 secondaryLabel = "T9 EN",
                 flickUpLabel = "中/En",
                 flickUpAction = KeyAction.ToggleLanguage,
+                longPressAction = KeyAction.ToggleLanguage,
                 primaryAction = KeyAction.Space,
                 style = KeyStyle.SPACE,
                 left = 0.32f, top = r4Top, right = 0.82f, bottom = r4Bot

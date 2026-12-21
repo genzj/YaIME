@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">YaIME</string>
-    <string name="ime_name">YaIME 乱序17拼音</string>
-    <string name="subtype_luanxu17">乱序17拼音</string>
+    <string name="ime_name">YaIME</string>
+    <string name="subtype_chinese">中文</string>
     <string name="height_preview_title">键盘高度预览</string>
 </resources>

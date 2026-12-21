@@ -117,7 +117,7 @@ def sc_gestures_flick_longpress(d: AvdImeDriver) -> None:
         state=s,
     )
     st = d.query_state()
-    assert_true(st.text in ("p", "1", "+", "±"), f"Long-press slide on HP should commit a popup option, got {st.text!r}")
+    assert_true(st.text in ("p", "a", "H", "P", "A", "1", "+"), f"Long-press slide on HP should commit a popup option, got {st.text!r}")
 
 
 def sc_luanxu17_split(d: AvdImeDriver) -> None:
@@ -237,6 +237,11 @@ def sc_settings_and_editors(d: AvdImeDriver) -> None:
     d.open_settings()
     d.checkpoint("settings_activity")
 
+    # Visual checkpoint of system App Info showing the YaIME adaptive launcher icon
+    d.shell("am", "start", "-a", "android.settings.APPLICATION_DETAILS_SETTINGS", "-d", "package:info.genzj.yaime")
+    time.sleep(1.2)
+    d.checkpoint("yaime_app_info_icon")
+
     # Numeric editor auto-switches to 9-key numpad
     s_num = d.open_harness(mode="number", clear=True)
     d.tap_keys("numpad9", ["4", "2"], state=s_num)
@@ -249,6 +254,178 @@ def sc_settings_and_editors(d: AvdImeDriver) -> None:
     assert_eq(d.query_state().text, "ab", "Password editor should commit letters directly without RIME composing")
 
 
+def sc_en_enter_backspace_space(d: AvdImeDriver) -> None:
+    """Regression tests for Bugs #2, #3, and #9 (English Enter, Backspace, and out-of-dict Space)."""
+    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", height_portrait_dp=268)
+    s = d.open_harness(mode="text", clear=True)
+    # Switch to English 26-key
+    d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
+
+    # Bug #2a: out-of-dict word 'hai' + Enter -> exact 'hai' (never 'hailhai')
+    d.tap_keys("en_qwerty26", ["h", "a", "i"], state=s)
+    d.tap_key("en_qwerty26", "enter", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hai", "Bug #2a: EN 'hai' + Enter must commit literal 'hai'")
+
+    # Bug #2b: in-dict word 'go' + Enter -> exact 'go' (never 'gogo')
+    d.clear_text()
+    d.tap_keys("en_qwerty26", ["g", "o"], state=s)
+    d.tap_key("en_qwerty26", "enter", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "go", "Bug #2b: EN 'go' + Enter must commit literal 'go'")
+
+    # Bug #3: 'a' + Backspace -> empty '' (never 'A1')
+    d.clear_text()
+    d.tap_key("en_qwerty26", "a", state=s)
+    d.tap_key("en_qwerty26", "backspace", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "", "Bug #3: EN 'a' + Backspace must clear composing to ''")
+
+    # Bug #9: out-of-dict word 'asdfg' + Space -> literal 'asdfg '
+    d.clear_text()
+    d.tap_keys("en_qwerty26", ["a", "s", "d", "f", "g"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "asdfg ", "Bug #9: EN out-of-dict 'asdfg' + Space must commit literal 'asdfg '")
+
+    # Also verify 'hai' + Space commits 'hai ' cleanly
+    d.clear_text()
+    d.tap_keys("en_qwerty26", ["h", "a", "i"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hai ", "Bug #9: EN 'hai' + Space must commit literal 'hai '")
+
+    # Switch back to Luanxu 17
+    d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.25)
+
+
+def sc_en_shift_capslock_led(d: AvdImeDriver) -> None:
+    """Regression test for Bug #4 (Shift single-cap, double-tap CapsLock, long-press CapsLock, LED)."""
+    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", height_portrait_dp=268)
+    s = d.open_harness(mode="text", clear=True)
+    d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
+
+    # Single-press Shift + a + n + Space -> 'An ' (NOT 'AN ')
+    d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.12)
+    d.tap_keys("en_qwerty26", ["a", "n"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "An ", "Bug #4: Short-press Shift + a + n must produce 'An '")
+
+    # Double-tap Shift -> CapsLock ON (LED lit) -> 'AN '
+    d.clear_text()
+    d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.05)
+    d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.2)
+    d.checkpoint("en_capslock_led_on")
+    d.tap_keys("en_qwerty26", ["a", "n"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "AN ", "Bug #4: Double-tap Shift must enable CapsLock ('AN ')")
+
+    # Tap Shift once to exit CapsLock
+    d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.2)
+    d.checkpoint("en_capslock_led_off")
+
+    # Long-press Shift -> CapsLock ON -> 'AN '
+    d.clear_text()
+    d.long_press_key("en_qwerty26", "shift", hold_ms=420, state=s)
+    d.tap_keys("en_qwerty26", ["a", "n"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "AN ", "Bug #4: Long-press Shift must enable CapsLock ('AN ')")
+
+    # Exit CapsLock & return to Luanxu 17
+    d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.15)
+    d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.25)
+
+
+def sc_lx17_longpress_26_letters(d: AvdImeDriver) -> None:
+    """Regression test for Bug #5 (long-press a, A, e, i, v in Luanxu 17 mode)."""
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, height_portrait_dp=268)
+    s = d.open_harness(mode="text", clear=True)
+
+    # Long-press HP: popup options [h, p, a, H, P, A, 1, +] (cell ~46dp, starts near left margin 8dp)
+    # Key HP center is at ~34dp -> cell 0(h)=8..54, 1(p)=54..100, 2(a)=100..146, 3(H)=146..192, 4(P)=192..238, 5(A)=238..284
+    d.long_press_slide_key(
+        layout_name="luanxu17_uniform",
+        key_name="h",
+        slide_dx_dp=90.0,  # lands around 124dp -> cell 2 ('a')
+        hold_ms=420,
+        on_popup_open=lambda: d.checkpoint("lx17_hp_longpress_letters"),
+        state=s,
+    )
+    assert_eq(d.query_state().text, "a", "Bug #5: Long-press HP should allow selecting 'a'")
+
+    # Slide further right on HP to select uppercase 'A' (cell 5, ~261dp -> dx ~227dp from 34dp)
+    d.long_press_slide_key(
+        layout_name="luanxu17_uniform",
+        key_name="h",
+        slide_dx_dp=226.0,
+        hold_ms=420,
+        state=s,
+    )
+    assert_eq(d.query_state().text, "aA", "Bug #5: Long-press HP should allow selecting uppercase 'A'")
+
+
+def sc_lx17_backspace_enter_space_switch(d: AvdImeDriver) -> None:
+    """Regression tests for Bugs #6, #7, and #8 (Luanxu 17 Backspace cancel, Space long-press switch, Enter raw commit)."""
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, english_mode="QWERTY_26", height_portrait_dp=268)
+    s = d.open_harness(mode="text", clear=True)
+
+    # Bug #6: H L Sh JK ('haishi') + 4x Backspace -> empty '' (never '还')
+    d.tap_keys("luanxu17_uniform", ["h", "l", "s", "j"], state=s)
+    for _ in range(4):
+        d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.16)
+    time.sleep(0.2)
+    assert_eq(d.query_state().text, "", "Bug #6: 4x Backspace after 'hlsj' must cancel composition cleanly to ''")
+
+    # Bug #8: Zh T W Sh ('中文') + Enter -> literal 'ztws' (never '中文ztws')
+    d.clear_text()
+    d.tap_keys("luanxu17_uniform", ["z", "t", "w", "s"], state=s)
+    d.tap_key("luanxu17_uniform", "enter", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "ztws", "Bug #8: Pinyin 'ztws' + Enter must commit only 'ztws' (not '中文ztws')")
+
+    # Bug #7: Long-press Space switches Luanxu 17 -> English, then back -> Luanxu 17
+    d.clear_text()
+    d.long_press_key("luanxu17_uniform", "space", hold_ms=420, state=s)
+    d.checkpoint("space_longpress_to_en")
+    d.tap_keys("en_qwerty26", ["h", "i"], state=s)
+    d.tap_key("en_qwerty26", "enter", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hi", "Bug #7: Long-press Space in Luanxu 17 must switch to English")
+
+    d.clear_text()
+    d.long_press_key("en_qwerty26", "space", hold_ms=420, state=s)
+    d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s)
+    d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "中国", "Bug #7: Long-press Space in English must switch back to Luanxu 17")
+
+
+def sc_pinyin_disambiguation(d: AvdImeDriver) -> None:
+    """Regression test for Bug #1 (Pinyin candidate selector UI for ambiguous combinations like MS+WZ, NR+NR)."""
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, height_portrait_dp=268)
+    s = d.open_harness(mode="text", clear=True)
+
+    # MS + WZ ('mw') -> pinyin candidates ['se', 'me'] -> tap second pill ('me') -> Space commits '么'
+    d.tap_keys("luanxu17_uniform", ["m", "w"], state=s)
+    time.sleep(0.25)
+    d.checkpoint("pinyin_selector_mw")
+
+    cl, ct, cr, cb = d.candidate_bar_bounds(s)
+    # Top pinyin pill row is ~24dp tall; pill 0 ('se') starts at ~10dp (~48dp wide), pill 1 ('me') sits around ~82dp
+    pill1_x = cl + int(82 * s.density)
+    pill_y = ct + int(12 * s.density)
+    d.tap(pill1_x, pill_y, pause_s=0.25)
+    d.checkpoint("pinyin_selector_mw_me_filtered")
+
+    d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "么", "Bug #1: Selecting 'me' pinyin candidate for MS+WZ should commit '么'")
+
+    # NR + NR ('nn') -> pinyin candidates ['ran', 'nan'] -> tap second pill ('nan') -> Space commits '难'/'男'/'南'
+    d.clear_text()
+    d.tap_keys("luanxu17_uniform", ["n", "n"], state=s)
+    time.sleep(0.25)
+    d.checkpoint("pinyin_selector_nn")
+
+    # 'ran' pill is slightly wider (~54dp), so pill 1 ('nan') center sits around ~90dp
+    d.tap(cl + int(90 * s.density), pill_y, pause_s=0.25)
+    d.checkpoint("pinyin_selector_nn_nan_filtered")
+    d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
+    st = d.query_state()
+    assert_true(st.text in ("难", "男", "南", "楠", "喃"), f"Bug #1: Selecting 'nan' for NR+NR should commit a 'nan' char, got {st.text!r}")
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -258,6 +435,11 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "numpad_and_symbols": sc_numpad_and_symbols,
     "height_resize": sc_height_resize,
     "settings_and_editors": sc_settings_and_editors,
+    "pinyin_disambiguation": sc_pinyin_disambiguation,
+    "en_enter_backspace_space": sc_en_enter_backspace_space,
+    "en_shift_capslock_led": sc_en_shift_capslock_led,
+    "lx17_longpress_26_letters": sc_lx17_longpress_26_letters,
+    "lx17_backspace_enter_space_switch": sc_lx17_backspace_enter_space_switch,
 }
 
 

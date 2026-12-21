@@ -27,6 +27,8 @@ import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.keyboard.model.ShiftState
 import info.genzj.yaime.prefs.ImePreferences
 import info.genzj.yaime.prefs.ImeSettings
+import info.genzj.yaime.rime.PinyinCandidateFilter
+import info.genzj.yaime.rime.PinyinSelectorState
 import info.genzj.yaime.rime.RimeEngine
 import info.genzj.yaime.rime.RimeSchema
 import info.genzj.yaime.rime.RimeUiState
@@ -71,11 +73,15 @@ class YaImeService : InputMethodService() {
     private var shiftState: ShiftState = ShiftState.LOWER
     private var lastShiftTapMs: Long = 0L
     private var directCommitOnly: Boolean = false
+    private var wasAutoSwitchedForEditor: Boolean = false
     private var isCandidateExpanded: Boolean = false
     private var isResizingInline: Boolean = false
     private var currentEnterLabel: String = "换行"
     private var currentImeAction: Int = EditorInfo.IME_ACTION_NONE
     private var currentRimeState: RimeUiState = RimeUiState()
+    private var selectedPinyinFilter: String? = null
+    private var currentSelectorState: PinyinSelectorState =
+        PinyinCandidateFilter.compute(RimeUiState(), null)
 
     override fun onCreate() {
         super.onCreate()
@@ -157,6 +163,12 @@ class YaImeService : InputMethodService() {
                 hapticController.perform(HapticEvent.KEY_TAP)
                 selectRimeCandidate(index)
             }
+            onPinyinOptionClick = { syllable ->
+                hapticController.perform(HapticEvent.KEY_TAP)
+                selectedPinyinFilter = if (selectedPinyinFilter == syllable) null else syllable
+                renderRimeUi(currentRimeState)
+                syncInputConnectionComposing(currentRimeState, committedJustNow = false)
+            }
             onExpandToggle = {
                 hapticController.perform(HapticEvent.KEY_TAP)
                 setCandidateExpanded(!isCandidateExpanded)
@@ -232,7 +244,7 @@ class YaImeService : InputMethodService() {
 
         val initialHeightDp = currentConfiguredHeightDp(preferences.current())
         column.addView(resizeBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        column.addView(candBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (52 * density).toInt()))
+        column.addView(candBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (CandidateBarView.BAR_HEIGHT_DP * density).toInt()))
         column.addView(deck, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (initialHeightDp * density).toInt()))
 
         val overlay = KeyPopupOverlayView(this).apply {
@@ -267,7 +279,8 @@ class YaImeService : InputMethodService() {
         keyboardView?.cancelActiveTouches()
 
         configureForEditor(info)
-        clearRimeComposition()
+        selectedPinyinFilter = null
+        serviceScope.launch { rimeEngine.clearComposition() }
         refreshKeyboardLayout()
     }
 
@@ -277,7 +290,8 @@ class YaImeService : InputMethodService() {
         keyboardView?.cancelActiveTouches()
         setCandidateExpanded(false)
         setInlineResizeMode(false)
-        clearRimeComposition()
+        selectedPinyinFilter = null
+        serviceScope.launch { rimeEngine.clearComposition() }
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
@@ -323,14 +337,17 @@ class YaImeService : InputMethodService() {
 
         when {
             isNumeric -> {
-                switchToMode(InputMode.NUMPAD_9)
+                wasAutoSwitchedForEditor = true
+                switchToMode(InputMode.NUMPAD_9, rememberAsMainMode = false)
             }
             directCommitOnly -> {
-                switchToMode(InputMode.ENGLISH)
+                wasAutoSwitchedForEditor = true
+                switchToMode(InputMode.ENGLISH, rememberAsMainMode = false)
             }
             else -> {
-                if (currentMode == InputMode.NUMPAD_9 || currentMode == InputMode.SYMBOLS) {
-                    switchToMode(previousMainMode)
+                if (wasAutoSwitchedForEditor || currentMode == InputMode.NUMPAD_9 || currentMode == InputMode.SYMBOLS) {
+                    wasAutoSwitchedForEditor = false
+                    switchToMode(previousMainMode, rememberAsMainMode = false)
                 } else {
                     syncRimeSchemaForCurrentMode()
                 }
@@ -379,6 +396,7 @@ class YaImeService : InputMethodService() {
             KeyAction.Space -> handleSpace()
             KeyAction.Enter -> handleEnter()
             KeyAction.Shift -> handleShift()
+            KeyAction.ToggleCapsLock -> handleToggleCapsLock()
             KeyAction.ToggleLanguage -> toggleChineseEnglish()
             is KeyAction.SwitchMode -> switchToMode(action.mode)
             KeyAction.OpenSymbols -> switchToMode(InputMode.SYMBOLS)
@@ -394,25 +412,34 @@ class YaImeService : InputMethodService() {
             return
         }
 
+        val isQwertyEn = isEnglishQwertyMode()
+        selectedPinyinFilter = null
         serviceScope.launch {
             val result = rimeEngine.processKey(action.keyCode)
+            var committedNow = false
             if (!result.committedText.isNullOrEmpty()) {
-                val out = applyEnglishCasingIfNeeded(result.committedText)
+                val out = if (isQwertyEn) result.committedText else applyEnglishCasingIfNeeded(result.committedText)
                 currentInputConnection?.commitText(out, 1)
+                committedNow = true
                 consumeSingleShift()
             } else if (!result.handled) {
                 currentInputConnection?.commitText(action.rawChar.toString(), 1)
+                committedNow = true
+                consumeSingleShift()
+            } else if (isQwertyEn && action.rawChar.isLetter()) {
+                // Single-shift in 26-key English drops back to lowercase immediately after typing one letter
                 consumeSingleShift()
             }
-            syncInputConnectionComposing(result.uiState)
+            syncInputConnectionComposing(result.uiState, committedJustNow = committedNow)
         }
     }
 
     private fun handleBackspace() {
         if (currentRimeState.isComposing) {
+            selectedPinyinFilter = null
             serviceScope.launch {
                 val result = rimeEngine.processKey(RimeEngine.KEY_BACKSPACE)
-                syncInputConnectionComposing(result.uiState)
+                syncInputConnectionComposing(result.uiState, committedJustNow = false)
                 if (!result.uiState.isComposing) {
                     setCandidateExpanded(false)
                 }
@@ -430,7 +457,39 @@ class YaImeService : InputMethodService() {
 
     private fun handleSpace() {
         if (currentRimeState.isComposing) {
-            selectRimeCandidate(currentRimeState.highlightedIndex)
+            val state = currentRimeState
+            if (isEnglishQwertyMode()) {
+                serviceScope.launch {
+                    val raw = state.rawInput
+                    rimeEngine.clearComposition()
+                    if (raw.isNotEmpty()) {
+                        currentInputConnection?.commitText("$raw ", 1)
+                    } else {
+                        clearComposingSpan()
+                    }
+                    setCandidateExpanded(false)
+                }
+                return
+            }
+            if (state.candidates.isEmpty()) {
+                serviceScope.launch {
+                    val raw = state.rawInput
+                    rimeEngine.clearComposition()
+                    if (raw.isNotEmpty()) {
+                        val out = applyEnglishCasingIfNeeded(raw)
+                        val suffix = if (currentMode == InputMode.ENGLISH) " " else ""
+                        currentInputConnection?.commitText("$out$suffix", 1)
+                        consumeSingleShift()
+                    } else {
+                        clearComposingSpan()
+                    }
+                    setCandidateExpanded(false)
+                }
+                return
+            }
+            val targetIdx = currentSelectorState.filteredCandidates.firstOrNull()?.originalIndex
+                ?: state.highlightedIndex
+            selectRimeCandidate(targetIdx)
             return
         }
         currentInputConnection?.commitText(" ", 1)
@@ -438,13 +497,17 @@ class YaImeService : InputMethodService() {
 
     private fun handleEnter() {
         if (currentRimeState.isComposing) {
+            selectedPinyinFilter = null
             serviceScope.launch {
                 val raw = currentRimeState.rawInput
                 rimeEngine.clearComposition()
-                currentInputConnection?.finishComposingText()
                 if (raw.isNotEmpty()) {
-                    val out = applyEnglishCasingIfNeeded(raw)
+                    // commitText atomically replaces any active composing span (no duplicate preview + raw)
+                    val out = if (isEnglishQwertyMode()) raw else raw
                     currentInputConnection?.commitText(out, 1)
+                    consumeSingleShift()
+                } else {
+                    clearComposingSpan()
                 }
                 setCandidateExpanded(false)
             }
@@ -466,10 +529,16 @@ class YaImeService : InputMethodService() {
         val now = SystemClock.uptimeMillis()
         shiftState = when (shiftState) {
             ShiftState.LOWER -> ShiftState.SHIFTED
-            ShiftState.SHIFTED -> if (now - lastShiftTapMs <= 360L) ShiftState.CAPS_LOCK else ShiftState.LOWER
+            ShiftState.SHIFTED -> if (now - lastShiftTapMs <= 500L) ShiftState.CAPS_LOCK else ShiftState.LOWER
             ShiftState.CAPS_LOCK -> ShiftState.LOWER
         }
-        lastShiftTapMs = now
+        lastShiftTapMs = if (shiftState == ShiftState.CAPS_LOCK) 0L else now
+        refreshKeyboardLayout()
+    }
+
+    private fun handleToggleCapsLock() {
+        shiftState = if (shiftState == ShiftState.CAPS_LOCK) ShiftState.LOWER else ShiftState.CAPS_LOCK
+        lastShiftTapMs = 0L
         refreshKeyboardLayout()
     }
 
@@ -487,11 +556,13 @@ class YaImeService : InputMethodService() {
         }
     }
 
-    private fun switchToMode(mode: InputMode) {
-        if (mode == InputMode.LUANXU_17 || mode == InputMode.ENGLISH) {
+    private fun switchToMode(mode: InputMode, rememberAsMainMode: Boolean = true) {
+        if (rememberAsMainMode && (mode == InputMode.LUANXU_17 || mode == InputMode.ENGLISH)) {
             previousMainMode = mode
+            wasAutoSwitchedForEditor = false
         }
         currentMode = mode
+        selectedPinyinFilter = null
         setCandidateExpanded(false)
         popupOverlay?.clear()
 
@@ -523,17 +594,21 @@ class YaImeService : InputMethodService() {
     }
 
     private fun selectRimeCandidate(index: Int) {
+        val isQwertyEn = isEnglishQwertyMode()
+        selectedPinyinFilter = null
         serviceScope.launch {
             val result = rimeEngine.selectCandidate(index)
+            var committedNow = false
             if (!result.committedText.isNullOrEmpty()) {
-                val out = applyEnglishCasingIfNeeded(result.committedText)
+                val out = if (isQwertyEn) result.committedText else applyEnglishCasingIfNeeded(result.committedText)
                 val appendSpace = currentMode == InputMode.ENGLISH &&
                     !directCommitOnly &&
                     out.lastOrNull()?.isLetter() == true
                 currentInputConnection?.commitText(if (appendSpace) "$out " else out, 1)
+                committedNow = true
                 consumeSingleShift()
             }
-            syncInputConnectionComposing(result.uiState)
+            syncInputConnectionComposing(result.uiState, committedJustNow = committedNow)
             if (!result.uiState.isComposing) {
                 setCandidateExpanded(false)
             }
@@ -545,21 +620,48 @@ class YaImeService : InputMethodService() {
             after()
             return
         }
+        val isQwertyEn = isEnglishQwertyMode()
         serviceScope.launch {
-            val committed = rimeEngine.commitCurrentComposition()
-            currentInputConnection?.finishComposingText()
-            if (!committed.isNullOrEmpty()) {
-                currentInputConnection?.commitText(applyEnglishCasingIfNeeded(committed), 1)
+            if (isQwertyEn) {
+                val raw = currentRimeState.rawInput
+                rimeEngine.clearComposition()
+                if (raw.isNotEmpty()) {
+                    currentInputConnection?.commitText(raw, 1)
+                } else {
+                    clearComposingSpan()
+                }
+            } else {
+                val committed = rimeEngine.commitCurrentComposition()
+                if (!committed.isNullOrEmpty()) {
+                    currentInputConnection?.commitText(applyEnglishCasingIfNeeded(committed), 1)
+                    consumeSingleShift()
+                } else {
+                    clearComposingSpan()
+                }
             }
+            setCandidateExpanded(false)
             after()
         }
     }
 
     private fun clearRimeComposition() {
+        selectedPinyinFilter = null
         serviceScope.launch {
             rimeEngine.clearComposition()
-            currentInputConnection?.finishComposingText()
+            clearComposingSpan()
+            setCandidateExpanded(false)
         }
+    }
+
+    private fun clearComposingSpan() {
+        val ic = currentInputConnection ?: return
+        ic.setComposingText("", 1)
+        ic.finishComposingText()
+    }
+
+    private fun isEnglishQwertyMode(): Boolean {
+        return currentMode == InputMode.ENGLISH &&
+            (directCommitOnly || preferences.current().englishMode == EnglishLayoutMode.QWERTY_26)
     }
 
     private fun applyEnglishCasingIfNeeded(text: String): String {
@@ -571,23 +673,33 @@ class YaImeService : InputMethodService() {
         }
     }
 
-    private fun syncInputConnectionComposing(state: RimeUiState) {
+    private fun syncInputConnectionComposing(state: RimeUiState, committedJustNow: Boolean = false) {
         val ic = currentInputConnection ?: return
         if (state.isComposing) {
-            val preview = state.commitPreview.ifEmpty { state.realPinyinHint.ifEmpty { state.rawInput } }
+            val preview = if (isEnglishQwertyMode()) {
+                state.rawInput
+            } else if (selectedPinyinFilter != null) {
+                currentSelectorState.filteredCandidates.firstOrNull()?.candidate?.text
+                    ?: state.commitPreview.ifEmpty { state.realPinyinHint.ifEmpty { state.rawInput } }
+            } else {
+                state.commitPreview.ifEmpty { state.realPinyinHint.ifEmpty { state.rawInput } }
+            }
             ic.setComposingText(preview, 1)
-        } else {
-            ic.finishComposingText()
+        } else if (!committedJustNow) {
+            clearComposingSpan()
         }
     }
 
     private fun renderRimeUi(state: RimeUiState) {
-        candidateBar?.renderRimeState(state)
+        val selector = PinyinCandidateFilter.compute(state, selectedPinyinFilter)
+        selectedPinyinFilter = selector.selectedPinyin
+        currentSelectorState = selector
+        candidateBar?.renderRimeState(state, selector)
         if (isCandidateExpanded) {
             if (!state.isComposing) {
                 setCandidateExpanded(false)
             } else {
-                expandedCandidatesView?.submit(state.candidates, state.hasMoreCandidates)
+                expandedCandidatesView?.submit(selector.filteredCandidates, state.hasMoreCandidates)
             }
         }
     }
@@ -597,7 +709,7 @@ class YaImeService : InputMethodService() {
         candidateBar?.setExpanded(isCandidateExpanded)
         expandedCandidatesView?.visibility = if (isCandidateExpanded) View.VISIBLE else View.GONE
         if (isCandidateExpanded) {
-            expandedCandidatesView?.submit(currentRimeState.candidates, currentRimeState.hasMoreCandidates)
+            expandedCandidatesView?.submit(currentSelectorState.filteredCandidates, currentRimeState.hasMoreCandidates)
             keyboardView?.visibility = View.GONE
             symbolPanelView?.visibility = View.GONE
         } else {
@@ -635,7 +747,7 @@ class YaImeService : InputMethodService() {
         }
 
         val badge = when (currentMode) {
-            InputMode.LUANXU_17 -> "乱序17"
+            InputMode.LUANXU_17 -> "拼音"
             InputMode.ENGLISH -> if (settings.englishMode == EnglishLayoutMode.T9_9 && !directCommitOnly) "EN 9键" else "EN 26键"
             InputMode.NUMPAD_9 -> "数字"
             InputMode.SYMBOLS -> "符号"

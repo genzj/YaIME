@@ -169,7 +169,7 @@ class RimeEngine(context: Context) {
     }
 
     suspend fun loadMoreCandidates(currentCount: Int): RimeUiState = withContext(rimeDispatcher) {
-        publishSnapshot(maxCandidates = (currentCount + 40).coerceAtMost(200))
+        publishSnapshot(maxCandidates = (currentCount + 60).coerceAtMost(300))
     }
 
     suspend fun getEngineVersion(): String = withContext(rimeDispatcher) {
@@ -217,7 +217,7 @@ class RimeEngine(context: Context) {
 
     companion object {
         private const val TAG = "YaIME-RimeEngine"
-        private const val DEFAULT_CANDIDATE_LIMIT = 60
+        private const val DEFAULT_CANDIDATE_LIMIT = 150
 
         // X11 / RIME keysym constants
         const val KEY_BACKSPACE = 0xff08

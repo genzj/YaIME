@@ -63,7 +63,7 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         val toolbar = MaterialToolbar(this).apply {
-            title = "YaIME · 乱序17拼音设置"
+            title = "YaIME 设置"
         }
         root.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
@@ -103,8 +103,15 @@ class SettingsActivity : AppCompatActivity() {
         hapticController.enabled = current.hapticEnabled
         hapticController.strength = current.hapticStrength
 
-        // --- 2. Luanxu 17 Settings ---
-        val lxCard = makeSectionCard(content, "乱序17拼音布局")
+        // --- 2. Chinese Input Layout Settings ---
+        val lxCard = makeSectionCard(content, "中文输入布局")
+
+        val activeSchemaLabel = TextView(this).apply {
+            text = "当前方案：百度乱序17拼音"
+            textSize = 14f
+            setPadding(0, 0, 0, dp(8))
+        }
+        lxCard.addView(activeSchemaLabel)
 
         val gridLabel = TextView(this).apply {
             text = "键位排布风格"
@@ -245,7 +252,7 @@ class SettingsActivity : AppCompatActivity() {
         val rimeCard = makeSectionCard(content, "RIME 引擎与雾凇词库")
         val rev = RimeAssetManager(this).readBundledRimeIceRevision()
         val infoText = TextView(this).apply {
-            text = "词库来源：iDvel/rime-ice ($rev)\n码表方案：百度乱序17拼音"
+            text = "引擎：RIME (librime + librime-lua)\n词库来源：iDvel/rime-ice ($rev)\n内置方案：百度乱序17拼音 · 英文全键盘 · 英文 T9"
             textSize = 13f
             setPadding(0, 0, 0, dp(10))
         }

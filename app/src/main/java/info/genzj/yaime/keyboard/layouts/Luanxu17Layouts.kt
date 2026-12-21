@@ -30,47 +30,48 @@ object Luanxu17Layouts {
         PopupOption("$open$close", KeyAction.CommitPair(open, close))
 
     // Exact 17 keys of Baidu Luanxu 17 Pinyin (3 rows: 6, 6, 5)
+    // Long-press options cover all 26 lowercase (a-z) and 26 uppercase (A-Z) English letters on their natural keys.
     private val ROW1_DEFS = listOf(
         LxKeyDef("hp", "HP", 'h', "a ia ua", "1", KeyAction.CommitText("1"), "+", KeyAction.CommitText("+"),
-            listOf(opt("h"), opt("p"), opt("1"), opt("+"), opt("±"))),
+            listOf(opt("h"), opt("p"), opt("a"), opt("H"), opt("P"), opt("A"), opt("1"), opt("+"))),
         LxKeyDef("sh", "Sh", 's', "en in", "2", KeyAction.CommitText("2"), "-", KeyAction.CommitText("-"),
-            listOf(opt("s"), opt("2"), opt("-"), opt("—"))),
+            listOf(opt("s"), opt("S"), opt("2"), opt("-"), opt("—"))),
         LxKeyDef("zh", "Zh", 'z', "ang iao", "3", KeyAction.CommitText("3"), "*", KeyAction.CommitText("*"),
-            listOf(opt("z"), opt("3"), opt("*"), opt("×"))),
+            listOf(opt("z"), opt("Z"), opt("3"), opt("*"), opt("×"))),
         LxKeyDef("b", "B", 'b', "ao iong", "4", KeyAction.CommitText("4"), "/", KeyAction.CommitText("/"),
-            listOf(opt("b"), opt("4"), opt("/"), opt("÷"))),
+            listOf(opt("b"), opt("B"), opt("4"), opt("/"), opt("÷"))),
         LxKeyDef("oxv", "oXv", 'x', "uai uan", "5", KeyAction.CommitText("5"), "%", KeyAction.CommitText("%"),
-            listOf(opt("x"), opt("o"), opt("ü"), opt("5"), opt("%"))),
+            listOf(opt("x"), opt("o"), opt("v"), opt("X"), opt("O"), opt("V"), opt("5"), opt("%"))),
         LxKeyDef("ms", "MS", 'm', "ie uo", "“”", KeyAction.CommitPair("“", "”"), "‘’", KeyAction.CommitPair("‘", "’"),
-            listOf(opt("m"), opt("s"), pairOpt("“", "”"), pairOpt("‘", "’"), opt("\"")))
+            listOf(opt("m"), opt("s"), opt("M"), opt("S"), pairOpt("“", "”"), pairOpt("‘", "’")))
     )
 
     private val ROW2_DEFS = listOf(
         LxKeyDef("l", "L", 'l', "ai ue", "6", KeyAction.CommitText("6"), "…", KeyAction.CommitText("……"),
-            listOf(opt("l"), opt("6"), opt("……"), opt("·"))),
+            listOf(opt("l"), opt("L"), opt("6"), opt("……"), opt("·"))),
         LxKeyDef("d", "D", 'd', "u", "7", KeyAction.CommitText("7"), "_", KeyAction.CommitText("_"),
-            listOf(opt("d"), opt("7"), opt("_"), opt("~"))),
+            listOf(opt("d"), opt("u"), opt("D"), opt("U"), opt("7"), opt("_"))),
         LxKeyDef("y", "Y", 'y', "eng ing", "8", KeyAction.CommitText("8"), "—", KeyAction.CommitText("——"),
-            listOf(opt("y"), opt("8"), opt("——"), opt("#"))),
+            listOf(opt("y"), opt("Y"), opt("8"), opt("——"), opt("#"))),
         LxKeyDef("wz", "WZ", 'w', "e", "9", KeyAction.CommitText("9"), "=", KeyAction.CommitText("="),
-            listOf(opt("w"), opt("z"), opt("9"), opt("="), opt("≠"))),
+            listOf(opt("w"), opt("z"), opt("e"), opt("W"), opt("Z"), opt("E"), opt("9"), opt("="))),
         LxKeyDef("jk", "JK", 'j', "i", "0", KeyAction.CommitText("0"), "《》", KeyAction.CommitPair("《", "》"),
-            listOf(opt("j"), opt("k"), opt("0"), pairOpt("《", "》"), pairOpt("〈", "〉"))),
+            listOf(opt("j"), opt("k"), opt("i"), opt("J"), opt("K"), opt("I"), opt("0"), pairOpt("《", "》"))),
         LxKeyDef("nr", "NR", 'n', "an", "（）", KeyAction.CommitPair("（", "）"), "【】", KeyAction.CommitPair("【", "】"),
-            listOf(opt("n"), opt("r"), pairOpt("（", "）"), pairOpt("【", "】"), pairOpt("[", "]")))
+            listOf(opt("n"), opt("r"), opt("N"), opt("R"), pairOpt("（", "）"), pairOpt("【", "】")))
     )
 
     private val ROW3_DEFS = listOf(
         LxKeyDef("ch", "Ch", 'c', "iang ui", "、", KeyAction.CommitText("、"), "￥", KeyAction.CommitText("￥"),
-            listOf(opt("c"), opt("、"), opt("￥"), opt("$"))),
+            listOf(opt("c"), opt("C"), opt("、"), opt("￥"), opt("$"))),
         LxKeyDef("q", "Q~", 'q', "ian uang", "@", KeyAction.CommitText("@"), "&", KeyAction.CommitText("&"),
-            listOf(opt("q"), opt("@"), opt("&"), opt("~"))),
+            listOf(opt("q"), opt("Q"), opt("@"), opt("&"), opt("~"))),
         LxKeyDef("g", "G", 'g', "ei un", "：", KeyAction.CommitText("："), "^", KeyAction.CommitText("^"),
-            listOf(opt("g"), opt("："), opt(":"), opt("^"))),
+            listOf(opt("g"), opt("G"), opt("："), opt(":"), opt("^"))),
         LxKeyDef("cf", "CF", 'f', "iu ou", "？", KeyAction.CommitText("？"), "\\", KeyAction.CommitText("\\"),
-            listOf(opt("c"), opt("f"), opt("？"), opt("?"), opt("\\"))),
+            listOf(opt("c"), opt("f"), opt("C"), opt("F"), opt("？"), opt("?"))),
         LxKeyDef("t", "T", 't', "er ong", "！", KeyAction.CommitText("！"), "；", KeyAction.CommitText("；"),
-            listOf(opt("t"), opt("！"), opt("!"), opt("；"), opt(";")))
+            listOf(opt("t"), opt("T"), opt("！"), opt("!"), opt("；")))
     )
 
     fun buildUniform6Col(
@@ -178,9 +179,10 @@ object Luanxu17Layouts {
             KeySpec(
                 id = "lx_space",
                 primaryLabel = "空格",
-                secondaryLabel = "乱序17",
+                secondaryLabel = "拼音",
                 flickUpLabel = "中/En",
                 flickUpAction = KeyAction.ToggleLanguage,
+                longPressAction = KeyAction.ToggleLanguage,
                 primaryAction = KeyAction.Space,
                 style = KeyStyle.SPACE,
                 left = l3, top = r4Top, right = r3, bottom = r4Bot
@@ -342,9 +344,10 @@ object Luanxu17Layouts {
             KeySpec(
                 id = "lx_split_space",
                 primaryLabel = "空格",
-                secondaryLabel = "乱序17",
+                secondaryLabel = "拼音",
                 flickUpLabel = "中/En",
                 flickUpAction = KeyAction.ToggleLanguage,
+                longPressAction = KeyAction.ToggleLanguage,
                 primaryAction = KeyAction.Space,
                 style = KeyStyle.SPACE,
                 left = l2, top = r4Top, right = r2, bottom = r4Bot

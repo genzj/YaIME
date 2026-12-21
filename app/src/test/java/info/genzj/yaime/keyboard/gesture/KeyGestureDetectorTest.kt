@@ -172,4 +172,31 @@ class KeyGestureDetectorTest {
 
         assertEquals(listOf(KeyAction.Backspace, KeyAction.Backspace), cb.actions)
     }
+
+    @Test
+    fun directLongPressActionFiresOnTimeoutAndSuppressesTapOnRelease() {
+        val cb = FakeCallbacks()
+        val det = KeyGestureDetector(cb, { 40f }, { 50f })
+        val spaceKey = KeySpec(
+            id = "space",
+            primaryLabel = "空格",
+            longPressAction = KeyAction.ToggleLanguage,
+            primaryAction = KeyAction.Space,
+            left = 0.3f, top = 0.75f, right = 0.7f, bottom = 1f
+        )
+
+        // Short tap -> Space
+        det.onPointerDown(0, 200f, 300f, spaceKey)
+        det.onPointerUp(0, 200f, 300f)
+        assertEquals(listOf(KeyAction.Space), cb.actions)
+
+        // Long press -> ToggleLanguage only (no Space on release)
+        cb.actions.clear()
+        det.onPointerDown(0, 200f, 300f, spaceKey)
+        val token = cb.scheduledLongPressToken!!
+        det.onLongPressTimeout(token)
+        det.onPointerUp(0, 200f, 300f)
+        assertEquals(listOf(KeyAction.ToggleLanguage), cb.actions)
+        assertEquals(1, cb.longPressHaptics)
+    }
 }

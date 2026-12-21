@@ -55,7 +55,7 @@ All broadcasts target `-p info.genzj.yaime` and return the current JSON state in
 
 Never hardcode screen coordinates; derive them from live `HarnessState`:
 - `ime_top = screenH - imeInsetPx`
-- `candidate_bar_h = int(52 * density)` (fixed top strip height in `YaImeService`)
+- `candidate_bar_h = int(58 * density)` (fixed top strip height in `YaImeService`)
 - `deck_h = int(heightPortraitDp * density)`
 - `deck_top = ime_top + candidate_bar_h` (when inline height resize bar is closed)
 - Inside `KeyboardView`, keys occupy `[4dp .. screenW - 4dp]` horizontally and `[deck_top + 4dp .. deck_top + deck_h - 4dp]` vertically using normalized `[0..1]` key bounds from `LAYOUT_MAPS` in `scripts/avd_driver.py`.

@@ -269,6 +269,29 @@ class KeyboardView @JvmOverloads constructor(
 
             drawKeyLabels(canvas, key, keyRect, pal, heightScale, currentLayout.isCompactKeys, flick)
         }
+
+        // CapsLock LED-like square indicator in the left margin beside key 'a' on English 26-key
+        if (currentLayout.showCapsLockLed) {
+            val availW = (width - edgePadHPx * 2f).coerceAtLeast(1f)
+            val availH = (height - edgePadVPx * 2f).coerceAtLeast(1f)
+            val cx = edgePadHPx + 0.025f * availW
+            val cy = edgePadVPx + 0.375f * availH
+            val half = (4.5f * density * heightScale).coerceIn(3.5f * density, 6.5f * density)
+            val r = 2.2f * density
+
+            if (currentLayout.capsLockActive) {
+                // Soft emerald glow halo around active CapsLock LED
+                fillPaint.color = 0x4422C55E
+                keyRect.set(cx - half - 2.5f * density, cy - half - 2.5f * density, cx + half + 2.5f * density, cy + half + 2.5f * density)
+                canvas.drawRoundRect(keyRect, r + 1.5f * density, r + 1.5f * density, fillPaint)
+                fillPaint.color = 0xFF22C55E.toInt()
+            } else {
+                fillPaint.color = pal.functionKeyFill
+            }
+            keyRect.set(cx - half, cy - half, cx + half, cy + half)
+            canvas.drawRoundRect(keyRect, r, r, fillPaint)
+            canvas.drawRoundRect(keyRect, r, r, strokePaint)
+        }
     }
 
     private fun drawKeyLabels(

@@ -1,10 +1,10 @@
 # YaIME (Yet Another IME)
 
-A modern, native Android Chinese **Baidu Luanxu 17 Pinyin (百度乱序17拼音)** input method application powered by **RIME (`librime` + `librime-lua`)** and the **Rime-ICE (`iDvel/rime-ice`)** word library.
+A modern, lightweight, native Android multi-layout input method application powered by **RIME (`librime` + `librime-lua`)** and the **Rime-ICE (`iDvel/rime-ice`)** word library. Ships with **Baidu Luanxu 17 Pinyin (百度乱序17拼音)** as its first Chinese layout alongside English (26-key & 9-key T9), Numpad, and Symbol panels, with a layout-agnostic brand and architecture built to expand to additional layouts.
 
-## Features (v1)
+## Built-In Layouts & Features
 
-- **Baidu Luanxu 17 Pinyin (`yaime_luanxu17`)**
+- **Chinese Input — Baidu Luanxu 17 Pinyin (`yaime_luanxu17`)**
   - Two selectable grid styles in Settings: **6-Column Uniform Grid** and **Split 3+3 Grid with Center Punctuation Column**.
   - Dual-layer real pinyin hints: toggleable finals hints on keys (e.g. `a ia ua`) and decoded real pinyin in the composing bar (`zhong guo`, `h/p`, `q/~`).
 - **English Input**
@@ -17,28 +17,33 @@ A modern, native Android Chinese **Baidu Luanxu 17 Pinyin (百度乱序17拼音)
 - **Live Drag-and-Drop Keyboard Height**
   - Adjust portrait/landscape height live with magnetic default detent and a one-tap **Reset** button (both in Settings Preview and inline from the IME toolbar).
 
-## Architecture & Updating Rime-ICE
+## Architecture & Reproducible Upstream Dependencies
 
-Upstream `iDvel/rime-ice` is kept strictly separate from YaIME's own schemas so upstream dictionary updates never cause merge conflicts:
+Upstream dependencies are kept strictly separate from YaIME's own code and pinned to exact commits so builds are reproducible:
 
-- `rime-data/upstream-rime-ice/` — Immutable upstream `iDvel/rime-ice` checkout (gitignored; pinned SHA in `rime-data/rime-ice.lock`).
+- `rime-data/upstream-rime-ice/` — Immutable upstream `iDvel/rime-ice` tracked as a **Git submodule** (pinned directly in Git).
 - `rime-data/yaime-overlay/` — YaIME's own schema overlays (`default.custom.yaml`, `yaime_luanxu17.schema.yaml`, `yaime_en_t9.schema.yaml`, `yaime_en_qwerty.schema.yaml`).
-- `third_party/fcitx5-prebuilt/` — Prebuilt Android static `librime` + `librime-lua` + dependencies fetched via `./scripts/fetch_librime_prebuilt.sh`.
+- `third_party/fcitx5-prebuilt/` — Prebuilt Android static `librime` + `librime-lua` + dependencies sparse-fetched via `./scripts/fetch_librime_prebuilt.sh` from the exact commit pinned in `third_party/fcitx5-prebuilt.lock`.
 
-### Updating the Rime-ICE Word Library
+### Building & Testing (Reproducible Setup)
 
 ```bash
-./scripts/update_rime_ice.sh   # Pulls latest iDvel/rime-ice, updates rime-ice.lock, validates schemas
-./gradlew assembleDebug        # Rebuilds APK with updated dictionaries
+git submodule update --init --depth 1   # Checkout exact pinned iDvel/rime-ice submodule
+./scripts/fetch_librime_prebuilt.sh     # Fetch exact locked prebuilt librime (third_party/fcitx5-prebuilt.lock)
+./gradlew testDebugUnitTest             # Run JVM unit tests
+./gradlew assembleDebug                 # Build app/build/outputs/apk/debug/app-debug.apk
 ```
 
-### Building & Testing
+### Explicitly Bumping Upstream Dependencies
 
 ```bash
-./scripts/fetch_librime_prebuilt.sh   # First-time native prebuilt fetch
-./scripts/update_rime_ice.sh          # First-time rime-ice fetch & host validation
-./gradlew testDebugUnitTest           # Run JVM unit tests
-./gradlew assembleDebug               # Build app/build/outputs/apk/debug/app-debug.apk
+# Bump iDvel/rime-ice submodule to latest upstream and validate YaIME schemas on host:
+./scripts/update_rime_ice.sh
+git add rime-data/upstream-rime-ice && git commit
+
+# Bump prebuilt librime: update ref= in third_party/fcitx5-prebuilt.lock, then:
+./scripts/fetch_librime_prebuilt.sh
+./gradlew assembleDebug assembleRelease
 ```
 
 ### AVD Automated E2E & Visual-Loopback Testing

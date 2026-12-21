@@ -350,7 +350,7 @@ class AvdImeDriver:
         """
         s = state or self.query_state()
         ime_top = s.screen_h - s.ime_inset_px
-        cand_h = int(52 * s.density)
+        cand_h = int(58 * s.density)
         deck_h = int(s.height_portrait_dp * s.density)
         if resize_bar_visible:
             # When resize bar is shown above candidate bar, deck stays at the bottom above nav bar
@@ -364,7 +364,7 @@ class AvdImeDriver:
     def candidate_bar_bounds(self, state: Optional[HarnessState] = None) -> Tuple[int, int, int, int]:
         s = state or self.query_state()
         ime_top = s.screen_h - s.ime_inset_px
-        cand_h = int(52 * s.density)
+        cand_h = int(58 * s.density)
         return (0, ime_top, s.screen_w, ime_top + cand_h)
 
     def key_center(self, layout_name: str, key_name: str, state: Optional[HarnessState] = None) -> Tuple[int, int]:
@@ -445,6 +445,24 @@ class AvdImeDriver:
 
         self.shell("input", "motionevent", "UP", str(x2), str(y2))
         time.sleep(0.22)
+
+    def long_press_key(
+        self,
+        layout_name: str,
+        key_name: str,
+        hold_ms: int = 420,
+        on_hold: Optional[Callable[[], None]] = None,
+        state: Optional[HarnessState] = None,
+    ) -> None:
+        """Holds a key in place for hold_ms (for direct long-press actions like Shift/Space)."""
+        s = state or self.query_state()
+        x, y = self.key_center(layout_name, key_name, s)
+        self.shell("input", "motionevent", "DOWN", str(x), str(y))
+        time.sleep(hold_ms / 1000.0)
+        if on_hold:
+            on_hold()
+        self.shell("input", "motionevent", "UP", str(x), str(y))
+        time.sleep(0.25)
 
     def drag(self, x1: int, y1: int, x2: int, y2: int, steps: int = 6) -> None:
         self.shell("input", "motionevent", "DOWN", str(x1), str(y1))

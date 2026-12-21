@@ -39,6 +39,7 @@ sealed class KeyAction {
     data object Space : KeyAction()
     data object Enter : KeyAction()
     data object Shift : KeyAction()
+    data object ToggleCapsLock : KeyAction()
     data object ToggleLanguage : KeyAction()
     data class SwitchMode(val mode: InputMode) : KeyAction()
     data object OpenSymbols : KeyAction()
@@ -63,6 +64,7 @@ data class KeySpec(
     val flickDownLabel: String? = null,
     val flickDownAction: KeyAction? = null,
     val longPressOptions: List<PopupOption> = emptyList(),
+    val longPressAction: KeyAction? = null,
     val primaryAction: KeyAction,
     val style: KeyStyle = KeyStyle.NORMAL,
     val repeatable: Boolean = false,
@@ -80,7 +82,9 @@ data class KeyboardLayout(
     val id: String,
     val mode: InputMode,
     val keys: List<KeySpec>,
-    val isCompactKeys: Boolean = false
+    val isCompactKeys: Boolean = false,
+    val showCapsLockLed: Boolean = false,
+    val capsLockActive: Boolean = false
 ) {
     fun findKeyAt(nx: Float, ny: Float): KeySpec? {
         // Direct hit first
