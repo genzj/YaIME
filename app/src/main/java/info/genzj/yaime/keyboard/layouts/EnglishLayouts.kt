@@ -163,7 +163,19 @@ object EnglishLayouts {
         keys.add(KeySpec("en26_123", "123", primaryAction = KeyAction.SwitchMode(InputMode.NUMPAD_9), style = KeyStyle.FUNCTION, left = l0, top = r4Top, right = r0, bottom = r4Bot))
 
         val (l1, r1) = nextRect(1)
-        keys.add(KeySpec("en26_sym", "符", primaryAction = KeyAction.OpenSymbols, style = KeyStyle.FUNCTION, left = l1, top = r4Top, right = r1, bottom = r4Bot))
+        keys.add(
+            KeySpec(
+                id = "en26_sym",
+                primaryLabel = "符",
+                flickUpLabel = "😀",
+                flickUpAction = KeyAction.OpenEmoji,
+                flickDownAction = KeyAction.OpenEmoji,
+                longPressAction = KeyAction.OpenEmoji,
+                primaryAction = KeyAction.OpenSymbols,
+                style = KeyStyle.FUNCTION,
+                left = l1, top = r4Top, right = r1, bottom = r4Bot
+            )
+        )
 
         val (l2, r2) = nextRect(2)
         keys.add(
@@ -373,6 +385,10 @@ object EnglishLayouts {
             KeySpec(
                 id = "ent9_sym",
                 primaryLabel = "符",
+                flickUpLabel = "😀",
+                flickUpAction = KeyAction.OpenEmoji,
+                flickDownAction = KeyAction.OpenEmoji,
+                longPressAction = KeyAction.OpenEmoji,
                 primaryAction = KeyAction.OpenSymbols,
                 style = KeyStyle.FUNCTION,
                 left = rightL, top = 2 * rowH, right = 1f, bottom = 3 * rowH

@@ -313,6 +313,7 @@ class AvdImeDriver:
         english_mode: Optional[str] = None,
         height_portrait_dp: Optional[int] = None,
         haptic_enabled: Optional[bool] = None,
+        reset_emoji_freq: Optional[bool] = None,
     ) -> HarnessState:
         args = ["am", "broadcast", "-a", f"{PKG}.debug.ACTION_SET_PREF", "-p", PKG]
         if grid_style is not None:
@@ -325,6 +326,8 @@ class AvdImeDriver:
             args += ["--ei", "height_portrait_dp", str(height_portrait_dp)]
         if haptic_enabled is not None:
             args += ["--ez", "haptic_enabled", "true" if haptic_enabled else "false"]
+        if reset_emoji_freq is not None:
+            args += ["--ez", "reset_emoji_freq", "true" if reset_emoji_freq else "false"]
         out = self.shell(*args)
         time.sleep(0.35)
         return self._parse_broadcast_state(out)

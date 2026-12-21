@@ -54,6 +54,15 @@ val prepareRimeAssets by tasks.registering {
         // Apply YaIME overlay on top (zero conflict with upstream files)
         overlayDir.asFile.copyRecursively(targetRimeDir, overwrite = true)
 
+        // Copy upstream Rime-ICE emoji mapping table (read-only) for the Emoji picker & bilingual search
+        val targetEmojiDir = outDir.get().dir("emoji").asFile
+        targetEmojiDir.deleteRecursively()
+        targetEmojiDir.mkdirs()
+        val upstreamEmojiMap = File(upstreamRoot, "others/emoji-map.txt")
+        if (upstreamEmojiMap.exists()) {
+            upstreamEmojiMap.copyTo(File(targetEmojiDir, "emoji-map.txt"), overwrite = true)
+        }
+
         // Generate deterministic SHA-256 manifest + file list for atomic on-device asset extraction
         val files = targetRimeDir.walkTopDown()
             .filter { it.isFile }

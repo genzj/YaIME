@@ -471,6 +471,140 @@ def sc_pinyin_disambiguation(d: AvdImeDriver) -> None:
     assert_true(st.text in ("难", "男", "南", "楠", "喃"), f"Bug #1: Selecting 'nan' for NR+NR should commit a 'nan' char, got {st.text!r}")
 
 
+def sc_emoji_input(d: AvdImeDriver) -> None:
+    """
+    End-to-end verification of Emoji input:
+    - Shared Symbol (符) key: flick up, flick down, and long-press open Symbol UI directly on Emoji tab
+    - Top 10 most frequently used emojis pinned at top & dynamically updated by usage count
+    - Category switching filters emoji groups (Nature, Food, etc.)
+    - Inline Chinese & English emoji search powered by Rime-ICE emoji-map.txt
+    - Light & Dark visual verification
+    """
+    d.set_night_mode(False)
+    d.set_pref(
+        grid_style="UNIFORM_6COL",
+        finals_hint=True,
+        english_mode="QWERTY_26",
+        height_portrait_dp=268,
+        reset_emoji_freq=True,
+    )
+    s = d.open_harness(mode="text", clear=True)
+    dl, dt, dr, db = d.keyboard_deck_bounds(s)
+    dens = s.density
+
+    def freq_slot_xy(slot: int):
+        pad = 8 * dens
+        cell_w = ((dr - dl) - 2 * pad) / 10.0
+        return int(dl + pad + (slot + 0.5) * cell_w), int(dt + 71 * dens)
+
+    def grid_cell_xy(col: int):
+        pad = 4 * dens
+        cell_w = ((dr - dl) - 2 * pad) / 7.0
+        return int(dl + pad + (col + 0.5) * cell_w), int(dt + 123 * dens)
+
+    cat_bar_y = int(db - 62 * dens)
+    search_btn_x = int(dl + 38 * dens)
+    return_btn_x = int(dl + (dr - dl) * 0.18)
+    return_btn_y = int(db - 22 * dens)
+
+    # 1. Flick UP on 符 opens Symbol panel switched to Emoji tab -> tap frequent slot 0 (😂)
+    d.flick_key("luanxu17_uniform", "sym", direction="up", state=s)
+    time.sleep(0.3)
+    d.checkpoint("emoji_open_flick_up")
+    fx0, fy0 = freq_slot_xy(0)
+    d.tap(fx0, fy0, pause_s=0.25)
+    assert_eq(d.query_state().text, "😂", "Flick up 符 -> Emoji tab frequent slot 0 should commit 😂")
+
+    # 2. Flick DOWN on 符 opens Emoji tab -> tap frequent slot 2 (👍)
+    d.clear_text()
+    d.flick_key("luanxu17_uniform", "sym", direction="down", state=s)
+    time.sleep(0.3)
+    fx2, fy2 = freq_slot_xy(2)
+    d.tap(fx2, fy2, pause_s=0.25)
+    assert_eq(d.query_state().text, "👍", "Flick down 符 -> Emoji tab frequent slot 2 should commit 👍")
+
+    # 3. Long-press on 符 opens Emoji tab -> switch category to Nature (🐶) & Food (🍔), promote a Nature emoji to Top-10 #1
+    d.clear_text()
+    d.long_press_key("luanxu17_uniform", "sym", hold_ms=420, state=s)
+    time.sleep(0.35)
+    d.checkpoint("emoji_open_longpress")
+
+    # Tap Nature (🐶) category pill (~215dp from left)
+    d.tap(int(dl + 215 * dens), cat_bar_y, pause_s=0.25)
+    d.checkpoint("emoji_category_nature")
+    gx0, gy0 = grid_cell_xy(0)
+    d.tap(gx0, gy0, pause_s=0.25)
+    nature_emoji = d.query_state().text
+    assert_true(
+        nature_emoji in ("🐵", "🐒", "🐶", "🐱"),
+        f"Nature category first tile should commit a classic animal emoji (🐵), got {nature_emoji!r}",
+    )
+
+    # Tap that same Nature emoji twice more so its count (3) beats 😂 (1) and promotes to Top-10 slot 0!
+    for _ in range(2):
+        d.long_press_key("luanxu17_uniform", "sym", hold_ms=420, state=s)
+        time.sleep(0.25)
+        d.tap(gx0, gy0, pause_s=0.25)
+
+    # Verify it is now #1 in Top-10 frequent emojis at top
+    d.clear_text()
+    d.flick_key("luanxu17_uniform", "sym", direction="up", state=s)
+    time.sleep(0.3)
+    d.checkpoint("emoji_frequent_promoted")
+    d.tap(fx0, fy0, pause_s=0.25)
+    assert_eq(d.query_state().text, nature_emoji, f"Most frequently used emoji {nature_emoji!r} must rise to Top-10 slot 0")
+
+    # 4. Open Emoji Search (🔍 搜索) -> Chinese search via Luanxu 17 ("中国" -> 🇨🇳)
+    d.clear_text()
+    d.flick_key("luanxu17_uniform", "sym", direction="up", state=s)
+    time.sleep(0.3)
+    d.tap(search_btn_x, cat_bar_y, pause_s=0.35)
+    s_search = d.query_state()
+    d.checkpoint("emoji_search_idle")
+    assert_true(
+        s_search.ime_inset_px > s.ime_inset_px + int(40 * dens),
+        f"Emoji search bar should expand IME inset cleanly (normal={s.ime_inset_px}, search={s_search.ime_inset_px})",
+    )
+
+    # Type z t g m (Luanxu 17 for 中国) -> verify NO leaked text in host EditText, live result 🇨🇳 appears
+    d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s)
+    time.sleep(0.3)
+    d.checkpoint("emoji_search_cn_live")
+    assert_eq(d.query_state().text, "", "Typing Chinese in Emoji Search must NOT leak text into host EditText")
+
+    # Tap first result tile in EmojiSearchBarView results row (40..88dp below ime_top)
+    search_ime_top = s_search.screen_h - s_search.ime_inset_px
+    res0_x = int(28 * dens)
+    res0_y = int(search_ime_top + 64 * dens)
+    d.tap(res0_x, res0_y, pause_s=0.3)
+    assert_eq(d.query_state().text, "🇨🇳", "Tapping first Chinese search result for 中国 should commit 🇨🇳")
+
+    # 5. Switch to English (中/En) inside Emoji Search -> search "coffee" -> ☕
+    d.clear_text()
+    d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.25)
+    d.tap_keys("en_qwerty26", list("coffee"), state=s)
+    time.sleep(0.3)
+    d.checkpoint("emoji_search_en_live")
+    assert_eq(d.query_state().text, "", "Typing English in Emoji Search must NOT leak text into host EditText")
+    d.tap(res0_x, res0_y, pause_s=0.3)
+    assert_eq(d.query_state().text, "☕", "Tapping first English search result for 'coffee' should commit ☕")
+
+    # Switch back to Luanxu 17 before exiting search
+    d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.2)
+
+    # 6. Tap ← Back in EmojiSearchBarView -> returns to Emoji tab
+    d.tap(int(20 * dens), int(search_ime_top + 20 * dens), pause_s=0.35)
+    d.checkpoint("emoji_search_back_to_tab")
+
+    # 7. Dark mode visual checkpoint for Emoji tab & Emoji search
+    d.set_night_mode(True)
+    s_dark = d.open_harness(mode="text", clear=True)
+    d.flick_key("luanxu17_uniform", "sym", direction="up", state=s_dark)
+    time.sleep(0.3)
+    d.checkpoint("emoji_tab_dark")
+    d.tap(return_btn_x, return_btn_y, pause_s=0.2)
+    d.set_night_mode(False)
+
 
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
@@ -479,6 +613,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_split": sc_luanxu17_split,
     "english_modes": sc_english_modes,
     "numpad_and_symbols": sc_numpad_and_symbols,
+    "emoji_input": sc_emoji_input,
     "height_resize": sc_height_resize,
     "settings_and_editors": sc_settings_and_editors,
     "pinyin_disambiguation": sc_pinyin_disambiguation,

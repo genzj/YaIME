@@ -6,18 +6,30 @@ import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import info.genzj.yaime.keyboard.emoji.EmojiCategory
+import info.genzj.yaime.keyboard.emoji.EmojiEntry
 import info.genzj.yaime.keyboard.layouts.SymbolCatalog
+import info.genzj.yaime.keyboard.layouts.SymbolCategory
 import info.genzj.yaime.keyboard.layouts.SymbolItem
 import info.genzj.yaime.keyboard.model.KeyAction
 
 /**
- * Categorized punctuation & symbol picker opened from the 符 key in any input layout.
+ * Unified Symbol (符号) & Emoji (表情) picker panel opened from the shared 符 key.
+ * - Tap 符 -> opens on Tab 0 (常用 symbols)
+ * - Flick up/down or long-press 符 -> opens on Tab 1 (表情 emojis)
+ *
+ * The Emoji tab displays:
+ * - Top 10 most frequently used emojis pinned at the top of the emoji feed
+ * - Category-filtered emoji grid backed by Rime-ICE's curated emoji mapping
+ * - Search trigger button (🔍 搜索) + category switcher strip
  */
 class SymbolPanelView @JvmOverloads constructor(
     context: Context,
@@ -26,31 +38,62 @@ class SymbolPanelView @JvmOverloads constructor(
 ) : LinearLayout(context, attrs, defStyleAttr) {
 
     var onSymbolSelected: ((KeyAction, Boolean) -> Unit)? = null
+    var onEmojiSelected: ((String, Boolean) -> Unit)? = null
+    var onEmojiCategorySelected: ((EmojiCategory) -> Unit)? = null
+    var onEmojiSearchClick: (() -> Unit)? = null
+    var onTabChanged: ((isEmojiTab: Boolean) -> Unit)? = null
     var onBackspaceClick: (() -> Unit)? = null
     var onReturnClick: (() -> Unit)? = null
+
+    private sealed class PanelTab(val title: String) {
+        data class Symbols(val category: SymbolCategory) : PanelTab(category.title)
+        data object Emoji : PanelTab("表情")
+    }
+
+    private val tabs: List<PanelTab> = buildList {
+        val cats = SymbolCatalog.categories
+        if (cats.isNotEmpty()) add(PanelTab.Symbols(cats[0]))
+        add(PanelTab.Emoji)
+        for (i in 1 until cats.size) {
+            add(PanelTab.Symbols(cats[i]))
+        }
+    }
 
     private var palette = KeyboardThemePalette.forContext(context)
     private val density = resources.displayMetrics.density
 
     private val tabContainer: LinearLayout
+    private val tabViews = mutableListOf<TextView>()
+
     private val symbolRecycler: RecyclerView
+    private val emojiContainer: LinearLayout
+    private val emojiRecycler: RecyclerView
+    private val emojiSearchButton: TextView
+    private val emojiDivider: View
+    private val emojiGridDivider: View
+    private val emojiCategoryViews = mutableListOf<Pair<EmojiCategory, TextView>>()
+
     private val lockButton: TextView
     private val returnButton: TextView
     private val backspaceButton: TextView
 
-    private val tabViews = mutableListOf<TextView>()
-    private var selectedCategoryIndex = 0
+    private var selectedTabIndex = 0
+    private var selectedEmojiCategory: EmojiCategory = EmojiCategory.ALL
     private var isLocked = false
 
-    private val adapter = SymbolGridAdapter { item ->
+    private val symbolAdapter = SymbolGridAdapter { item ->
         onSymbolSelected?.invoke(item.action, isLocked)
+    }
+
+    private val emojiAdapter = EmojiFeedAdapter { emoji ->
+        onEmojiSelected?.invoke(emoji, isLocked)
     }
 
     init {
         orientation = VERTICAL
         setBackgroundColor(palette.keyboardBackground)
 
-        // Category tab strip
+        // 1. Top main tab strip (38dp): 常用 | 表情 | 中文 | 英文 | 数学 | 括号 | 特殊
         val tabScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
         }
@@ -58,39 +101,131 @@ class SymbolPanelView @JvmOverloads constructor(
             orientation = HORIZONTAL
             setPadding(dp(6), dp(4), dp(6), dp(4))
         }
-        SymbolCatalog.categories.forEachIndexed { idx, cat ->
-            val tab = TextView(context).apply {
-                text = cat.title
+        tabs.forEachIndexed { idx, tab ->
+            val tv = TextView(context).apply {
+                text = tab.title
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 setPadding(dp(12), dp(6), dp(12), dp(6))
-                setOnClickListener { selectCategory(idx) }
+                setOnClickListener { selectTab(idx) }
             }
-            tabViews.add(tab)
-            tabContainer.addView(tab, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            tabViews.add(tv)
+            tabContainer.addView(tv, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                 marginEnd = dp(4)
             })
         }
         tabScroll.addView(tabContainer)
-        addView(tabScroll, LayoutParams(LayoutParams.MATCH_PARENT, dp(38)))
+        addView(tabScroll, LayoutParams(LayoutParams.MATCH_PARENT, dp(TOP_TAB_HEIGHT_DP)))
 
-        // Symbol grid
+        // 2. Content container holding Symbol grid OR Emoji browser
+        val contentFrame = FrameLayout(context)
+
         symbolRecycler = RecyclerView(context).apply {
             layoutManager = GridLayoutManager(context, 6)
-            adapter = this@SymbolPanelView.adapter
+            adapter = symbolAdapter
             itemAnimator = null
             setPadding(dp(4), 0, dp(4), 0)
             clipToPadding = false
         }
-        addView(symbolRecycler, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
 
-        // Bottom control bar: 返回 | 锁定 | ⌫
+        emojiContainer = LinearLayout(context).apply {
+            orientation = VERTICAL
+            visibility = GONE
+        }
+
+        val emojiLayoutManager = GridLayoutManager(context, EMOJI_COLUMNS).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int {
+                    return if (emojiAdapter.isFullSpan(position)) EMOJI_COLUMNS else 1
+                }
+            }
+        }
+        emojiRecycler = RecyclerView(context).apply {
+            layoutManager = emojiLayoutManager
+            adapter = emojiAdapter
+            itemAnimator = null
+            setPadding(dp(4), 0, dp(4), 0)
+            clipToPadding = false
+        }
+        emojiContainer.addView(emojiRecycler, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Emoji bottom-subbar (36dp): subtle top divider + pinned [🔍 搜索] | scrollable category switcher
+        val gridDivider = View(context).apply {
+            setBackgroundColor(palette.divider)
+        }
+        emojiGridDivider = gridDivider
+        emojiContainer.addView(gridDivider, LayoutParams(LayoutParams.MATCH_PARENT, dp(1)))
+
+        val emojiToolsBar = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(3), dp(6), dp(3))
+        }
+
+        emojiSearchButton = TextView(context).apply {
+            text = "🔍 搜索"
+            contentDescription = "搜索表情"
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(9), dp(3), dp(9), dp(3))
+            setOnClickListener { onEmojiSearchClick?.invoke() }
+        }
+        emojiToolsBar.addView(
+            emojiSearchButton,
+            LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+        )
+
+        emojiDivider = View(context)
+        emojiToolsBar.addView(
+            emojiDivider,
+            LayoutParams(dp(1), dp(20)).apply {
+                marginStart = dp(5)
+                marginEnd = dp(5)
+            }
+        )
+
+        val catScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            isHorizontalFadingEdgeEnabled = true
+            setFadingEdgeLength(dp(18))
+        }
+        val catRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        for (cat in EmojiCategory.browsingCategories) {
+            val btn = TextView(context).apply {
+                text = cat.icon
+                contentDescription = cat.title
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, if (cat == EmojiCategory.ALL) 12f else 14.5f)
+                setPadding(dp(7), dp(2), dp(7), dp(2))
+                minWidth = dp(31)
+                setOnClickListener { selectEmojiCategory(cat) }
+            }
+            emojiCategoryViews.add(cat to btn)
+            catRow.addView(btn, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
+                marginEnd = dp(3)
+            })
+        }
+        catScroll.addView(catRow)
+        emojiToolsBar.addView(catScroll, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+
+        emojiContainer.addView(emojiToolsBar, LayoutParams(LayoutParams.MATCH_PARENT, dp(EMOJI_CATEGORY_BAR_HEIGHT_DP)))
+
+        contentFrame.addView(symbolRecycler, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        contentFrame.addView(emojiContainer, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(contentFrame, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // 3. Bottom control bar (48dp): 返回 | 单次输入/已锁定 | ⌫
         val bottomBar = LinearLayout(context).apply {
             orientation = HORIZONTAL
             setPadding(dp(6), dp(4), dp(6), dp(6))
         }
         returnButton = makeBottomButton("返回") { onReturnClick?.invoke() }
-        lockButton = makeBottomButton("未锁定") {
+        lockButton = makeBottomButton("单次输入") {
             isLocked = !isLocked
             updateLockStyle()
         }
@@ -99,39 +234,115 @@ class SymbolPanelView @JvmOverloads constructor(
         bottomBar.addView(returnButton, LayoutParams(0, LayoutParams.MATCH_PARENT, 1.2f).apply { marginEnd = dp(6) })
         bottomBar.addView(lockButton, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(6) })
         bottomBar.addView(backspaceButton, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        addView(bottomBar, LayoutParams(LayoutParams.MATCH_PARENT, dp(48)))
+        addView(bottomBar, LayoutParams(LayoutParams.MATCH_PARENT, dp(BOTTOM_BAR_HEIGHT_DP)))
 
-        selectCategory(0)
+        selectTab(0)
         applyPalette(palette)
+    }
+
+    fun isEmojiTabSelected(): Boolean = tabs.getOrNull(selectedTabIndex) is PanelTab.Emoji
+
+    fun currentEmojiCategory(): EmojiCategory = selectedEmojiCategory
+
+    fun selectDefaultSymbolTab() {
+        selectTab(0)
+    }
+
+    fun selectEmojiTab() {
+        val idx = tabs.indexOfFirst { it is PanelTab.Emoji }
+        if (idx >= 0) {
+            selectTab(idx)
+        }
+    }
+
+    fun selectEmojiCategory(category: EmojiCategory) {
+        selectedEmojiCategory = category
+        updateEmojiCategoryStyles()
+        onEmojiCategorySelected?.invoke(category)
+    }
+
+    fun submitEmojiData(
+        frequentTop10: List<String>,
+        category: EmojiCategory,
+        entries: List<EmojiEntry>
+    ) {
+        selectedEmojiCategory = category
+        emojiAdapter.submit(frequentTop10, category, entries)
+        emojiRecycler.scrollToPosition(0)
+        updateEmojiCategoryStyles()
+    }
+
+    fun updateFrequentEmojis(frequentTop10: List<String>) {
+        emojiAdapter.updateFrequent(frequentTop10)
     }
 
     fun applyPalette(newPalette: KeyboardThemePalette) {
         palette = newPalette
         setBackgroundColor(palette.keyboardBackground)
-        adapter.palette = palette
-        adapter.notifyDataSetChanged()
+        symbolAdapter.palette = palette
+        symbolAdapter.notifyDataSetChanged()
+        emojiAdapter.palette = palette
+        emojiAdapter.notifyDataSetChanged()
         updateTabStyles()
+        updateEmojiCategoryStyles()
+        updateEmojiSearchButtonStyle()
+        emojiDivider.setBackgroundColor(palette.divider)
+        emojiGridDivider.setBackgroundColor(palette.divider)
         updateLockStyle()
         styleActionButton(returnButton, false)
         styleActionButton(backspaceButton, false)
     }
 
-    private fun selectCategory(index: Int) {
-        selectedCategoryIndex = index.coerceIn(0, SymbolCatalog.categories.lastIndex)
-        adapter.submit(SymbolCatalog.categories[selectedCategoryIndex].items)
-        symbolRecycler.scrollToPosition(0)
+    private fun selectTab(index: Int) {
+        selectedTabIndex = index.coerceIn(0, tabs.lastIndex)
+        when (val tab = tabs[selectedTabIndex]) {
+            is PanelTab.Symbols -> {
+                symbolRecycler.visibility = VISIBLE
+                emojiContainer.visibility = GONE
+                symbolAdapter.submit(tab.category.items)
+                symbolRecycler.scrollToPosition(0)
+                onTabChanged?.invoke(false)
+            }
+            PanelTab.Emoji -> {
+                symbolRecycler.visibility = GONE
+                emojiContainer.visibility = VISIBLE
+                emojiRecycler.scrollToPosition(0)
+                onTabChanged?.invoke(true)
+            }
+        }
         updateTabStyles()
     }
 
     private fun updateTabStyles() {
         tabViews.forEachIndexed { idx, tv ->
-            val active = idx == selectedCategoryIndex
+            val active = idx == selectedTabIndex
             tv.setTextColor(if (active) palette.accentText else palette.secondaryText)
             tv.typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             tv.background = GradientDrawable().apply {
                 cornerRadius = 16f * density
                 setColor(if (active) palette.accentKeyFill else palette.functionKeyFill)
             }
+        }
+    }
+
+    private fun updateEmojiCategoryStyles() {
+        for ((cat, tv) in emojiCategoryViews) {
+            val active = cat == selectedEmojiCategory
+            tv.setTextColor(if (active) palette.accentText else palette.primaryText)
+            tv.typeface = if (active) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            tv.background = GradientDrawable().apply {
+                cornerRadius = 14f * density
+                setColor(if (active) palette.accentKeyFill else palette.functionKeyFill)
+            }
+        }
+    }
+
+    private fun updateEmojiSearchButtonStyle() {
+        emojiSearchButton.setTextColor(palette.accentKeyFill)
+        emojiSearchButton.background = GradientDrawable().apply {
+            cornerRadius = 14f * density
+            setColor(palette.normalKeyFill)
+            setStroke((1f * density).toInt().coerceAtLeast(1), palette.accentKeyFill)
         }
     }
 
@@ -202,5 +413,174 @@ class SymbolPanelView @JvmOverloads constructor(
         override fun getItemCount(): Int = items.size
 
         class VH(val textView: TextView) : RecyclerView.ViewHolder(textView)
+    }
+
+    private class EmojiFeedAdapter(
+        private val onEmojiClick: (String) -> Unit
+    ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+        var palette: KeyboardThemePalette = KeyboardThemePalette.LIGHT
+        private var frequentEmojis: List<String> = emptyList()
+        private var category: EmojiCategory = EmojiCategory.ALL
+        private var entries: List<EmojiEntry> = emptyList()
+
+        fun isFullSpan(position: Int): Boolean = position == 0 || position == 1
+
+        fun submit(frequent: List<String>, newCategory: EmojiCategory, newEntries: List<EmojiEntry>) {
+            frequentEmojis = frequent
+            category = newCategory
+            entries = newEntries
+            notifyDataSetChanged()
+        }
+
+        fun updateFrequent(frequent: List<String>) {
+            frequentEmojis = frequent
+            notifyItemChanged(0)
+        }
+
+        override fun getItemViewType(position: Int): Int = when (position) {
+            0 -> VIEW_TYPE_FREQUENT
+            1 -> VIEW_TYPE_HEADER
+            else -> VIEW_TYPE_TILE
+        }
+
+        override fun getItemCount(): Int = 2 + entries.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+            val ctx = parent.context
+            val d = parent.resources.displayMetrics.density
+            fun dp(v: Int) = (v * d).toInt()
+
+            return when (viewType) {
+                VIEW_TYPE_FREQUENT -> {
+                    val card = LinearLayout(ctx).apply {
+                        orientation = VERTICAL
+                        setPadding(dp(4), dp(2), dp(4), dp(2))
+                        layoutParams = RecyclerView.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply {
+                            setMargins(dp(2), dp(1), dp(2), dp(2))
+                        }
+                    }
+                    val title = TextView(ctx).apply {
+                        text = "常用"
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+                        typeface = Typeface.DEFAULT_BOLD
+                        setPadding(dp(6), 0, dp(6), dp(1))
+                    }
+                    val row = LinearLayout(ctx).apply {
+                        orientation = HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                    }
+                    val slots = ArrayList<TextView>(10)
+                    for (i in 0 until 10) {
+                        val tv = TextView(ctx).apply {
+                            gravity = Gravity.CENTER
+                            includeFontPadding = false
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+                            maxLines = 1
+                        }
+                        slots.add(tv)
+                        row.addView(tv, LayoutParams(0, dp(31), 1f))
+                    }
+                    card.addView(title, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                    card.addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                    FrequentVH(card, title, slots)
+                }
+
+                VIEW_TYPE_HEADER -> {
+                    val tv = TextView(ctx).apply {
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+                        typeface = Typeface.DEFAULT_BOLD
+                        setPadding(dp(6), dp(1), dp(6), dp(1))
+                        layoutParams = RecyclerView.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        )
+                    }
+                    HeaderVH(tv)
+                }
+
+                else -> {
+                    val tv = TextView(ctx).apply {
+                        gravity = Gravity.CENTER
+                        includeFontPadding = false
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)
+                        layoutParams = RecyclerView.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            dp(36)
+                        ).apply {
+                            val m = (1.5f * d).toInt()
+                            setMargins(m, m, m, m)
+                        }
+                    }
+                    TileVH(tv)
+                }
+            }
+        }
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            val d = holder.itemView.resources.displayMetrics.density
+            when (holder) {
+                is FrequentVH -> {
+                    holder.card.background = GradientDrawable().apply {
+                        cornerRadius = 8f * d
+                        setColor(palette.punctStripFill)
+                    }
+                    holder.title.setTextColor(palette.hintText)
+                    for (i in holder.slots.indices) {
+                        val tv = holder.slots[i]
+                        val emoji = frequentEmojis.getOrNull(i)
+                        if (emoji != null) {
+                            tv.text = emoji
+                            tv.visibility = VISIBLE
+                            tv.setOnClickListener { onEmojiClick(emoji) }
+                        } else {
+                            tv.text = ""
+                            tv.visibility = INVISIBLE
+                            tv.setOnClickListener(null)
+                        }
+                    }
+                }
+
+                is HeaderVH -> {
+                    holder.title.text = "${category.title} (${entries.size})"
+                    holder.title.setTextColor(palette.secondaryText)
+                }
+
+                is TileVH -> {
+                    val entry = entries[position - 2]
+                    holder.textView.text = entry.emoji
+                    holder.textView.background = GradientDrawable().apply {
+                        cornerRadius = 7f * d
+                        setColor(palette.normalKeyFill)
+                    }
+                    holder.textView.setOnClickListener { onEmojiClick(entry.emoji) }
+                }
+            }
+        }
+
+        class FrequentVH(
+            val card: LinearLayout,
+            val title: TextView,
+            val slots: List<TextView>
+        ) : RecyclerView.ViewHolder(card)
+
+        class HeaderVH(val title: TextView) : RecyclerView.ViewHolder(title)
+        class TileVH(val textView: TextView) : RecyclerView.ViewHolder(textView)
+
+        companion object {
+            private const val VIEW_TYPE_FREQUENT = 0
+            private const val VIEW_TYPE_HEADER = 1
+            private const val VIEW_TYPE_TILE = 2
+        }
+    }
+
+    companion object {
+        const val TOP_TAB_HEIGHT_DP = 38
+        const val EMOJI_CATEGORY_BAR_HEIGHT_DP = 34
+        const val BOTTOM_BAR_HEIGHT_DP = 44
+        const val EMOJI_COLUMNS = 7
     }
 }

@@ -118,7 +118,9 @@ class KeyPopupOverlayView @JvmOverloads constructor(
 
         val label = when (state.flickDirection) {
             FlickDirection.UP -> key.flickUpLabel ?: key.primaryLabel
-            FlickDirection.DOWN -> key.flickDownLabel ?: key.primaryLabel
+            FlickDirection.DOWN -> key.flickDownLabel
+                ?: (if (key.flickDownAction == key.flickUpAction) key.flickUpLabel else null)
+                ?: key.primaryLabel
             FlickDirection.NONE -> key.primaryLabel
         }
 

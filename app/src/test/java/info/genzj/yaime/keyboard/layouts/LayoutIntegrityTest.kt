@@ -113,6 +113,25 @@ class LayoutIntegrityTest {
         assertTrue(SymbolCatalog.categories.all { it.items.isNotEmpty() })
     }
 
+    @Test
+    fun allLayoutsWireSharedSymbolKeyToOpenEmojiOnFlickUpDownAndLongPress() {
+        val layouts = listOf(
+            Luanxu17Layouts.buildUniform6Col(showFinalsHint = true),
+            Luanxu17Layouts.buildSplit3x3(showFinalsHint = true),
+            EnglishLayouts.buildQwerty26(ShiftState.LOWER),
+            EnglishLayouts.buildT9(ShiftState.LOWER),
+            Numpad9Layout.build()
+        )
+        for (layout in layouts) {
+            val symKey = layout.keys.firstOrNull { it.primaryAction == KeyAction.OpenSymbols }
+            assertNotNull("Layout ${layout.id} must have a Symbol key", symKey)
+            assertEquals("Layout ${layout.id} sym flickUp must open Emoji", KeyAction.OpenEmoji, symKey!!.flickUpAction)
+            assertEquals("Layout ${layout.id} sym flickDown must open Emoji", KeyAction.OpenEmoji, symKey.flickDownAction)
+            assertEquals("Layout ${layout.id} sym longPress must open Emoji", KeyAction.OpenEmoji, symKey.longPressAction)
+            assertEquals("😀", symKey.flickUpLabel)
+        }
+    }
+
     private fun assertAll17CodesPresent(layout: KeyboardLayout) {
         val codes = layout.keys.mapNotNull { (it.primaryAction as? KeyAction.RimeKey)?.rawChar }
         assertEquals(17, codes.size)

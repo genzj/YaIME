@@ -135,6 +135,10 @@ object Numpad9Layout {
             KeySpec(
                 id = "num_sym",
                 primaryLabel = "符",
+                flickUpLabel = "😀",
+                flickUpAction = KeyAction.OpenEmoji,
+                flickDownAction = KeyAction.OpenEmoji,
+                longPressAction = KeyAction.OpenEmoji,
                 primaryAction = KeyAction.OpenSymbols,
                 style = KeyStyle.FUNCTION,
                 left = rightL, top = rowH, right = 1f, bottom = 2 * rowH

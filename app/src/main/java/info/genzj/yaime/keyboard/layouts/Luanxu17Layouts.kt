@@ -152,6 +152,10 @@ object Luanxu17Layouts {
             KeySpec(
                 id = "lx_sym",
                 primaryLabel = "符",
+                flickUpLabel = "😀",
+                flickUpAction = KeyAction.OpenEmoji,
+                flickDownAction = KeyAction.OpenEmoji,
+                longPressAction = KeyAction.OpenEmoji,
                 primaryAction = KeyAction.OpenSymbols,
                 style = KeyStyle.FUNCTION,
                 left = l1, top = r4Top, right = r1, bottom = r4Bot
@@ -333,6 +337,10 @@ object Luanxu17Layouts {
             KeySpec(
                 id = "lx_split_sym",
                 primaryLabel = "符",
+                flickUpLabel = "😀",
+                flickUpAction = KeyAction.OpenEmoji,
+                flickDownAction = KeyAction.OpenEmoji,
+                longPressAction = KeyAction.OpenEmoji,
                 primaryAction = KeyAction.OpenSymbols,
                 style = KeyStyle.FUNCTION,
                 left = l1, top = r4Top, right = r1, bottom = r4Bot

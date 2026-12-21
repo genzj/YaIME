@@ -22,6 +22,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import info.genzj.yaime.keyboard.emoji.EmojiFrequencyStore
 import info.genzj.yaime.keyboard.model.EnglishLayoutMode
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.prefs.ImePreferences
@@ -222,6 +223,9 @@ class ImeTestHarnessActivity : AppCompatActivity() {
         }
         if (intent.hasExtra("haptic_enabled")) {
             preferences.setHapticEnabled(intent.getBooleanExtra("haptic_enabled", true))
+        }
+        if (intent.getBooleanExtra("reset_emoji_freq", false)) {
+            EmojiFrequencyStore(this).clear()
         }
     }
 

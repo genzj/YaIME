@@ -199,4 +199,48 @@ class KeyGestureDetectorTest {
         assertEquals(listOf(KeyAction.ToggleLanguage), cb.actions)
         assertEquals(1, cb.longPressHaptics)
     }
+
+    @Test
+    fun sharedSymbolKeyOpensSymbolsOnTapAndEmojiOnFlickUpDownOrLongPress() {
+        val cb = FakeCallbacks()
+        val det = KeyGestureDetector(cb, { 40f }, { 50f })
+        val symKey = KeySpec(
+            id = "lx_sym",
+            primaryLabel = "符",
+            flickUpLabel = "😀",
+            flickUpAction = KeyAction.OpenEmoji,
+            flickDownAction = KeyAction.OpenEmoji,
+            longPressAction = KeyAction.OpenEmoji,
+            primaryAction = KeyAction.OpenSymbols,
+            left = 0.14f, top = 0.75f, right = 0.26f, bottom = 1f
+        )
+
+        // Tap -> OpenSymbols
+        det.onPointerDown(0, 200f, 300f, symKey)
+        det.onPointerUp(0, 202f, 298f)
+        assertEquals(listOf(KeyAction.OpenSymbols), cb.actions)
+
+        // Flick up -> OpenEmoji
+        cb.actions.clear()
+        det.onPointerDown(0, 200f, 300f, symKey)
+        det.onPointerMove(0, 200f, 240f)
+        assertEquals(FlickDirection.UP, cb.lastVisual.flickDirection)
+        det.onPointerUp(0, 200f, 240f)
+        assertEquals(listOf(KeyAction.OpenEmoji), cb.actions)
+
+        // Flick down -> OpenEmoji
+        cb.actions.clear()
+        det.onPointerDown(0, 200f, 300f, symKey)
+        det.onPointerMove(0, 200f, 360f)
+        assertEquals(FlickDirection.DOWN, cb.lastVisual.flickDirection)
+        det.onPointerUp(0, 200f, 360f)
+        assertEquals(listOf(KeyAction.OpenEmoji), cb.actions)
+
+        // Long press -> OpenEmoji only (no OpenSymbols on release)
+        cb.actions.clear()
+        det.onPointerDown(0, 200f, 300f, symKey)
+        det.onLongPressTimeout(cb.scheduledLongPressToken!!)
+        det.onPointerUp(0, 200f, 300f)
+        assertEquals(listOf(KeyAction.OpenEmoji), cb.actions)
+    }
 }

@@ -17,6 +17,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import info.genzj.yaime.haptics.HapticController
 import info.genzj.yaime.haptics.HapticEvent
+import info.genzj.yaime.keyboard.emoji.EmojiCategory
+import info.genzj.yaime.keyboard.emoji.EmojiRepository
 import info.genzj.yaime.keyboard.layouts.EnglishLayouts
 import info.genzj.yaime.keyboard.layouts.Luanxu17Layouts
 import info.genzj.yaime.keyboard.layouts.Numpad9Layout
@@ -34,6 +36,7 @@ import info.genzj.yaime.rime.RimeSchema
 import info.genzj.yaime.rime.RimeUiState
 import info.genzj.yaime.settings.SettingsActivity
 import info.genzj.yaime.ui.CandidateBarView
+import info.genzj.yaime.ui.EmojiSearchBarView
 import info.genzj.yaime.ui.ExpandedCandidateView
 import info.genzj.yaime.ui.HeightResizeBarView
 import info.genzj.yaime.ui.KeyPopupOverlayView
@@ -55,12 +58,14 @@ class YaImeService : InputMethodService() {
     private lateinit var preferences: ImePreferences
     private lateinit var hapticController: HapticController
     private lateinit var rimeEngine: RimeEngine
+    private lateinit var emojiRepository: EmojiRepository
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var rootFrame: FrameLayout? = null
     private var mainColumn: LinearLayout? = null
     private var heightResizeBar: HeightResizeBarView? = null
+    private var emojiSearchBar: EmojiSearchBarView? = null
     private var candidateBar: CandidateBarView? = null
     private var deckContainer: FrameLayout? = null
     private var keyboardView: KeyboardView? = null
@@ -76,6 +81,9 @@ class YaImeService : InputMethodService() {
     private var wasAutoSwitchedForEditor: Boolean = false
     private var isCandidateExpanded: Boolean = false
     private var isResizingInline: Boolean = false
+    private var isEmojiTabActive: Boolean = false
+    private var isEmojiSearchActive: Boolean = false
+    private var emojiSearchQuery: String = ""
     private var currentEnterLabel: String = "换行"
     private var currentImeAction: Int = EditorInfo.IME_ACTION_NONE
     private var currentRimeState: RimeUiState = RimeUiState()
@@ -88,11 +96,17 @@ class YaImeService : InputMethodService() {
         preferences = ImePreferences(this)
         hapticController = HapticController(this)
         rimeEngine = RimeEngine(this)
+        emojiRepository = EmojiRepository(this)
 
         applySettings(preferences.current())
 
         serviceScope.launch {
             rimeEngine.initialize()
+        }
+
+        serviceScope.launch {
+            emojiRepository.ensureLoaded()
+            refreshEmojiPanelData()
         }
 
         serviceScope.launch {
@@ -153,6 +167,24 @@ class YaImeService : InputMethodService() {
             }
             onDoneClick = {
                 setInlineResizeMode(false)
+            }
+        }
+
+        // Inline Emoji Search bar (hidden until user taps 🔍 搜索 in Emoji tab)
+        val searchBar = EmojiSearchBarView(this).apply {
+            visibility = View.GONE
+            applyPalette(palette)
+            onBackClick = {
+                hapticController.perform(HapticEvent.KEY_TAP)
+                exitEmojiSearchMode(returnToEmojiTab = true)
+            }
+            onClearClick = {
+                hapticController.perform(HapticEvent.KEY_MODIFIER)
+                clearEmojiSearchQuery()
+            }
+            onEmojiClick = { emoji ->
+                hapticController.perform(HapticEvent.KEY_TAP)
+                handleEmojiSearchResultClick(emoji)
             }
         }
 
@@ -228,6 +260,34 @@ class YaImeService : InputMethodService() {
                     switchToMode(previousMainMode)
                 }
             }
+            onEmojiSelected = { emoji, locked ->
+                hapticController.perform(HapticEvent.KEY_TAP)
+                commitEmojiAndTrackFrequency(emoji)
+                if (!locked) {
+                    switchToMode(previousMainMode)
+                }
+            }
+            onEmojiCategorySelected = { category ->
+                hapticController.perform(HapticEvent.KEY_TAP)
+                submitEmojiData(
+                    frequentTop10 = emojiRepository.getTopFrequentEmojis(),
+                    category = category,
+                    entries = emojiRepository.getEntriesForCategory(category)
+                )
+            }
+            onEmojiSearchClick = {
+                hapticController.perform(HapticEvent.KEY_TAP)
+                enterEmojiSearchMode()
+            }
+            onTabChanged = { emojiTab ->
+                isEmojiTabActive = emojiTab
+                if (emojiTab) {
+                    refreshEmojiPanelData()
+                }
+                if (currentMode == InputMode.SYMBOLS) {
+                    candidateBar?.setModeBadge(if (emojiTab) "表情" else "符号")
+                }
+            }
             onBackspaceClick = {
                 hapticController.perform(HapticEvent.KEY_MODIFIER)
                 handleBackspace()
@@ -244,6 +304,7 @@ class YaImeService : InputMethodService() {
 
         val initialHeightDp = currentConfiguredHeightDp(preferences.current())
         column.addView(resizeBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(searchBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(candBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (CandidateBarView.BAR_HEIGHT_DP * density).toInt()))
         column.addView(deck, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (initialHeightDp * density).toInt()))
 
@@ -258,6 +319,7 @@ class YaImeService : InputMethodService() {
         rootFrame = root
         mainColumn = column
         heightResizeBar = resizeBar
+        emojiSearchBar = searchBar
         candidateBar = candBar
         deckContainer = deck
         keyboardView = kbView
@@ -265,6 +327,7 @@ class YaImeService : InputMethodService() {
         symbolPanelView = symView
         popupOverlay = overlay
 
+        refreshEmojiPanelData()
         refreshKeyboardLayout()
         renderRimeUi(currentRimeState)
         return root
@@ -277,15 +340,24 @@ class YaImeService : InputMethodService() {
         setInlineResizeMode(false)
         popupOverlay?.clear()
         keyboardView?.cancelActiveTouches()
+        emojiRepository.reloadFrequencies()
 
-        configureForEditor(info)
-        selectedPinyinFilter = null
-        serviceScope.launch { rimeEngine.clearComposition() }
+        if (!restarting) {
+            exitEmojiSearchMode(returnToEmojiTab = false)
+        }
+
+        if (!isEmojiSearchActive) {
+            configureForEditor(info)
+            selectedPinyinFilter = null
+            serviceScope.launch { rimeEngine.clearComposition() }
+        }
+        refreshEmojiPanelData()
         refreshKeyboardLayout()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        exitEmojiSearchMode(returnToEmojiTab = false)
         popupOverlay?.clear()
         keyboardView?.cancelActiveTouches()
         setCandidateExpanded(false)
@@ -371,6 +443,7 @@ class YaImeService : InputMethodService() {
         candidateBar?.applyPalette(palette)
         expandedCandidatesView?.applyPalette(palette)
         symbolPanelView?.applyPalette(palette)
+        emojiSearchBar?.applyPalette(palette)
         heightResizeBar?.applyPalette(palette)
     }
 
@@ -378,17 +451,29 @@ class YaImeService : InputMethodService() {
         when (action) {
             is KeyAction.RimeKey -> handleRimeKey(action)
             is KeyAction.CommitText -> {
-                commitRimeCompositionThen {
-                    currentInputConnection?.commitText(action.text, 1)
+                if (isEmojiSearchActive) {
+                    commitRimeCompositionThen {
+                        appendEmojiSearchText(action.text)
+                    }
+                } else {
+                    commitRimeCompositionThen {
+                        currentInputConnection?.commitText(action.text, 1)
+                    }
                 }
             }
             is KeyAction.CommitPair -> {
-                commitRimeCompositionThen {
-                    currentInputConnection?.let { ic ->
-                        ic.beginBatchEdit()
-                        ic.commitText(action.open, 1)
-                        ic.commitText(action.close, 0)
-                        ic.endBatchEdit()
+                if (isEmojiSearchActive) {
+                    commitRimeCompositionThen {
+                        appendEmojiSearchText(action.open + action.close)
+                    }
+                } else {
+                    commitRimeCompositionThen {
+                        currentInputConnection?.let { ic ->
+                            ic.beginBatchEdit()
+                            ic.commitText(action.open, 1)
+                            ic.commitText(action.close, 0)
+                            ic.endBatchEdit()
+                        }
                     }
                 }
             }
@@ -399,14 +484,28 @@ class YaImeService : InputMethodService() {
             KeyAction.ToggleCapsLock -> handleToggleCapsLock()
             KeyAction.ToggleLanguage -> toggleChineseEnglish()
             is KeyAction.SwitchMode -> switchToMode(action.mode)
-            KeyAction.OpenSymbols -> switchToMode(InputMode.SYMBOLS)
+            KeyAction.OpenSymbols -> {
+                if (isEmojiSearchActive) {
+                    exitEmojiSearchMode(returnToEmojiTab = false)
+                    openSymbolPanel(selectEmoji = false)
+                } else {
+                    commitRimeCompositionThen { openSymbolPanel(selectEmoji = false) }
+                }
+            }
+            KeyAction.OpenEmoji -> {
+                if (isEmojiSearchActive) {
+                    exitEmojiSearchMode(returnToEmojiTab = true)
+                } else {
+                    commitRimeCompositionThen { openSymbolPanel(selectEmoji = true) }
+                }
+            }
             KeyAction.ReturnPreviousMode -> switchToMode(previousMainMode)
             KeyAction.ClearComposition -> clearRimeComposition()
         }
     }
 
     private fun handleRimeKey(action: KeyAction.RimeKey) {
-        if (directCommitOnly) {
+        if (directCommitOnly && !isEmojiSearchActive) {
             currentInputConnection?.commitText(action.rawChar.toString(), 1)
             consumeSingleShift()
             return
@@ -419,11 +518,19 @@ class YaImeService : InputMethodService() {
             var committedNow = false
             if (!result.committedText.isNullOrEmpty()) {
                 val out = if (isQwertyEn) result.committedText else applyEnglishCasingIfNeeded(result.committedText)
-                currentInputConnection?.commitText(out, 1)
+                if (isEmojiSearchActive) {
+                    appendEmojiSearchText(out)
+                } else {
+                    currentInputConnection?.commitText(out, 1)
+                }
                 committedNow = true
                 consumeSingleShift()
             } else if (!result.handled) {
-                currentInputConnection?.commitText(action.rawChar.toString(), 1)
+                if (isEmojiSearchActive) {
+                    appendEmojiSearchText(action.rawChar.toString())
+                } else {
+                    currentInputConnection?.commitText(action.rawChar.toString(), 1)
+                }
                 committedNow = true
                 consumeSingleShift()
             } else if (isQwertyEn && action.rawChar.isLetter()) {
@@ -446,6 +553,14 @@ class YaImeService : InputMethodService() {
             }
             return
         }
+        if (isEmojiSearchActive) {
+            if (emojiSearchQuery.isNotEmpty()) {
+                val prevIndex = emojiSearchQuery.offsetByCodePoints(emojiSearchQuery.length, -1)
+                emojiSearchQuery = emojiSearchQuery.substring(0, prevIndex)
+                refreshEmojiSearchBar(currentRimeState)
+            }
+            return
+        }
         val ic = currentInputConnection ?: return
         val selected = ic.getSelectedText(0)
         if (!selected.isNullOrEmpty()) {
@@ -456,6 +571,31 @@ class YaImeService : InputMethodService() {
     }
 
     private fun handleSpace() {
+        if (isEmojiSearchActive) {
+            if (currentRimeState.isComposing) {
+                val state = currentRimeState
+                if (isEnglishQwertyMode() || state.candidates.isEmpty()) {
+                    serviceScope.launch {
+                        val raw = state.rawInput
+                        rimeEngine.clearComposition()
+                        if (raw.isNotEmpty()) {
+                            appendEmojiSearchText("$raw ")
+                            consumeSingleShift()
+                        }
+                        setCandidateExpanded(false)
+                    }
+                    return
+                }
+                val targetIdx = currentSelectorState.filteredCandidates.firstOrNull()?.originalIndex
+                    ?: state.highlightedIndex
+                selectRimeCandidate(targetIdx)
+                return
+            }
+            if (emojiSearchQuery.isNotEmpty() && !emojiSearchQuery.endsWith(' ')) {
+                appendEmojiSearchText(" ")
+            }
+            return
+        }
         if (currentRimeState.isComposing) {
             val state = currentRimeState
             if (isEnglishQwertyMode()) {
@@ -496,6 +636,30 @@ class YaImeService : InputMethodService() {
     }
 
     private fun handleEnter() {
+        if (isEmojiSearchActive) {
+            if (currentRimeState.isComposing) {
+                val state = currentRimeState
+                if (isEnglishQwertyMode() || state.candidates.isEmpty()) {
+                    selectedPinyinFilter = null
+                    serviceScope.launch {
+                        val raw = state.rawInput
+                        rimeEngine.clearComposition()
+                        if (raw.isNotEmpty()) {
+                            appendEmojiSearchText(raw)
+                            consumeSingleShift()
+                        }
+                        setCandidateExpanded(false)
+                    }
+                } else {
+                    val targetIdx = currentSelectorState.filteredCandidates.firstOrNull()?.originalIndex
+                        ?: state.highlightedIndex
+                    selectRimeCandidate(targetIdx)
+                }
+            } else {
+                refreshEmojiSearchBar(currentRimeState)
+            }
+            return
+        }
         if (currentRimeState.isComposing) {
             selectedPinyinFilter = null
             serviceScope.launch {
@@ -565,6 +729,7 @@ class YaImeService : InputMethodService() {
         selectedPinyinFilter = null
         setCandidateExpanded(false)
         popupOverlay?.clear()
+        keyboardView?.cancelActiveTouches()
 
         val showSymbols = mode == InputMode.SYMBOLS
         symbolPanelView?.visibility = if (showSymbols) View.VISIBLE else View.GONE
@@ -572,6 +737,153 @@ class YaImeService : InputMethodService() {
 
         syncRimeSchemaForCurrentMode()
         refreshKeyboardLayout()
+    }
+
+    private fun openSymbolPanel(selectEmoji: Boolean) {
+        switchToMode(InputMode.SYMBOLS, rememberAsMainMode = false)
+        val sym = symbolPanelView ?: return
+        if (selectEmoji) {
+            isEmojiTabActive = true
+            refreshEmojiPanelData()
+            sym.selectEmojiTab()
+            candidateBar?.setModeBadge("表情")
+        } else {
+            isEmojiTabActive = false
+            sym.selectDefaultSymbolTab()
+            candidateBar?.setModeBadge("符号")
+        }
+    }
+
+    private fun refreshEmojiPanelData() {
+        val sym = symbolPanelView ?: return
+        val cat = sym.currentEmojiCategory()
+        sym.submitEmojiData(
+            frequentTop10 = emojiRepository.getTopFrequentEmojis(),
+            category = cat,
+            entries = emojiRepository.getEntriesForCategory(cat)
+        )
+    }
+
+    private fun commitEmojiAndTrackFrequency(emoji: String) {
+        currentInputConnection?.commitText(emoji, 1)
+        val updatedTop10 = emojiRepository.recordEmojiUsed(emoji)
+        symbolPanelView?.updateFrequentEmojis(updatedTop10)
+    }
+
+    private fun enterEmojiSearchMode() {
+        isEmojiSearchActive = true
+        emojiSearchQuery = ""
+        selectedPinyinFilter = null
+        setInlineResizeMode(false)
+        setCandidateExpanded(false)
+        emojiSearchBar?.visibility = View.VISIBLE
+        switchToMode(previousMainMode, rememberAsMainMode = false)
+        serviceScope.launch {
+            rimeEngine.clearComposition()
+            refreshEmojiSearchBar(currentRimeState)
+        }
+        refreshEmojiSearchBar(RimeUiState())
+    }
+
+    private fun exitEmojiSearchMode(returnToEmojiTab: Boolean) {
+        if (!isEmojiSearchActive && !returnToEmojiTab) return
+        isEmojiSearchActive = false
+        emojiSearchQuery = ""
+        selectedPinyinFilter = null
+        emojiSearchBar?.visibility = View.GONE
+        serviceScope.launch { rimeEngine.clearComposition() }
+        if (returnToEmojiTab) {
+            openSymbolPanel(selectEmoji = true)
+        } else {
+            refreshKeyboardLayout()
+        }
+    }
+
+    private fun clearEmojiSearchQuery() {
+        emojiSearchQuery = ""
+        selectedPinyinFilter = null
+        serviceScope.launch {
+            rimeEngine.clearComposition()
+            refreshEmojiSearchBar(currentRimeState)
+        }
+        refreshEmojiSearchBar(RimeUiState())
+    }
+
+    private fun appendEmojiSearchText(text: String) {
+        if (text.isEmpty()) return
+        emojiSearchQuery += text
+        refreshEmojiSearchBar(currentRimeState)
+    }
+
+    private fun handleEmojiSearchResultClick(emoji: String) {
+        commitEmojiAndTrackFrequency(emoji)
+        if (currentRimeState.isComposing) {
+            selectedPinyinFilter = null
+            serviceScope.launch {
+                rimeEngine.clearComposition()
+                refreshEmojiSearchBar(currentRimeState)
+            }
+        } else {
+            refreshEmojiSearchBar(currentRimeState)
+        }
+    }
+
+    private fun refreshEmojiSearchBar(state: RimeUiState) {
+        val bar = emojiSearchBar ?: return
+        if (!isEmojiSearchActive) return
+
+        val committed = emojiSearchQuery.trim()
+        val isQwertyEn = isEnglishQwertyMode()
+        val composingDisplay = when {
+            !state.isComposing -> ""
+            isQwertyEn -> state.rawInput
+            else -> state.commitPreview.ifEmpty { state.realPinyinHint.ifEmpty { state.rawInput } }
+        }
+
+        if (committed.isEmpty() && !state.isComposing) {
+            bar.renderState(
+                committedQuery = "",
+                composingPreview = "",
+                emojis = emojiRepository.getTopFrequentEmojis(),
+                isDefaultSuggestions = true
+            )
+            return
+        }
+
+        val liveCandidates = if (state.isComposing) {
+            if (isQwertyEn) {
+                buildList {
+                    if (state.rawInput.isNotEmpty()) add(state.rawInput)
+                    state.candidates.take(6).forEach { add(it.text) }
+                }
+            } else {
+                val rawCands = currentSelectorState.filteredCandidates.take(10).map { it.candidate.text }
+                val topLen = rawCands.firstOrNull()?.length ?: 0
+                if (topLen >= 2) {
+                    // Exclude single-char partial prefix fallbacks (e.g. "中" when top candidate is "中国")
+                    rawCands.filter { it.length >= 2 }
+                } else {
+                    rawCands
+                }
+            }
+        } else {
+            emptyList()
+        }
+
+        val effectiveQuery = when {
+            committed.isNotEmpty() && isQwertyEn && state.rawInput.isNotEmpty() -> "$committed ${state.rawInput}"
+            committed.isNotEmpty() -> committed
+            isQwertyEn -> state.rawInput
+            else -> ""
+        }
+
+        val matches = emojiRepository.search(effectiveQuery, liveCandidates).map { it.emoji }
+        bar.renderState(
+            committedQuery = emojiSearchQuery,
+            composingPreview = composingDisplay,
+            emojis = matches,
+            isDefaultSuggestions = false
+        )
     }
 
     private fun syncRimeSchemaForCurrentMode() {
@@ -601,10 +913,14 @@ class YaImeService : InputMethodService() {
             var committedNow = false
             if (!result.committedText.isNullOrEmpty()) {
                 val out = if (isQwertyEn) result.committedText else applyEnglishCasingIfNeeded(result.committedText)
-                val appendSpace = currentMode == InputMode.ENGLISH &&
-                    !directCommitOnly &&
-                    out.lastOrNull()?.isLetter() == true
-                currentInputConnection?.commitText(if (appendSpace) "$out " else out, 1)
+                if (isEmojiSearchActive) {
+                    appendEmojiSearchText(out)
+                } else {
+                    val appendSpace = currentMode == InputMode.ENGLISH &&
+                        !directCommitOnly &&
+                        out.lastOrNull()?.isLetter() == true
+                    currentInputConnection?.commitText(if (appendSpace) "$out " else out, 1)
+                }
                 committedNow = true
                 consumeSingleShift()
             }
@@ -626,16 +942,25 @@ class YaImeService : InputMethodService() {
                 val raw = currentRimeState.rawInput
                 rimeEngine.clearComposition()
                 if (raw.isNotEmpty()) {
-                    currentInputConnection?.commitText(raw, 1)
-                } else {
+                    if (isEmojiSearchActive) {
+                        appendEmojiSearchText(raw)
+                    } else {
+                        currentInputConnection?.commitText(raw, 1)
+                    }
+                } else if (!isEmojiSearchActive) {
                     clearComposingSpan()
                 }
             } else {
                 val committed = rimeEngine.commitCurrentComposition()
                 if (!committed.isNullOrEmpty()) {
-                    currentInputConnection?.commitText(applyEnglishCasingIfNeeded(committed), 1)
+                    val out = applyEnglishCasingIfNeeded(committed)
+                    if (isEmojiSearchActive) {
+                        appendEmojiSearchText(out)
+                    } else {
+                        currentInputConnection?.commitText(out, 1)
+                    }
                     consumeSingleShift()
-                } else {
+                } else if (!isEmojiSearchActive) {
                     clearComposingSpan()
                 }
             }
@@ -648,7 +973,11 @@ class YaImeService : InputMethodService() {
         selectedPinyinFilter = null
         serviceScope.launch {
             rimeEngine.clearComposition()
-            clearComposingSpan()
+            if (!isEmojiSearchActive) {
+                clearComposingSpan()
+            } else {
+                refreshEmojiSearchBar(currentRimeState)
+            }
             setCandidateExpanded(false)
         }
     }
@@ -674,6 +1003,10 @@ class YaImeService : InputMethodService() {
     }
 
     private fun syncInputConnectionComposing(state: RimeUiState, committedJustNow: Boolean = false) {
+        if (isEmojiSearchActive) {
+            refreshEmojiSearchBar(state)
+            return
+        }
         val ic = currentInputConnection ?: return
         if (state.isComposing) {
             val preview = if (isEnglishQwertyMode()) {
@@ -695,6 +1028,9 @@ class YaImeService : InputMethodService() {
         selectedPinyinFilter = selector.selectedPinyin
         currentSelectorState = selector
         candidateBar?.renderRimeState(state, selector)
+        if (isEmojiSearchActive) {
+            refreshEmojiSearchBar(state)
+        }
         if (isCandidateExpanded) {
             if (!state.isComposing) {
                 setCandidateExpanded(false)
@@ -720,6 +1056,9 @@ class YaImeService : InputMethodService() {
     }
 
     private fun setInlineResizeMode(active: Boolean) {
+        if (active && isEmojiSearchActive) {
+            exitEmojiSearchMode(returnToEmojiTab = false)
+        }
         isResizingInline = active
         val bar = heightResizeBar ?: return
         if (active) {
@@ -738,19 +1077,21 @@ class YaImeService : InputMethodService() {
         val kb = keyboardView ?: return
         val settings = preferences.current()
 
-        val enterLabel = if (currentImeAction == EditorInfo.IME_ACTION_NONE ||
-            currentImeAction == EditorInfo.IME_ACTION_UNSPECIFIED
-        ) {
-            if (currentMode == InputMode.ENGLISH) "Enter" else "换行"
-        } else {
-            currentEnterLabel
+        val enterLabel = when {
+            isEmojiSearchActive -> "搜索"
+            currentImeAction == EditorInfo.IME_ACTION_NONE ||
+                currentImeAction == EditorInfo.IME_ACTION_UNSPECIFIED ->
+                if (currentMode == InputMode.ENGLISH) "Enter" else "换行"
+            else -> currentEnterLabel
         }
 
-        val badge = when (currentMode) {
-            InputMode.LUANXU_17 -> "拼音"
-            InputMode.ENGLISH -> if (settings.englishMode == EnglishLayoutMode.T9_9 && !directCommitOnly) "EN 9键" else "EN 26键"
-            InputMode.NUMPAD_9 -> "数字"
-            InputMode.SYMBOLS -> "符号"
+        val badge = when {
+            isEmojiSearchActive -> "搜表情"
+            currentMode == InputMode.LUANXU_17 -> "拼音"
+            currentMode == InputMode.ENGLISH -> if (settings.englishMode == EnglishLayoutMode.T9_9 && !directCommitOnly) "EN 9键" else "EN 26键"
+            currentMode == InputMode.NUMPAD_9 -> "数字"
+            currentMode == InputMode.SYMBOLS -> if (isEmojiTabActive) "表情" else "符号"
+            else -> "拼音"
         }
         candidateBar?.setModeBadge(badge)
 
@@ -764,7 +1105,7 @@ class YaImeService : InputMethodService() {
             InputMode.ENGLISH -> if (settings.englishMode == EnglishLayoutMode.T9_9 && !directCommitOnly) {
                 EnglishLayouts.buildT9(shiftState, enterLabel)
             } else {
-                EnglishLayouts.buildQwerty26(shiftState, enterLabel, directCommit = directCommitOnly)
+                EnglishLayouts.buildQwerty26(shiftState, enterLabel, directCommit = directCommitOnly && !isEmojiSearchActive)
             }
             InputMode.NUMPAD_9 -> Numpad9Layout.build(enterLabel)
             InputMode.SYMBOLS -> return

@@ -43,6 +43,7 @@ sealed class KeyAction {
     data object ToggleLanguage : KeyAction()
     data class SwitchMode(val mode: InputMode) : KeyAction()
     data object OpenSymbols : KeyAction()
+    data object OpenEmoji : KeyAction()
     data object ReturnPreviousMode : KeyAction()
     data object ClearComposition : KeyAction()
 }
