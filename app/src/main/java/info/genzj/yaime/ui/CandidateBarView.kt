@@ -1,6 +1,10 @@
 package info.genzj.yaime.ui
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -16,6 +20,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import info.genzj.yaime.rime.IndexedCandidate
 import info.genzj.yaime.rime.PinyinSelectorState
+import info.genzj.yaime.rime.RimeSchema
 import info.genzj.yaime.rime.RimeUiState
 
 /**
@@ -47,11 +52,16 @@ class CandidateBarView @JvmOverloads constructor(
     private val statusText: TextView
 
     private val composingContainer: LinearLayout
-    private val pinyinHintText: TextView
+    private val confirmedPrefixText: TextView
     private val pinyinPillRecycler: RecyclerView
+    private val pillTailDivider: View
+    private val composingTailLayout: ComposingTailLayout
+    private val pinyinHintText: TextView
+    private val trailingInitialBadge: TextView
     private val clearButton: TextView
     private val candidateRecycler: RecyclerView
-    private val expandButton: TextView
+    private val expandDividerView: View
+    private val expandButton: ChevronView
     private val dividerView: View
 
     private val pinyinAdapter = PinyinPillAdapter { syl -> onPinyinOptionClick?.invoke(syl) }
@@ -112,15 +122,19 @@ class CandidateBarView @JvmOverloads constructor(
         val pinyinRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(2), dp(4), 0)
+            setPadding(dp(8), dp(3), 0, dp(1))
         }
-        pinyinHintText = TextView(context).apply {
+        confirmedPrefixText = TextView(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            setTextColor(palette.accentKeyFill)
-            setPadding(dp(4), 0, dp(4), 0)
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(palette.primaryText)
+            setPadding(dp(7), 0, dp(7), 0)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.START
+            maxWidth = dp(104)
+            background = makeConfirmedPrefixBackground()
+            visibility = GONE
         }
         pinyinPillRecycler = RecyclerView(context).apply {
             layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
@@ -129,17 +143,63 @@ class CandidateBarView @JvmOverloads constructor(
             overScrollMode = OVER_SCROLL_NEVER
             visibility = GONE
         }
+        pillTailDivider = View(context).apply {
+            setBackgroundColor(pillDividerColor())
+            visibility = GONE
+        }
+        pinyinHintText = TextView(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+            setTextColor(highContrastAccentTextColor())
+            setPadding(0, 0, dp(2), 0)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.START
+        }
+        trailingInitialBadge = TextView(context).apply {
+            gravity = Gravity.CENTER
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC)
+            setTextColor(trailingInitialTextColor())
+            setPadding(dp(7), 0, dp(7), 0)
+            maxLines = 1
+            background = makeTrailingInitialBackground()
+            visibility = GONE
+        }
+        composingTailLayout = ComposingTailLayout(context, gapPx = dp(5), badgeVerticalInsetPx = dp(4)).apply {
+            bind(pinyinHintText, trailingInitialBadge)
+        }
         clearButton = TextView(context).apply {
             text = "✕"
             gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTextColor(palette.hintText)
-            setPadding(dp(10), 0, dp(10), 0)
             setOnClickListener { onClearClick?.invoke() }
         }
-        pinyinRow.addView(pinyinHintText, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        pinyinRow.addView(pinyinPillRecycler, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        pinyinRow.addView(clearButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        pinyinRow.addView(
+            confirmedPrefixText,
+            LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
+                marginEnd = dp(6)
+                topMargin = dp(1)
+                bottomMargin = dp(1)
+            }
+        )
+        pinyinRow.addView(
+            pinyinPillRecycler,
+            LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT)
+        )
+        pinyinRow.addView(
+            pillTailDivider,
+            LinearLayout.LayoutParams(dp(1).coerceAtLeast(1), dp(12)).apply {
+                marginStart = dp(2)
+                marginEnd = dp(8)
+            }
+        )
+        pinyinRow.addView(
+            composingTailLayout,
+            LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
+        )
+        pinyinRow.addView(clearButton, LinearLayout.LayoutParams(dp(44), LayoutParams.MATCH_PARENT))
 
         val candRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -150,19 +210,22 @@ class CandidateBarView @JvmOverloads constructor(
             adapter = candidateAdapter
             itemAnimator = null
             overScrollMode = OVER_SCROLL_NEVER
+            isHorizontalFadingEdgeEnabled = true
+            setFadingEdgeLength(dp(18))
         }
-        expandButton = TextView(context).apply {
-            text = "⌄"
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            setTextColor(palette.primaryText)
+        expandDividerView = View(context).apply {
+            setBackgroundColor(palette.divider)
+        }
+        expandButton = ChevronView(context).apply {
+            strokeColor = palette.primaryText
             setOnClickListener { onExpandToggle?.invoke() }
         }
         candRow.addView(candidateRecycler, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        candRow.addView(expandDividerView, LinearLayout.LayoutParams(dp(1).coerceAtLeast(1), dp(18)))
         candRow.addView(expandButton, LinearLayout.LayoutParams(dp(44), LayoutParams.MATCH_PARENT))
 
-        composingContainer.addView(pinyinRow, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(24)))
-        composingContainer.addView(candRow, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(34)))
+        composingContainer.addView(pinyinRow, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(25)))
+        composingContainer.addView(candRow, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(33)))
 
         dividerView = View(context).apply {
             setBackgroundColor(palette.divider)
@@ -183,9 +246,15 @@ class CandidateBarView @JvmOverloads constructor(
         modeBadgeText.setTextColor(palette.secondaryText)
         modeBadgeText.background = makeModeBadgeBackground()
         statusText.setTextColor(palette.hintText)
-        pinyinHintText.setTextColor(palette.accentKeyFill)
+        confirmedPrefixText.setTextColor(palette.primaryText)
+        confirmedPrefixText.background = makeConfirmedPrefixBackground()
+        pillTailDivider.setBackgroundColor(pillDividerColor())
+        pinyinHintText.setTextColor(highContrastAccentTextColor())
+        trailingInitialBadge.setTextColor(trailingInitialTextColor())
+        trailingInitialBadge.background = makeTrailingInitialBackground()
         clearButton.setTextColor(palette.hintText)
-        expandButton.setTextColor(palette.primaryText)
+        expandDividerView.setBackgroundColor(palette.divider)
+        expandButton.strokeColor = palette.primaryText
         dividerView.setBackgroundColor(palette.divider)
         pinyinAdapter.palette = palette
         pinyinAdapter.notifyDataSetChanged()
@@ -199,7 +268,7 @@ class CandidateBarView @JvmOverloads constructor(
 
     fun setExpanded(expanded: Boolean) {
         isExpanded = expanded
-        expandButton.text = if (expanded) "⌃" else "⌄"
+        expandButton.expanded = expanded
     }
 
     fun renderRimeState(state: RimeUiState, selectorState: PinyinSelectorState) {
@@ -220,15 +289,47 @@ class CandidateBarView @JvmOverloads constructor(
         if (state.isComposing) {
             idleToolbar.visibility = GONE
             composingContainer.visibility = VISIBLE
-            if (selectorState.pinyinOptions.size >= 2) {
-                pinyinHintText.visibility = GONE
+
+            val isLuanxu = state.activeSchema == RimeSchema.LUANXU_17
+            val hasConfirmed = isLuanxu && selectorState.confirmedPrefix.isNotEmpty()
+            confirmedPrefixText.visibility = if (hasConfirmed) VISIBLE else GONE
+            if (hasConfirmed) {
+                confirmedPrefixText.text = selectorState.confirmedPrefix
+            }
+
+            val showPills = selectorState.pinyinOptions.size >= 2
+            val trailingHint = if (isLuanxu) selectorState.trailingInitialHint else null
+            val tailCompletedText = when {
+                !isLuanxu -> selectorState.displayHint.ifEmpty { state.rawInput }
+                showPills -> selectorState.remainingSyllablesAfterLeading.joinToString(" ")
+                else -> selectorState.completedSyllables.joinToString(" ")
+                    .ifEmpty {
+                        if (trailingHint.isNullOrEmpty() && !hasConfirmed) {
+                            selectorState.displayHint.ifEmpty { state.rawInput }
+                        } else {
+                            ""
+                        }
+                    }
+            }
+            val hasTail = tailCompletedText.isNotEmpty() || !trailingHint.isNullOrEmpty()
+
+            if (showPills) {
                 pinyinPillRecycler.visibility = VISIBLE
                 pinyinAdapter.submit(selectorState.pinyinOptions, selectorState.selectedPinyin)
+                updatePillAndTailWeights(pillsTakeFullWidth = !hasTail)
+                pillTailDivider.visibility = if (hasTail) VISIBLE else GONE
             } else {
                 pinyinPillRecycler.visibility = GONE
-                pinyinHintText.visibility = VISIBLE
-                pinyinHintText.text = selectorState.displayHint.ifEmpty { state.rawInput }
+                pillTailDivider.visibility = GONE
+                updatePillAndTailWeights(pillsTakeFullWidth = false)
             }
+
+            composingTailLayout.visibility = if (hasTail || !showPills) VISIBLE else GONE
+            pinyinHintText.visibility = if (tailCompletedText.isNotEmpty()) VISIBLE else GONE
+            pinyinHintText.text = tailCompletedText
+            trailingInitialBadge.visibility = if (!trailingHint.isNullOrEmpty()) VISIBLE else GONE
+            trailingInitialBadge.text = trailingHint.orEmpty()
+
             val topHighlightedPos = if (selectorState.selectedPinyin != null) {
                 0
             } else {
@@ -240,8 +341,71 @@ class CandidateBarView @JvmOverloads constructor(
         } else {
             idleToolbar.visibility = VISIBLE
             composingContainer.visibility = GONE
+            confirmedPrefixText.visibility = GONE
+            pillTailDivider.visibility = GONE
+            trailingInitialBadge.visibility = GONE
             pinyinAdapter.submit(emptyList(), null)
             candidateAdapter.submit(emptyList(), 0)
+        }
+    }
+
+    private fun updatePillAndTailWeights(pillsTakeFullWidth: Boolean) {
+        val pillLp = pinyinPillRecycler.layoutParams as LinearLayout.LayoutParams
+        val tailLp = composingTailLayout.layoutParams as LinearLayout.LayoutParams
+        val targetPillW = if (pillsTakeFullWidth) 0 else LayoutParams.WRAP_CONTENT
+        val targetPillWeight = if (pillsTakeFullWidth) 1f else 0f
+        val targetTailW = if (pillsTakeFullWidth) LayoutParams.WRAP_CONTENT else 0
+        val targetTailWeight = if (pillsTakeFullWidth) 0f else 1f
+        if (pillLp.width != targetPillW || pillLp.weight != targetPillWeight) {
+            pillLp.width = targetPillW
+            pillLp.weight = targetPillWeight
+            pinyinPillRecycler.layoutParams = pillLp
+        }
+        if (tailLp.width != targetTailW || tailLp.weight != targetTailWeight) {
+            tailLp.width = targetTailW
+            tailLp.weight = targetTailWeight
+            composingTailLayout.layoutParams = tailLp
+        }
+    }
+
+    private fun isDarkPalette(): Boolean = palette.toolbarBackground == KeyboardThemePalette.DARK.toolbarBackground
+
+    private fun highContrastAccentTextColor(): Int {
+        return if (isDarkPalette()) Color.parseColor("#78B0FF") else palette.accentKeyFill
+    }
+
+    private fun trailingInitialTextColor(): Int {
+        return if (isDarkPalette()) Color.parseColor("#8AB9FF") else palette.accentKeyPressed
+    }
+
+    private fun pillDividerColor(): Int {
+        val base = palette.hintText
+        return Color.argb(if (isDarkPalette()) 110 else 95, Color.red(base), Color.green(base), Color.blue(base))
+    }
+
+    private fun makeConfirmedPrefixBackground(): GradientDrawable {
+        val isDark = isDarkPalette()
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(6).toFloat()
+            setColor(if (isDark) palette.normalKeyFill else palette.punctStripFill)
+            setStroke(
+                (0.8f * density).toInt().coerceAtLeast(1),
+                if (isDark) Color.parseColor("#2EFFFFFF") else Color.parseColor("#22000000")
+            )
+        }
+    }
+
+    private fun makeTrailingInitialBackground(): GradientDrawable {
+        val isDark = isDarkPalette()
+        val accent = palette.accentKeyFill
+        val tintFill = Color.argb(if (isDark) 42 else 22, Color.red(accent), Color.green(accent), Color.blue(accent))
+        val tintStroke = Color.argb(if (isDark) 110 else 80, Color.red(accent), Color.green(accent), Color.blue(accent))
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(6).toFloat()
+            setColor(tintFill)
+            setStroke((0.8f * density).toInt().coerceAtLeast(1), tintStroke)
         }
     }
 
@@ -305,19 +469,35 @@ class CandidateBarView @JvmOverloads constructor(
             val isActive = syl == selected
             val isDefaultLeading = selected == null && position == 0
 
+            val isDark = palette.toolbarBackground == KeyboardThemePalette.DARK.toolbarBackground
+            val defaultAccentText = if (isDark) Color.parseColor("#78B0FF") else palette.accentKeyFill
+            val defaultAccentStroke = Color.argb(
+                if (isDark) 140 else 115,
+                Color.red(palette.accentKeyFill),
+                Color.green(palette.accentKeyFill),
+                Color.blue(palette.accentKeyFill)
+            )
+
             holder.textView.text = syl
             holder.textView.typeface = if (isActive || isDefaultLeading) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
             holder.textView.setTextColor(
                 when {
                     isActive -> palette.accentText
-                    isDefaultLeading -> palette.accentKeyFill
+                    isDefaultLeading -> defaultAccentText
                     else -> palette.primaryText
                 }
             )
             holder.textView.background = GradientDrawable().apply {
                 cornerRadius = 10f * d
                 setColor(if (isActive) palette.accentKeyFill else palette.normalKeyFill)
-                setStroke((0.8f * d).toInt().coerceAtLeast(1), if (isActive) palette.accentKeyFill else palette.keyStroke)
+                setStroke(
+                    (if (isDefaultLeading) 1.0f else 0.8f).let { (it * d).toInt().coerceAtLeast(1) },
+                    when {
+                        isActive -> palette.accentKeyFill
+                        isDefaultLeading -> defaultAccentStroke
+                        else -> palette.keyStroke
+                    }
+                )
             }
             holder.textView.setOnClickListener { onClick(syl) }
         }
@@ -367,6 +547,126 @@ class CandidateBarView @JvmOverloads constructor(
         override fun getItemCount(): Int = items.size
 
         class VH(val textView: TextView) : RecyclerView.ViewHolder(textView)
+    }
+
+    /**
+     * Lays out `[completedSyllablesText] [trailingInitialBadge]` horizontally so the pending
+     * initial badge sits snugly right after completed syllables and is never pushed off-screen
+     * even when the completed syllables string is long (completed text ellipsizes from START).
+     */
+    private class ComposingTailLayout(
+        context: Context,
+        private val gapPx: Int,
+        private val badgeVerticalInsetPx: Int
+    ) : ViewGroup(context) {
+        private lateinit var hintView: View
+        private lateinit var badgeView: View
+
+        fun bind(hint: View, badge: View) {
+            hintView = hint
+            badgeView = badge
+            addView(hint)
+            addView(badge)
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val totalW = MeasureSpec.getSize(widthMeasureSpec)
+            val totalH = MeasureSpec.getSize(heightMeasureSpec)
+            val hMode = MeasureSpec.getMode(heightMeasureSpec)
+            val badgeH = (totalH - badgeVerticalInsetPx).coerceAtLeast(0)
+
+            var badgeW = 0
+            if (badgeView.visibility != GONE) {
+                badgeView.measure(
+                    MeasureSpec.makeMeasureSpec(totalW, MeasureSpec.AT_MOST),
+                    MeasureSpec.makeMeasureSpec(badgeH, MeasureSpec.EXACTLY)
+                )
+                badgeW = badgeView.measuredWidth
+            }
+
+            var hintW = 0
+            if (hintView.visibility != GONE) {
+                val reserved = if (badgeW > 0) badgeW + gapPx else 0
+                val availForHint = (totalW - reserved).coerceAtLeast(0)
+                hintView.measure(
+                    MeasureSpec.makeMeasureSpec(availForHint, MeasureSpec.AT_MOST),
+                    MeasureSpec.makeMeasureSpec(totalH, if (hMode == MeasureSpec.EXACTLY) MeasureSpec.EXACTLY else MeasureSpec.AT_MOST)
+                )
+                hintW = hintView.measuredWidth
+            }
+
+            val desiredW = when {
+                hintW > 0 && badgeW > 0 -> hintW + gapPx + badgeW
+                hintW > 0 -> hintW
+                else -> badgeW
+            }
+            val finalW = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) totalW else desiredW.coerceAtMost(totalW)
+            setMeasuredDimension(finalW, totalH)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val h = b - t
+            var x = 0
+            if (hintView.visibility != GONE) {
+                val top = (h - hintView.measuredHeight) / 2
+                hintView.layout(x, top, x + hintView.measuredWidth, top + hintView.measuredHeight)
+                x += hintView.measuredWidth
+                if (badgeView.visibility != GONE) {
+                    x += gapPx
+                }
+            }
+            if (badgeView.visibility != GONE) {
+                val top = (h - badgeView.measuredHeight) / 2
+                badgeView.layout(x, top, x + badgeView.measuredWidth, top + badgeView.measuredHeight)
+            }
+        }
+    }
+
+    /**
+     * Crisp, optically centered chevron for the expand/collapse candidate grid button,
+     * avoiding Unicode glyph baseline droop (`U+2304`).
+     */
+    private class ChevronView(context: Context) : View(context) {
+        private val density = resources.displayMetrics.density
+        private val path = Path()
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f * density
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        var strokeColor: Int = Color.BLACK
+            set(value) {
+                field = value
+                paint.color = value
+                invalidate()
+            }
+
+        var expanded: Boolean = false
+            set(value) {
+                field = value
+                invalidate()
+            }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width * 0.5f
+            val cy = height * 0.5f
+            val halfW = 5.5f * density
+            val halfH = 3.0f * density
+            path.reset()
+            if (expanded) {
+                path.moveTo(cx - halfW, cy + halfH)
+                path.lineTo(cx, cy - halfH)
+                path.lineTo(cx + halfW, cy + halfH)
+            } else {
+                path.moveTo(cx - halfW, cy - halfH)
+                path.lineTo(cx, cy + halfH)
+                path.lineTo(cx + halfW, cy - halfH)
+            }
+            canvas.drawPath(path, paint)
+        }
     }
 
     companion object {
