@@ -1,0 +1,5 @@
+# Pinned upstream commit for fcitx5-android/prebuilt (Android static librime + deps).
+# Used by scripts/fetch_librime_prebuilt.sh for reproducible native builds.
+# Bump intentionally and verify debug/release builds before committing changes.
+repo=https://github.com/fcitx5-android/prebuilt.git
+ref=3f987c60ae1485a7b2a2cf7db301726af4700f29

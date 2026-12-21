@@ -1,0 +1,5 @@
+[submodule "rime-data/upstream-rime-ice"]
+	path = rime-data/upstream-rime-ice
+	url = https://github.com/iDvel/rime-ice.git
+	branch = main
+	shallow = true

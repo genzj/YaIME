@@ -22,8 +22,10 @@ val prepareRimeAssets by tasks.registering {
         targetRimeDir.mkdirs()
 
         val upstreamRoot = upstreamDir.asFile
-        if (!upstreamRoot.exists()) {
-            throw GradleException("Missing rime-data/upstream-rime-ice. Run ./scripts/update_rime_ice.sh first.")
+        if (!upstreamRoot.exists() || !File(upstreamRoot, "default.yaml").exists()) {
+            throw GradleException(
+                "Missing rime-data/upstream-rime-ice submodule contents. Run: git submodule update --init --depth 1"
+            )
         }
 
         // Copy only runtime files needed from upstream rime-ice (never modifies upstream)
@@ -69,19 +71,36 @@ val prepareRimeAssets by tasks.registering {
             manifestLines.add(relPath)
         }
         val hash = digest.digest().joinToString("") { "%02x".format(it) }
-        val lockFile = rootProject.file("rime-data/rime-ice.lock")
         val upstreamSha = runCatching {
-            if (lockFile.exists()) {
-                lockFile.readText().trim().take(12)
-            } else {
-                val headText = File(upstreamRoot, ".git/HEAD").readText().trim()
-                if (headText.startsWith("ref:")) {
-                    val refPath = headText.removePrefix("ref:").trim()
-                    File(upstreamRoot, ".git/$refPath").readText().trim().take(12)
-                } else {
-                    headText.take(12)
+            val dotGit = File(upstreamRoot, ".git")
+            val gitDir = when {
+                dotGit.isDirectory -> dotGit
+                dotGit.isFile -> {
+                    val line = dotGit.readText().trim()
+                    if (!line.startsWith("gitdir:")) error("Invalid .git file")
+                    val target = line.removePrefix("gitdir:").trim()
+                    val f = File(target)
+                    if (f.isAbsolute) f else File(upstreamRoot, target).canonicalFile
                 }
+                else -> error("Missing .git metadata")
             }
+            val headText = File(gitDir, "HEAD").readText().trim()
+            val fullSha = if (headText.startsWith("ref:")) {
+                val refName = headText.removePrefix("ref:").trim()
+                val refFile = File(gitDir, refName)
+                if (refFile.isFile) {
+                    refFile.readText().trim()
+                } else {
+                    File(gitDir, "packed-refs").readLines()
+                        .map { it.trim() }
+                        .firstOrNull { !it.startsWith("#") && it.endsWith(" $refName") }
+                        ?.substringBefore(' ')
+                        ?: error("Unresolved ref $refName")
+                }
+            } else {
+                headText
+            }
+            fullSha.take(12)
         }.getOrDefault("unknown")
 
         File(targetRimeDir, "rime_version.txt").writeText("$hash\n$upstreamSha\n")

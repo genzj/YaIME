@@ -2,9 +2,37 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+LOCK_FILE="$ROOT_DIR/third_party/fcitx5-prebuilt.lock"
 PREBUILT_DIR="$ROOT_DIR/third_party/fcitx5-prebuilt"
-REPO_URL="${FCITX5_PREBUILT_REPO:-https://github.com/fcitx5-android/prebuilt.git}"
-PINNED_REF="${FCITX5_PREBUILT_REF:-3f987c60ae1485a7b2a2cf7db301726af4700f29}"
+
+if [ ! -f "$LOCK_FILE" ]; then
+    echo "Error: Missing lockfile at $LOCK_FILE" >&2
+    exit 1
+fi
+
+read_lock_value() {
+    local key="$1"
+    awk -F= -v k="$key" '
+        /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
+        $1 == k {
+            sub(/^[^=]*=/, "", $0)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0)
+            print $0
+            exit
+        }
+    ' "$LOCK_FILE"
+}
+
+LOCKED_REPO="$(read_lock_value repo)"
+LOCKED_REF="$(read_lock_value ref)"
+
+REPO_URL="${FCITX5_PREBUILT_REPO:-$LOCKED_REPO}"
+PINNED_REF="${FCITX5_PREBUILT_REF:-$LOCKED_REF}"
+
+if [ -z "$REPO_URL" ] || [ -z "$PINNED_REF" ]; then
+    echo "Error: $LOCK_FILE must define both 'repo=' and 'ref='" >&2
+    exit 1
+fi
 
 if [ ! -d "$PREBUILT_DIR/.git" ]; then
     mkdir -p "$(dirname "$PREBUILT_DIR")"
@@ -22,6 +50,16 @@ git -C "$PREBUILT_DIR" sparse-checkout set --no-cone \
     /glog/ \
     /boost/
 
-git -C "$PREBUILT_DIR" fetch --depth 1 origin "$PINNED_REF" || true
-git -C "$PREBUILT_DIR" checkout "$PINNED_REF" || git -C "$PREBUILT_DIR" checkout HEAD
-echo "Prebuilt librime ready at $PREBUILT_DIR ($(git -C "$PREBUILT_DIR" rev-parse HEAD))"
+if ! git -C "$PREBUILT_DIR" cat-file -e "${PINNED_REF}^{commit}" 2>/dev/null; then
+    git -C "$PREBUILT_DIR" fetch --depth 1 origin "$PINNED_REF"
+fi
+
+git -C "$PREBUILT_DIR" checkout --detach "$PINNED_REF"
+
+ACTUAL_REF="$(git -C "$PREBUILT_DIR" rev-parse HEAD)"
+if [ "$ACTUAL_REF" != "$PINNED_REF" ]; then
+    echo "Error: Expected fcitx5-prebuilt commit $PINNED_REF, got $ACTUAL_REF" >&2
+    exit 1
+fi
+
+echo "Prebuilt librime ready at $PREBUILT_DIR ($ACTUAL_REF)"

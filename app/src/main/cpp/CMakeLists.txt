@@ -8,6 +8,10 @@ if(NOT DEFINED YAIME_PREBUILT_DIR)
     message(FATAL_ERROR "YAIME_PREBUILT_DIR must be set to third_party/fcitx5-prebuilt")
 endif()
 
+if(NOT EXISTS "${YAIME_PREBUILT_DIR}/librime/${ANDROID_ABI}/lib/librime.a")
+    message(FATAL_ERROR "Missing prebuilt librime at ${YAIME_PREBUILT_DIR}. Run ./scripts/fetch_librime_prebuilt.sh first.")
+endif()
+
 set(PREBUILT_ABI_ROOT "${YAIME_PREBUILT_DIR}")
 
 function(yaime_add_static_lib target_name sub_dir lib_file)
