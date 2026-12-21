@@ -185,6 +185,7 @@ class HarnessState:
     finals_hint: bool
     english_mode: str
     height_portrait_dp: int
+    theme_id: str = "default"
 
     @classmethod
     def from_json(cls, data: dict) -> "HarnessState":
@@ -204,6 +205,7 @@ class HarnessState:
             finals_hint=bool(data.get("finalsHint", True)),
             english_mode=data.get("englishMode", "QWERTY_26"),
             height_portrait_dp=int(data.get("heightPortraitDp", 268)),
+            theme_id=data.get("themeId", "default"),
         )
 
 
@@ -294,6 +296,19 @@ class AvdImeDriver:
         self.shell("am", "broadcast", "-a", f"{PKG}.debug.ACTION_OPEN_HEIGHT_PREVIEW", "-p", PKG)
         time.sleep(0.8)
 
+    def open_theme_settings(
+        self,
+        preview_dark: Optional[bool] = None,
+        preview_scene: Optional[int] = None,
+    ) -> None:
+        args = ["am", "broadcast", "-a", f"{PKG}.debug.ACTION_OPEN_THEME_SETTINGS", "-p", PKG]
+        if preview_dark is not None:
+            args += ["--ez", "preview_dark", "true" if preview_dark else "false"]
+        if preview_scene is not None:
+            args += ["--ei", "preview_scene", str(preview_scene)]
+        self.shell(*args)
+        time.sleep(0.8)
+
     def set_night_mode(self, dark: bool) -> None:
         self.shell("cmd", "uimode", "night", "yes" if dark else "no")
         time.sleep(0.6)
@@ -314,6 +329,7 @@ class AvdImeDriver:
         height_portrait_dp: Optional[int] = None,
         haptic_enabled: Optional[bool] = None,
         reset_emoji_freq: Optional[bool] = None,
+        theme_id: Optional[str] = None,
     ) -> HarnessState:
         args = ["am", "broadcast", "-a", f"{PKG}.debug.ACTION_SET_PREF", "-p", PKG]
         if grid_style is not None:
@@ -328,6 +344,8 @@ class AvdImeDriver:
             args += ["--ez", "haptic_enabled", "true" if haptic_enabled else "false"]
         if reset_emoji_freq is not None:
             args += ["--ez", "reset_emoji_freq", "true" if reset_emoji_freq else "false"]
+        if theme_id is not None:
+            args += ["--es", "theme_id", theme_id]
         out = self.shell(*args)
         time.sleep(0.35)
         return self._parse_broadcast_state(out)

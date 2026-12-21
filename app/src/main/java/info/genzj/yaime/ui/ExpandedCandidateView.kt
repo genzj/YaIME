@@ -18,6 +18,8 @@ import info.genzj.yaime.keyboard.gesture.CandidateDeleteGestureConfig
 import info.genzj.yaime.keyboard.gesture.CandidateDeleteGestureTracker
 import info.genzj.yaime.keyboard.gesture.CandidateDragAction
 import info.genzj.yaime.rime.IndexedCandidate
+import info.genzj.yaime.theme.ThemeCatalog
+import info.genzj.yaime.theme.ThemePalette
 
 /**
  * Full-keyboard-area scrollable candidate grid opened when the user taps expand (⌄).
@@ -32,7 +34,7 @@ class ExpandedCandidateView @JvmOverloads constructor(
     var onCandidateDragDeleteListener: CandidateDragDeleteListener? = null
     var onLoadMoreRequested: ((Int) -> Unit)? = null
 
-    private var palette = KeyboardThemePalette.forContext(context)
+    private var palette = ThemeCatalog.resolveForContext(context)
     private val recycler: RecyclerView
     private val adapter = GridAdapter(
         onClick = { idx -> onCandidateSelected?.invoke(idx) },
@@ -60,7 +62,7 @@ class ExpandedCandidateView @JvmOverloads constructor(
         addView(recycler, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
-    fun applyPalette(newPalette: KeyboardThemePalette) {
+    fun applyPalette(newPalette: ThemePalette) {
         palette = newPalette
         setBackgroundColor(palette.keyboardBackground)
         adapter.palette = palette
@@ -80,7 +82,7 @@ class ExpandedCandidateView @JvmOverloads constructor(
         private val onClick: (Int) -> Unit,
         private val dragDeleteListenerProvider: () -> CandidateDragDeleteListener?
     ) : RecyclerView.Adapter<GridAdapter.VH>() {
-        var palette: KeyboardThemePalette = KeyboardThemePalette.LIGHT
+        var palette: ThemePalette = ThemeCatalog.DEFAULT.light
         private var items: List<IndexedCandidate> = emptyList()
         private var activeView: View? = null
         private var activeTracker: CandidateDeleteGestureTracker? = null

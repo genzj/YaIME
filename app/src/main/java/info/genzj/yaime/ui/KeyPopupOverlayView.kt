@@ -10,6 +10,8 @@ import android.view.View
 import info.genzj.yaime.keyboard.gesture.ActiveKeyVisualState
 import info.genzj.yaime.keyboard.gesture.FlickDirection
 import info.genzj.yaime.keyboard.model.KeyStyle
+import info.genzj.yaime.theme.ThemeCatalog
+import info.genzj.yaime.theme.ThemePalette
 
 /**
  * Transparent non-intercepting overlay drawn on top of the IME container so press bubbles,
@@ -21,7 +23,7 @@ class KeyPopupOverlayView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    var palette: KeyboardThemePalette = KeyboardThemePalette.forContext(context)
+    var palette: ThemePalette = ThemeCatalog.resolveForContext(context)
         set(value) {
             field = value
             invalidate()

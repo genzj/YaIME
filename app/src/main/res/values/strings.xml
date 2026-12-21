@@ -4,4 +4,5 @@
     <string name="ime_name">YaIME</string>
     <string name="subtype_chinese">中文</string>
     <string name="height_preview_title">键盘高度预览</string>
+    <string name="theme_settings_title">外观主题</string>
 </resources>

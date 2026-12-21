@@ -19,6 +19,8 @@ import info.genzj.yaime.keyboard.emoji.EmojiEntry
 import info.genzj.yaime.keyboard.layouts.SymbolCatalog
 import info.genzj.yaime.keyboard.layouts.SymbolCategory
 import info.genzj.yaime.keyboard.layouts.SymbolItem
+import info.genzj.yaime.theme.ThemeCatalog
+import info.genzj.yaime.theme.ThemePalette
 import info.genzj.yaime.keyboard.model.KeyAction
 
 /**
@@ -59,7 +61,7 @@ class SymbolPanelView @JvmOverloads constructor(
         }
     }
 
-    private var palette = KeyboardThemePalette.forContext(context)
+    private var palette = ThemeCatalog.resolveForContext(context)
     private val density = resources.displayMetrics.density
 
     private val tabContainer: LinearLayout
@@ -276,7 +278,7 @@ class SymbolPanelView @JvmOverloads constructor(
         emojiAdapter.updateFrequent(frequentTop10)
     }
 
-    fun applyPalette(newPalette: KeyboardThemePalette) {
+    fun applyPalette(newPalette: ThemePalette) {
         palette = newPalette
         setBackgroundColor(palette.keyboardBackground)
         symbolAdapter.palette = palette
@@ -338,7 +340,7 @@ class SymbolPanelView @JvmOverloads constructor(
     }
 
     private fun updateEmojiSearchButtonStyle() {
-        emojiSearchButton.setTextColor(palette.accentKeyFill)
+        emojiSearchButton.setTextColor(palette.accentReadable)
         emojiSearchButton.background = GradientDrawable().apply {
             cornerRadius = 14f * density
             setColor(palette.normalKeyFill)
@@ -374,7 +376,7 @@ class SymbolPanelView @JvmOverloads constructor(
     private class SymbolGridAdapter(
         private val onClick: (SymbolItem) -> Unit
     ) : RecyclerView.Adapter<SymbolGridAdapter.VH>() {
-        var palette: KeyboardThemePalette = KeyboardThemePalette.LIGHT
+        var palette: ThemePalette = ThemeCatalog.DEFAULT.light
         private var items: List<SymbolItem> = emptyList()
 
         fun submit(newItems: List<SymbolItem>) {
@@ -419,7 +421,7 @@ class SymbolPanelView @JvmOverloads constructor(
         private val onEmojiClick: (String) -> Unit
     ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-        var palette: KeyboardThemePalette = KeyboardThemePalette.LIGHT
+        var palette: ThemePalette = ThemeCatalog.DEFAULT.light
         private var frequentEmojis: List<String> = emptyList()
         private var category: EmojiCategory = EmojiCategory.ALL
         private var entries: List<EmojiEntry> = emptyList()

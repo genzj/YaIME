@@ -14,6 +14,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import info.genzj.yaime.theme.ThemeCatalog
+import info.genzj.yaime.theme.ThemePalette
 
 /**
  * Inline Emoji Search bar shown above [CandidateBarView] while the user types Chinese or English
@@ -29,7 +31,8 @@ class EmojiSearchBarView @JvmOverloads constructor(
     var onClearClick: (() -> Unit)? = null
     var onEmojiClick: ((String) -> Unit)? = null
 
-    private var palette = KeyboardThemePalette.forContext(context)
+    private var palette = ThemeCatalog.resolveForContext(context)
+    private var lastCombinedQuery: String = ""
     private val density = resources.displayMetrics.density
 
     private val backButton: TextView
@@ -129,10 +132,11 @@ class EmojiSearchBarView @JvmOverloads constructor(
         renderState(committedQuery = "", composingPreview = "", emojis = emptyList(), isDefaultSuggestions = true)
     }
 
-    fun applyPalette(newPalette: KeyboardThemePalette) {
+    fun applyPalette(newPalette: ThemePalette) {
         palette = newPalette
         setBackgroundColor(palette.toolbarBackground)
         backButton.setTextColor(palette.primaryText)
+        queryTextView.setTextColor(if (lastCombinedQuery.isEmpty()) palette.hintText else palette.primaryText)
         clearButton.setTextColor(palette.hintText)
         emptyHintText.setTextColor(palette.hintText)
         dividerView.setBackgroundColor(palette.divider)
@@ -161,6 +165,7 @@ class EmojiSearchBarView @JvmOverloads constructor(
             }
         }
 
+        lastCombinedQuery = combined
         if (combined.isEmpty()) {
             queryTextView.text = "搜索表情（中文 / 英文）"
             queryTextView.setTextColor(palette.hintText)
@@ -190,7 +195,7 @@ class EmojiSearchBarView @JvmOverloads constructor(
         private val onClick: (String) -> Unit
     ) : RecyclerView.Adapter<EmojiResultAdapter.VH>() {
 
-        var palette: KeyboardThemePalette = KeyboardThemePalette.LIGHT
+        var palette: ThemePalette = ThemeCatalog.DEFAULT.light
         private var items: List<String> = emptyList()
 
         fun submit(newItems: List<String>) {

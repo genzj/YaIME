@@ -27,6 +27,8 @@ import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.prefs.ImePreferences
 import info.genzj.yaime.rime.RimeAssetManager
 import info.genzj.yaime.rime.RimeEngine
+import info.genzj.yaime.theme.SettingsThemeStyler
+import info.genzj.yaime.theme.ThemeCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +37,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Minimal, modern Material 3 Settings & Onboarding activity for YaIME.
+ * Dynamically styled to follow the user's selected YaIME color palette.
  */
 class SettingsActivity : AppCompatActivity() {
 
@@ -42,8 +45,24 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var hapticController: HapticController
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private lateinit var rootView: LinearLayout
+    private lateinit var toolbarContainer: LinearLayout
+    private lateinit var toolbar: MaterialToolbar
+    private lateinit var toolbarDivider: View
     private lateinit var setupStatusText: TextView
+    private lateinit var themeSummaryText: TextView
+    private lateinit var themeVariantBadge: TextView
+    private lateinit var themeSwatchStrip: LinearLayout
     private lateinit var heightSummaryText: TextView
+
+    private val sectionCards = mutableListOf<MaterialCardView>()
+    private val sectionTitles = mutableListOf<TextView>()
+    private val primaryTexts = mutableListOf<TextView>()
+    private val secondaryTexts = mutableListOf<TextView>()
+    private val filledButtons = mutableListOf<MaterialButton>()
+    private val outlinedButtons = mutableListOf<MaterialButton>()
+    private val toggleGroups = mutableListOf<MaterialButtonToggleGroup>()
+    private val switches = mutableListOf<MaterialSwitch>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,24 +72,32 @@ class SettingsActivity : AppCompatActivity() {
         val d = resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
 
-        val root = LinearLayout(this).apply {
+        rootView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
 
-        val toolbar = MaterialToolbar(this).apply {
+        toolbarContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        toolbar = MaterialToolbar(this).apply {
             title = "YaIME 设置"
         }
-        root.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        toolbarContainer.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(bars.left, 0, bars.right, bars.bottom)
+            toolbarContainer.setPadding(0, bars.top, 0, 0)
+            insets
+        }
+        rootView.addView(toolbarContainer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        toolbarDivider = View(this)
+        rootView.addView(toolbarDivider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)))
 
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(8), dp(16), dp(24))
+            setPadding(dp(16), dp(12), dp(16), dp(24))
         }
 
         // --- 1. Setup / Enable IME Card ---
@@ -79,6 +106,7 @@ class SettingsActivity : AppCompatActivity() {
             textSize = 14f
             setPadding(0, 0, 0, dp(10))
         }
+        secondaryTexts.add(setupStatusText)
         setupCard.addView(setupStatusText)
 
         val setupButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -95,6 +123,8 @@ class SettingsActivity : AppCompatActivity() {
                 imm.showInputMethodPicker()
             }
         }
+        filledButtons.add(enableBtn)
+        outlinedButtons.add(selectBtn)
         setupButtons.addView(enableBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(8) })
         setupButtons.addView(selectBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         setupCard.addView(setupButtons)
@@ -103,7 +133,63 @@ class SettingsActivity : AppCompatActivity() {
         hapticController.enabled = current.hapticEnabled
         hapticController.strength = current.hapticStrength
 
-        // --- 2. Chinese Input Layout Settings ---
+        // --- 2. Appearance & Theme Card ---
+        val themeCard = makeSectionCard(content, "外观主题")
+        val themeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(10))
+        }
+        val themeInfoCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val themeHeadline = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        themeSummaryText = TextView(this).apply {
+            textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        primaryTexts.add(themeSummaryText)
+        themeVariantBadge = TextView(this).apply {
+            textSize = 11.5f
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+        }
+        themeHeadline.addView(themeSummaryText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginEnd = dp(8)
+        })
+        themeHeadline.addView(themeVariantBadge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val themeSubHint = TextView(this).apply {
+            text = "随系统深浅色切换，键盘与设置统一配色"
+            textSize = 12.5f
+            setPadding(0, dp(3), 0, 0)
+        }
+        secondaryTexts.add(themeSubHint)
+
+        themeInfoCol.addView(themeHeadline)
+        themeInfoCol.addView(themeSubHint)
+
+        themeSwatchStrip = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, 0, 0)
+        }
+        themeRow.addView(themeInfoCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        themeRow.addView(themeSwatchStrip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        themeCard.addView(themeRow)
+
+        val openThemeBtn = MaterialButton(this).apply {
+            text = "选择主题并预览"
+            setOnClickListener {
+                startActivity(Intent(this@SettingsActivity, ThemeSettingsActivity::class.java))
+            }
+        }
+        filledButtons.add(openThemeBtn)
+        themeCard.addView(openThemeBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // --- 3. Chinese Input Layout Settings ---
         val lxCard = makeSectionCard(content, "中文输入布局")
 
         val activeSchemaLabel = TextView(this).apply {
@@ -111,13 +197,15 @@ class SettingsActivity : AppCompatActivity() {
             textSize = 14f
             setPadding(0, 0, 0, dp(8))
         }
+        primaryTexts.add(activeSchemaLabel)
         lxCard.addView(activeSchemaLabel)
 
         val gridLabel = TextView(this).apply {
             text = "键位排布风格"
-            textSize = 14f
+            textSize = 13.5f
             setPadding(0, 0, 0, dp(6))
         }
+        secondaryTexts.add(gridLabel)
         lxCard.addView(gridLabel)
 
         val gridGroup = MaterialButtonToggleGroup(this).apply {
@@ -142,6 +230,7 @@ class SettingsActivity : AppCompatActivity() {
             val style = if (checkedId == btnUniform.id) Luanxu17GridStyle.UNIFORM_6COL else Luanxu17GridStyle.SPLIT_3X3
             preferences.setLuanxu17GridStyle(style)
         }
+        toggleGroups.add(gridGroup)
         lxCard.addView(gridGroup, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(12)
         })
@@ -153,9 +242,10 @@ class SettingsActivity : AppCompatActivity() {
                 preferences.setShowLuanxuFinalsHint(isChecked)
             }
         }
+        switches.add(finalsSwitch)
         lxCard.addView(finalsSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // --- 3. English Layout Settings ---
+        // --- 4. English Layout Settings ---
         val enCard = makeSectionCard(content, "英文输入布局")
         val enGroup = MaterialButtonToggleGroup(this).apply {
             isSingleSelection = true
@@ -177,14 +267,16 @@ class SettingsActivity : AppCompatActivity() {
             val mode = if (checkedId == btnEn26.id) EnglishLayoutMode.QWERTY_26 else EnglishLayoutMode.T9_9
             preferences.setEnglishMode(mode)
         }
+        toggleGroups.add(enGroup)
         enCard.addView(enGroup, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // --- 4. Keyboard Height Preview ---
+        // --- 5. Keyboard Height Preview ---
         val heightCard = makeSectionCard(content, "键盘高度")
         heightSummaryText = TextView(this).apply {
             textSize = 14f
             setPadding(0, 0, 0, dp(10))
         }
+        secondaryTexts.add(heightSummaryText)
         heightCard.addView(heightSummaryText)
         val openHeightBtn = MaterialButton(this).apply {
             text = "拖动调整并实时预览高度"
@@ -192,9 +284,10 @@ class SettingsActivity : AppCompatActivity() {
                 startActivity(Intent(this@SettingsActivity, HeightPreviewActivity::class.java))
             }
         }
+        filledButtons.add(openHeightBtn)
         heightCard.addView(openHeightBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // --- 5. Haptic Feedback ---
+        // --- 6. Haptic Feedback ---
         val hapticCard = makeSectionCard(content, "触感反馈")
         val hapticSwitch = MaterialSwitch(this).apply {
             text = "启用按键振动反馈"
@@ -205,6 +298,7 @@ class SettingsActivity : AppCompatActivity() {
                 if (isChecked) hapticController.perform(HapticEvent.KEY_MODIFIER)
             }
         }
+        switches.add(hapticSwitch)
         hapticCard.addView(hapticSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(8)
         })
@@ -246,9 +340,10 @@ class SettingsActivity : AppCompatActivity() {
             hapticController.strength = str
             hapticController.perform(HapticEvent.KEY_TAP)
         }
+        toggleGroups.add(hapticGroup)
         hapticCard.addView(hapticGroup, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // --- 6. RIME Engine & Rime-ICE Info ---
+        // --- 7. RIME Engine & Rime-ICE Info ---
         val rimeCard = makeSectionCard(content, "RIME 引擎与雾凇词库")
         val rev = RimeAssetManager(this).readBundledRimeIceRevision()
         val infoText = TextView(this).apply {
@@ -256,6 +351,7 @@ class SettingsActivity : AppCompatActivity() {
             textSize = 13f
             setPadding(0, 0, 0, dp(10))
         }
+        secondaryTexts.add(infoText)
         rimeCard.addView(infoText)
 
         val redeployBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
@@ -276,22 +372,58 @@ class SettingsActivity : AppCompatActivity() {
                 }
             }
         }
+        outlinedButtons.add(redeployBtn)
         rimeCard.addView(redeployBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        setContentView(root)
+        rootView.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        setContentView(rootView)
+
+        applyCurrentTheme()
     }
 
     override fun onResume() {
         super.onResume()
         refreshStatus()
+        applyCurrentTheme()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         preferences.release()
         uiScope.cancel()
+    }
+
+    private fun applyCurrentTheme() {
+        val settings = preferences.current()
+        val isDark = ThemeCatalog.isNightMode(this)
+        val spec = ThemeCatalog.findById(settings.themeId)
+        val palette = spec.palette(isDark)
+
+        SettingsThemeStyler.applyToWindow(this, rootView, palette)
+        toolbarContainer.setBackgroundColor(palette.toolbarBackground)
+        SettingsThemeStyler.styleToolbar(toolbar, palette)
+        toolbarDivider.setBackgroundColor(palette.divider)
+
+        sectionCards.forEach { SettingsThemeStyler.styleCard(it, palette) }
+        sectionTitles.forEach { it.setTextColor(palette.primaryText) }
+        primaryTexts.forEach { it.setTextColor(palette.primaryText) }
+        secondaryTexts.forEach { it.setTextColor(palette.secondaryText) }
+        filledButtons.forEach { SettingsThemeStyler.styleFilledButton(it, palette) }
+        outlinedButtons.forEach { SettingsThemeStyler.styleOutlinedButton(it, palette) }
+        toggleGroups.forEach { SettingsThemeStyler.styleToggleGroup(it, palette) }
+        switches.forEach { SettingsThemeStyler.styleSwitch(it, palette) }
+
+        themeSummaryText.text = spec.displayName
+        themeVariantBadge.text = "${spec.variantLabel(isDark)} · ${if (isDark) "深色" else "浅色"}"
+        SettingsThemeStyler.styleBadgePill(themeVariantBadge, palette, accent = false)
+        SettingsThemeStyler.populateSwatchStrip(
+            container = themeSwatchStrip,
+            previewPalette = palette,
+            borderColor = palette.cardStroke,
+            dotSizeDp = 14,
+            gapDp = 4
+        )
     }
 
     private fun refreshStatus() {
@@ -319,6 +451,7 @@ class SettingsActivity : AppCompatActivity() {
             cardElevation = 0f
             strokeWidth = dp(1)
         }
+        sectionCards.add(card)
         val inner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
@@ -330,6 +463,7 @@ class SettingsActivity : AppCompatActivity() {
             gravity = Gravity.START
             setPadding(0, 0, 0, dp(10))
         }
+        sectionTitles.add(titleView)
         inner.addView(titleView)
         card.addView(inner)
         parent.addView(

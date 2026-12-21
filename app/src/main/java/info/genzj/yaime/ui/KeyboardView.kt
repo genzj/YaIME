@@ -21,11 +21,14 @@ import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.KeySpec
 import info.genzj.yaime.keyboard.model.KeyStyle
 import info.genzj.yaime.keyboard.model.KeyboardLayout
+import info.genzj.yaime.theme.ThemeCatalog
+import info.genzj.yaime.theme.ThemeColorUtils
+import info.genzj.yaime.theme.ThemePalette
 import kotlin.math.min
 
 /**
  * High-performance native Canvas keyboard view shared by both the live InputMethodService
- * and the interactive Height Preview activity.
+ * and the interactive Height/Theme Preview activities.
  */
 class KeyboardView @JvmOverloads constructor(
     context: Context,
@@ -33,7 +36,7 @@ class KeyboardView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    var palette: KeyboardThemePalette = KeyboardThemePalette.forContext(context)
+    var palette: ThemePalette = ThemeCatalog.resolveForContext(context)
         set(value) {
             field = value
             invalidate()
@@ -150,6 +153,13 @@ class KeyboardView @JvmOverloads constructor(
     fun cancelActiveTouches() {
         gestureDetector.onCancel()
     }
+
+    fun setPreviewVisualState(state: ActiveKeyVisualState) {
+        visualState = state
+        invalidate()
+    }
+
+    fun computeKeyRectForPreview(key: KeySpec): RectF = computeKeyRectCopy(key)
 
     fun computePopupHorizontalBounds(key: KeySpec, optionCount: Int): Pair<Float, Float> {
         val margin = 8f * density
@@ -280,11 +290,11 @@ class KeyboardView @JvmOverloads constructor(
             val r = 2.2f * density
 
             if (currentLayout.capsLockActive) {
-                // Soft emerald glow halo around active CapsLock LED
-                fillPaint.color = 0x4422C55E
+                // Soft glow halo around active CapsLock LED
+                fillPaint.color = ThemeColorUtils.withAlpha(pal.successColor, 0x44)
                 keyRect.set(cx - half - 2.5f * density, cy - half - 2.5f * density, cx + half + 2.5f * density, cy + half + 2.5f * density)
                 canvas.drawRoundRect(keyRect, r + 1.5f * density, r + 1.5f * density, fillPaint)
-                fillPaint.color = 0xFF22C55E.toInt()
+                fillPaint.color = pal.successColor
             } else {
                 fillPaint.color = pal.functionKeyFill
             }
@@ -298,7 +308,7 @@ class KeyboardView @JvmOverloads constructor(
         canvas: Canvas,
         key: KeySpec,
         rect: RectF,
-        pal: KeyboardThemePalette,
+        pal: ThemePalette,
         heightScale: Float,
         isCompact: Boolean,
         activeFlick: FlickDirection
@@ -311,7 +321,7 @@ class KeyboardView @JvmOverloads constructor(
         // Flick-up hint (top-center)
         if (hasFlickUp) {
             hintTextPaint.textSize = (if (isCompact) 9f else 10f) * density * heightScale
-            hintTextPaint.color = if (activeFlick == FlickDirection.UP) pal.accentKeyFill else pal.hintText
+            hintTextPaint.color = if (activeFlick == FlickDirection.UP) pal.accentReadable else pal.hintText
             hintTextPaint.typeface = if (activeFlick == FlickDirection.UP) {
                 Typeface.DEFAULT_BOLD
             } else {
@@ -361,7 +371,7 @@ class KeyboardView @JvmOverloads constructor(
         // Flick-down hint (bottom-center or bottom-right)
         if (hasFlickDown && !isCompact) {
             hintTextPaint.textSize = 8.5f * density * heightScale
-            hintTextPaint.color = if (activeFlick == FlickDirection.DOWN) pal.accentKeyFill else pal.hintText
+            hintTextPaint.color = if (activeFlick == FlickDirection.DOWN) pal.accentReadable else pal.hintText
             hintTextPaint.typeface = if (activeFlick == FlickDirection.DOWN) {
                 Typeface.DEFAULT_BOLD
             } else {

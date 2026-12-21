@@ -12,6 +12,9 @@ import android.os.Build
 import android.view.View
 import android.widget.PopupWindow
 import info.genzj.yaime.keyboard.gesture.CandidateDeleteGestureTracker
+import info.genzj.yaime.theme.ThemeCatalog
+import info.genzj.yaime.theme.ThemeColorUtils
+import info.genzj.yaime.theme.ThemePalette
 import info.genzj.yaime.rime.CandidateDeleteOutcome
 
 /**
@@ -70,7 +73,7 @@ class CandidateDeleteOverlay(context: Context) {
     private val barLoc = IntArray(2)
     private val rootLoc = IntArray(2)
 
-    fun applyPalette(palette: KeyboardThemePalette) {
+    fun applyPalette(palette: ThemePalette) {
         canvasView.palette = palette
         canvasView.invalidate()
     }
@@ -174,7 +177,7 @@ class CandidateDeleteOverlay(context: Context) {
         private val topBandPx: Int
     ) : View(context) {
 
-        var palette: KeyboardThemePalette = KeyboardThemePalette.forContext(context)
+        var palette: ThemePalette = ThemeCatalog.resolveForContext(context)
         var fallbackOriginScreenX: Float = 0f
         var fallbackOriginScreenY: Float = 0f
 
@@ -286,7 +289,7 @@ class CandidateDeleteOverlay(context: Context) {
             val radius = barH * 0.5f
 
             // Soft elevation shadow
-            fillPaint.color = if (isArmed) Color.argb(66, 220, 38, 38) else pal.keyShadow
+            fillPaint.color = if (isArmed) ThemeColorUtils.withAlpha(pal.dangerArmedFill, 66) else pal.keyShadow
             canvas.drawRoundRect(
                 dropRect.left,
                 dropRect.top + 2.5f * density,
@@ -456,7 +459,7 @@ class CandidateDeleteOverlay(context: Context) {
 
             if (toastSuccess) {
                 // Crisp vector checkmark
-                iconPaint.color = Color.parseColor("#34D399")
+                iconPaint.color = pal.successColor
                 iconPaint.strokeWidth = 2.0f * density
                 iconPath.reset()
                 iconPath.moveTo(startX + 2f * density, cy + 0.5f * density)
@@ -464,8 +467,8 @@ class CandidateDeleteOverlay(context: Context) {
                 iconPath.lineTo(startX + 12.5f * density, cy - 4f * density)
                 canvas.drawPath(iconPath, iconPaint)
             } else {
-                // High-contrast soft sky-blue info icon matching checkmark visual weight
-                val infoColor = Color.parseColor("#93C5FD")
+                // High-contrast info icon matching checkmark visual weight
+                val infoColor = pal.infoColor
                 iconPaint.color = infoColor
                 iconPaint.strokeWidth = 1.6f * density
                 canvas.drawCircle(startX + iconSize * 0.5f, cy, 6.2f * density, iconPaint)

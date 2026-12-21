@@ -13,6 +13,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import info.genzj.yaime.haptics.HapticController
 import info.genzj.yaime.haptics.HapticEvent
+import info.genzj.yaime.theme.ThemeCatalog
+import info.genzj.yaime.theme.ThemePalette
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -40,10 +42,11 @@ class HeightResizeBarView @JvmOverloads constructor(
     var onResetClick: (() -> Unit)? = null
     var onDoneClick: (() -> Unit)? = null
 
-    private var palette = KeyboardThemePalette.forContext(context)
+    private var palette = ThemeCatalog.resolveForContext(context)
     private val density = resources.displayMetrics.density
 
     private val dragHandlePill: View
+    private val hintLabel: TextView
     private val heightBadge: TextView
     private val resetBtn: TextView
     private val doneBtn: TextView
@@ -72,7 +75,7 @@ class HeightResizeBarView @JvmOverloads constructor(
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val hintLabel = TextView(context).apply {
+        hintLabel = TextView(context).apply {
             text = "上下拖动调整高度"
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             setTextColor(palette.secondaryText)
@@ -106,9 +109,10 @@ class HeightResizeBarView @JvmOverloads constructor(
         addView(row, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
-    fun applyPalette(newPalette: KeyboardThemePalette) {
+    fun applyPalette(newPalette: ThemePalette) {
         palette = newPalette
         setBackgroundColor(palette.toolbarBackground)
+        hintLabel.setTextColor(palette.secondaryText)
         heightBadge.setTextColor(palette.primaryText)
         (dragHandlePill.background as? GradientDrawable)?.setColor(palette.accentKeyFill)
         stylePill(resetBtn, false)

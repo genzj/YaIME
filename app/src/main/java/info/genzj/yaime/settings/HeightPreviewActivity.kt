@@ -14,8 +14,9 @@ import info.genzj.yaime.haptics.HapticController
 import info.genzj.yaime.keyboard.layouts.Luanxu17Layouts
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.prefs.ImePreferences
+import info.genzj.yaime.theme.SettingsThemeStyler
+import info.genzj.yaime.theme.ThemeCatalog
 import info.genzj.yaime.ui.HeightResizeBarView
-import info.genzj.yaime.ui.KeyboardThemePalette
 import info.genzj.yaime.ui.KeyboardView
 
 /**
@@ -26,6 +27,10 @@ class HeightPreviewActivity : AppCompatActivity() {
 
     private lateinit var preferences: ImePreferences
     private lateinit var hapticController: HapticController
+    private lateinit var rootView: LinearLayout
+    private lateinit var toolbarContainer: LinearLayout
+    private lateinit var toolbar: MaterialToolbar
+    private lateinit var tipText: TextView
     private lateinit var previewKeyboardView: KeyboardView
     private lateinit var resizeBar: HeightResizeBarView
 
@@ -39,25 +44,31 @@ class HeightPreviewActivity : AppCompatActivity() {
         }
 
         val density = resources.displayMetrics.density
-        val palette = KeyboardThemePalette.forContext(this)
-        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val settings = preferences.current()
+        val palette = ThemeCatalog.resolveForContext(this, settings.themeId)
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val initialHeightDp = if (landscape) settings.keyboardHeightLandscapeDp else settings.keyboardHeightPortraitDp
 
-        val root = LinearLayout(this).apply {
+        rootView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
-            insets
-        }
 
-        val toolbar = MaterialToolbar(this).apply {
+        toolbarContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        toolbar = MaterialToolbar(this).apply {
             title = "键盘高度实时预览"
+            navigationIcon = SettingsThemeStyler.createBackArrowDrawable(this@HeightPreviewActivity, palette.primaryText)
             setNavigationOnClickListener { finish() }
         }
-        root.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        toolbarContainer.addView(toolbar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(bars.left, 0, bars.right, bars.bottom)
+            toolbarContainer.setPadding(0, bars.top, 0, 0)
+            insets
+        }
+        rootView.addView(toolbarContainer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // Top preview canvas simulating an app input area
         val previewCanvas = LinearLayout(this).apply {
@@ -65,13 +76,13 @@ class HeightPreviewActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding((24 * density).toInt(), (16 * density).toInt(), (24 * density).toInt(), (16 * density).toInt())
         }
-        val tipText = TextView(this).apply {
+        tipText = TextView(this).apply {
             text = "按住下方滑块上下拖动\n实时预览键盘高度，点击“重置”恢复默认值"
             gravity = Gravity.CENTER
             textSize = 15f
         }
         previewCanvas.addView(tipText)
-        root.addView(previewCanvas, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        rootView.addView(previewCanvas, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         // Live drag-and-drop height resize bar
         resizeBar = HeightResizeBarView(this).apply {
@@ -87,7 +98,7 @@ class HeightPreviewActivity : AppCompatActivity() {
             }
             onDoneClick = { finish() }
         }
-        root.addView(resizeBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        rootView.addView(resizeBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // Actual KeyboardView rendered at exact configured height
         previewKeyboardView = KeyboardView(this).apply {
@@ -101,17 +112,33 @@ class HeightPreviewActivity : AppCompatActivity() {
             }
             setKeyboardLayout(layout)
         }
-        root.addView(
+        rootView.addView(
             previewKeyboardView,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (initialHeightDp * density).toInt())
         )
 
-        setContentView(root)
+        setContentView(rootView)
+        applyCurrentTheme()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyCurrentTheme()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         preferences.release()
+    }
+
+    private fun applyCurrentTheme() {
+        val palette = ThemeCatalog.resolveForContext(this, preferences.current().themeId)
+        SettingsThemeStyler.applyToWindow(this, rootView, palette)
+        toolbarContainer.setBackgroundColor(palette.toolbarBackground)
+        SettingsThemeStyler.styleToolbar(toolbar, palette)
+        tipText.setTextColor(palette.secondaryText)
+        resizeBar.applyPalette(palette)
+        previewKeyboardView.palette = palette
     }
 
     private fun updatePreviewHeight(dpValue: Int) {

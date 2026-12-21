@@ -28,6 +28,9 @@ import info.genzj.yaime.rime.IndexedCandidate
 import info.genzj.yaime.rime.PinyinSelectorState
 import info.genzj.yaime.rime.RimeSchema
 import info.genzj.yaime.rime.RimeUiState
+import info.genzj.yaime.theme.ThemeCatalog
+import info.genzj.yaime.theme.ThemeColorUtils
+import info.genzj.yaime.theme.ThemePalette
 
 /**
  * Dual-mode top bar above the keyboard:
@@ -50,13 +53,16 @@ class CandidateBarView @JvmOverloads constructor(
     var onSettingsClick: (() -> Unit)? = null
     var onDismissClick: (() -> Unit)? = null
 
-    private var palette = KeyboardThemePalette.forContext(context)
+    private var palette = ThemeCatalog.resolveForContext(context)
     private val density = resources.displayMetrics.density
 
     private val idleToolbar: LinearLayout
     private val brandTitleText: TextView
     private val modeBadgeText: TextView
     private val statusText: TextView
+    private val resizeButton: TextView
+    private val settingsButton: TextView
+    private val dismissButton: TextView
 
     private val composingContainer: LinearLayout
     private val confirmedPrefixText: TextView
@@ -112,16 +118,16 @@ class CandidateBarView @JvmOverloads constructor(
             maxLines = 1
         }
 
-        val resizeBtn = makeToolbarButton("↕ 高度") { onResizeClick?.invoke() }
-        val settingsBtn = makeToolbarButton("⚙") { onSettingsClick?.invoke() }
-        val dismissBtn = makeToolbarButton("⌄") { onDismissClick?.invoke() }
+        resizeButton = makeToolbarButton("↕ 高度") { onResizeClick?.invoke() }
+        settingsButton = makeToolbarButton("⚙") { onSettingsClick?.invoke() }
+        dismissButton = makeToolbarButton("⌄") { onDismissClick?.invoke() }
 
         idleToolbar.addView(brandTitleText, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         idleToolbar.addView(modeBadgeText, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         idleToolbar.addView(statusText, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        idleToolbar.addView(resizeBtn, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
-        idleToolbar.addView(settingsBtn, LinearLayout.LayoutParams(dp(42), LayoutParams.MATCH_PARENT))
-        idleToolbar.addView(dismissBtn, LinearLayout.LayoutParams(dp(42), LayoutParams.MATCH_PARENT))
+        idleToolbar.addView(resizeButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        idleToolbar.addView(settingsButton, LinearLayout.LayoutParams(dp(42), LayoutParams.MATCH_PARENT))
+        idleToolbar.addView(dismissButton, LinearLayout.LayoutParams(dp(42), LayoutParams.MATCH_PARENT))
 
         // --- Composing Bar (Pinyin selector / hint row + Candidates row) ---
         composingContainer = LinearLayout(context).apply {
@@ -249,13 +255,16 @@ class CandidateBarView @JvmOverloads constructor(
         )
     }
 
-    fun applyPalette(newPalette: KeyboardThemePalette) {
+    fun applyPalette(newPalette: ThemePalette) {
         palette = newPalette
         setBackgroundColor(palette.toolbarBackground)
         brandTitleText.setTextColor(palette.primaryText)
         modeBadgeText.setTextColor(palette.secondaryText)
         modeBadgeText.background = makeModeBadgeBackground()
         statusText.setTextColor(palette.hintText)
+        resizeButton.setTextColor(palette.secondaryText)
+        settingsButton.setTextColor(palette.secondaryText)
+        dismissButton.setTextColor(palette.secondaryText)
         confirmedPrefixText.setTextColor(palette.primaryText)
         confirmedPrefixText.background = makeConfirmedPrefixBackground()
         pillTailDivider.setBackgroundColor(pillDividerColor())
@@ -386,39 +395,30 @@ class CandidateBarView @JvmOverloads constructor(
         }
     }
 
-    private fun isDarkPalette(): Boolean = palette.toolbarBackground == KeyboardThemePalette.DARK.toolbarBackground
+    private fun highContrastAccentTextColor(): Int = palette.accentReadable
 
-    private fun highContrastAccentTextColor(): Int {
-        return if (isDarkPalette()) Color.parseColor("#78B0FF") else palette.accentKeyFill
-    }
-
-    private fun trailingInitialTextColor(): Int {
-        return if (isDarkPalette()) Color.parseColor("#8AB9FF") else palette.accentKeyPressed
-    }
+    private fun trailingInitialTextColor(): Int = palette.accentSoftText
 
     private fun pillDividerColor(): Int {
-        val base = palette.hintText
-        return Color.argb(if (isDarkPalette()) 110 else 95, Color.red(base), Color.green(base), Color.blue(base))
+        return ThemeColorUtils.withAlpha(palette.hintText, if (palette.isDark) 110 else 95)
     }
 
     private fun makeConfirmedPrefixBackground(): GradientDrawable {
-        val isDark = isDarkPalette()
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(6).toFloat()
-            setColor(if (isDark) palette.normalKeyFill else palette.punctStripFill)
+            setColor(if (palette.isDark) palette.normalKeyFill else palette.punctStripFill)
             setStroke(
                 (0.8f * density).toInt().coerceAtLeast(1),
-                if (isDark) Color.parseColor("#2EFFFFFF") else Color.parseColor("#22000000")
+                palette.cardStroke
             )
         }
     }
 
     private fun makeTrailingInitialBackground(): GradientDrawable {
-        val isDark = isDarkPalette()
-        val accent = palette.accentKeyFill
-        val tintFill = Color.argb(if (isDark) 42 else 22, Color.red(accent), Color.green(accent), Color.blue(accent))
-        val tintStroke = Color.argb(if (isDark) 110 else 80, Color.red(accent), Color.green(accent), Color.blue(accent))
+        val accent = palette.accentSoftText
+        val tintFill = ThemeColorUtils.withAlpha(accent, if (palette.isDark) 42 else 22)
+        val tintStroke = ThemeColorUtils.withAlpha(accent, if (palette.isDark) 115 else 85)
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(6).toFloat()
@@ -452,7 +452,7 @@ class CandidateBarView @JvmOverloads constructor(
         private val onClick: (String) -> Unit
     ) : RecyclerView.Adapter<PinyinPillAdapter.VH>() {
 
-        var palette: KeyboardThemePalette = KeyboardThemePalette.LIGHT
+        var palette: ThemePalette = ThemeCatalog.DEFAULT.light
         private var options: List<String> = emptyList()
         private var selected: String? = null
 
@@ -487,13 +487,10 @@ class CandidateBarView @JvmOverloads constructor(
             val isActive = syl == selected
             val isDefaultLeading = selected == null && position == 0
 
-            val isDark = palette.toolbarBackground == KeyboardThemePalette.DARK.toolbarBackground
-            val defaultAccentText = if (isDark) Color.parseColor("#78B0FF") else palette.accentKeyFill
-            val defaultAccentStroke = Color.argb(
-                if (isDark) 140 else 115,
-                Color.red(palette.accentKeyFill),
-                Color.green(palette.accentKeyFill),
-                Color.blue(palette.accentKeyFill)
+            val defaultAccentText = palette.accentReadable
+            val defaultAccentStroke = ThemeColorUtils.withAlpha(
+                palette.accentKeyFill,
+                if (palette.isDark) 140 else 115
             )
 
             holder.textView.text = syl
@@ -530,7 +527,7 @@ class CandidateBarView @JvmOverloads constructor(
         private val dragDeleteListenerProvider: () -> CandidateDragDeleteListener?
     ) : RecyclerView.Adapter<CandidateStripAdapter.VH>() {
 
-        var palette: KeyboardThemePalette = KeyboardThemePalette.LIGHT
+        var palette: ThemePalette = ThemeCatalog.DEFAULT.light
         private var items: List<IndexedCandidate> = emptyList()
         private var highlightedPos: Int = 0
         private var externalDimmedOriginalIndex: Int? = null
@@ -590,7 +587,7 @@ class CandidateBarView @JvmOverloads constructor(
             tv.alpha = if (externalDimmedOriginalIndex == item.originalIndex) 0.32f else 1f
             tv.text = item.candidate.text
             val isTop = position == highlightedPos
-            tv.setTextColor(if (isTop) palette.accentKeyFill else palette.primaryText)
+            tv.setTextColor(if (isTop) palette.accentReadable else palette.primaryText)
             tv.typeface = if (isTop) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
 
             val d = tv.resources.displayMetrics.density

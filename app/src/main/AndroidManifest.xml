@@ -39,5 +39,10 @@
             android:exported="false"
             android:label="@string/height_preview_title" />
 
+        <activity
+            android:name=".settings.ThemeSettingsActivity"
+            android:exported="false"
+            android:label="@string/theme_settings_title" />
+
     </application>
 </manifest>

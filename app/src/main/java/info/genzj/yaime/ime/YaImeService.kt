@@ -15,6 +15,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import info.genzj.yaime.haptics.HapticController
 import info.genzj.yaime.haptics.HapticEvent
 import info.genzj.yaime.keyboard.emoji.EmojiCategory
@@ -35,6 +36,7 @@ import info.genzj.yaime.rime.RimeEngine
 import info.genzj.yaime.rime.RimeSchema
 import info.genzj.yaime.rime.RimeUiState
 import info.genzj.yaime.settings.SettingsActivity
+import info.genzj.yaime.theme.ThemeCatalog
 import info.genzj.yaime.ui.CandidateBarView
 import info.genzj.yaime.ui.CandidateDeleteOverlay
 import info.genzj.yaime.ui.CandidateDragDeleteListener
@@ -42,7 +44,6 @@ import info.genzj.yaime.ui.EmojiSearchBarView
 import info.genzj.yaime.ui.ExpandedCandidateView
 import info.genzj.yaime.ui.HeightResizeBarView
 import info.genzj.yaime.ui.KeyPopupOverlayView
-import info.genzj.yaime.ui.KeyboardThemePalette
 import info.genzj.yaime.ui.KeyboardView
 import info.genzj.yaime.ui.SymbolPanelView
 import kotlinx.coroutines.CoroutineScope
@@ -143,7 +144,7 @@ class YaImeService : InputMethodService() {
 
     override fun onCreateInputView(): View {
         val density = resources.displayMetrics.density
-        val palette = KeyboardThemePalette.forContext(this)
+        val palette = ThemeCatalog.resolveForContext(this, preferences.current().themeId)
 
         val root = ImeRootContainer(this).apply {
             layoutParams = ViewGroup.LayoutParams(
@@ -388,6 +389,7 @@ class YaImeService : InputMethodService() {
         mainColumn = column
         heightResizeBar = resizeBar
         emojiSearchBar = searchBar
+        applyImeNavigationBarTheme(palette)
         candidateBar = candBar
         deckContainer = deck
         keyboardView = kbView
@@ -509,13 +511,14 @@ class YaImeService : InputMethodService() {
     private fun applySettings(settings: ImeSettings) {
         hapticController.enabled = settings.hapticEnabled
         hapticController.strength = settings.hapticStrength
+        applyThemePalette(settings)
         updateDeckHeight(currentConfiguredHeightDp(settings))
         syncRimeSchemaForCurrentMode()
         refreshKeyboardLayout()
     }
 
-    private fun applyThemePalette() {
-        val palette = KeyboardThemePalette.forContext(this)
+    private fun applyThemePalette(settings: ImeSettings = preferences.current()) {
+        val palette = ThemeCatalog.resolveForContext(this, settings.themeId)
         mainColumn?.setBackgroundColor(palette.keyboardBackground)
         keyboardView?.palette = palette
         popupOverlay?.palette = palette
@@ -525,6 +528,21 @@ class YaImeService : InputMethodService() {
         symbolPanelView?.applyPalette(palette)
         emojiSearchBar?.applyPalette(palette)
         heightResizeBar?.applyPalette(palette)
+        applyImeNavigationBarTheme(palette)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applyImeNavigationBarTheme(palette: info.genzj.yaime.theme.ThemePalette) {
+        val imeWindow = window?.window ?: return
+        imeWindow.navigationBarColor = palette.keyboardBackground
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            imeWindow.navigationBarDividerColor = palette.keyboardBackground
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            imeWindow.isNavigationBarContrastEnforced = false
+        }
+        WindowInsetsControllerCompat(imeWindow, imeWindow.decorView)
+            .isAppearanceLightNavigationBars = !palette.isDark
     }
 
     private fun handleKeyAction(action: KeyAction) {

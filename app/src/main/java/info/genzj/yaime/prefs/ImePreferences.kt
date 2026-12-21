@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import info.genzj.yaime.haptics.HapticStrength
 import info.genzj.yaime.keyboard.model.EnglishLayoutMode
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
+import info.genzj.yaime.theme.ThemeCatalog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,7 +17,8 @@ data class ImeSettings(
     val keyboardHeightPortraitDp: Int = ImePreferences.DEFAULT_HEIGHT_PORTRAIT_DP,
     val keyboardHeightLandscapeDp: Int = ImePreferences.DEFAULT_HEIGHT_LANDSCAPE_DP,
     val hapticEnabled: Boolean = true,
-    val hapticStrength: HapticStrength = HapticStrength.MEDIUM
+    val hapticStrength: HapticStrength = HapticStrength.MEDIUM,
+    val themeId: String = ThemeCatalog.DEFAULT_THEME_ID
 )
 
 class ImePreferences(context: Context) {
@@ -76,6 +78,10 @@ class ImePreferences(context: Context) {
         prefs.edit().putString(KEY_HAPTIC_STRENGTH, strength.name).apply()
     }
 
+    fun setThemeId(themeId: String) {
+        prefs.edit().putString(KEY_THEME_ID, ThemeCatalog.normalizeId(themeId)).apply()
+    }
+
     private fun readSettings(): ImeSettings {
         val gridStyle = runCatching {
             Luanxu17GridStyle.valueOf(
@@ -95,6 +101,10 @@ class ImePreferences(context: Context) {
             )
         }.getOrDefault(HapticStrength.MEDIUM)
 
+        val themeId = ThemeCatalog.normalizeId(
+            prefs.getString(KEY_THEME_ID, ThemeCatalog.DEFAULT_THEME_ID)
+        )
+
         return ImeSettings(
             luanxu17GridStyle = gridStyle,
             showLuanxuFinalsHint = prefs.getBoolean(KEY_SHOW_FINALS_HINT, true),
@@ -106,7 +116,8 @@ class ImePreferences(context: Context) {
                 prefs.getInt(KEY_HEIGHT_LANDSCAPE, DEFAULT_HEIGHT_LANDSCAPE_DP)
             ),
             hapticEnabled = prefs.getBoolean(KEY_HAPTIC_ENABLED, true),
-            hapticStrength = hapticStrength
+            hapticStrength = hapticStrength,
+            themeId = themeId
         )
     }
 
@@ -119,6 +130,7 @@ class ImePreferences(context: Context) {
         private const val KEY_HEIGHT_LANDSCAPE = "keyboard_height_landscape_dp"
         private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
         private const val KEY_HAPTIC_STRENGTH = "haptic_strength"
+        private const val KEY_THEME_ID = "theme_id"
 
         const val MIN_HEIGHT_PORTRAIT_DP = 180
         const val MAX_HEIGHT_PORTRAIT_DP = 420

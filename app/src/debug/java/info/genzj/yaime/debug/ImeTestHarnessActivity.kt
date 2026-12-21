@@ -27,6 +27,7 @@ import info.genzj.yaime.keyboard.model.EnglishLayoutMode
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.prefs.ImePreferences
 import info.genzj.yaime.settings.HeightPreviewActivity
+import info.genzj.yaime.settings.ThemeSettingsActivity
 import org.json.JSONObject
 
 /**
@@ -72,6 +73,23 @@ class ImeTestHarnessActivity : AppCompatActivity() {
                 }
                 ACTION_OPEN_HEIGHT_PREVIEW -> {
                     startActivity(Intent(this@ImeTestHarnessActivity, HeightPreviewActivity::class.java))
+                    setResultData(buildStateJson().toString())
+                }
+                ACTION_OPEN_THEME_SETTINGS -> {
+                    val launch = Intent(this@ImeTestHarnessActivity, ThemeSettingsActivity::class.java)
+                    if (intent.hasExtra("preview_dark")) {
+                        launch.putExtra(
+                            ThemeSettingsActivity.EXTRA_PREVIEW_DARK,
+                            intent.getBooleanExtra("preview_dark", false)
+                        )
+                    }
+                    if (intent.hasExtra("preview_scene")) {
+                        launch.putExtra(
+                            ThemeSettingsActivity.EXTRA_PREVIEW_SCENE,
+                            intent.getIntExtra("preview_scene", ThemeSettingsActivity.SCENE_COMPOSING)
+                        )
+                    }
+                    startActivity(launch)
                     setResultData(buildStateJson().toString())
                 }
             }
@@ -145,6 +163,7 @@ class ImeTestHarnessActivity : AppCompatActivity() {
             addAction(ACTION_SHOW_IME)
             addAction(ACTION_SET_PREF)
             addAction(ACTION_OPEN_HEIGHT_PREVIEW)
+            addAction(ACTION_OPEN_THEME_SETTINGS)
         }
         ContextCompat.registerReceiver(this, controlReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
     }
@@ -227,6 +246,9 @@ class ImeTestHarnessActivity : AppCompatActivity() {
         if (intent.getBooleanExtra("reset_emoji_freq", false)) {
             EmojiFrequencyStore(this).clear()
         }
+        intent.getStringExtra("theme_id")?.let { raw ->
+            preferences.setThemeId(raw)
+        }
     }
 
     private fun showSoftKeyboard() {
@@ -242,7 +264,7 @@ class ImeTestHarnessActivity : AppCompatActivity() {
         val txt = editText.text?.toString().orEmpty().replace("\n", "\\n")
         val s = preferences.current()
         hudView.text = "mode=$currentMode | text=\"$txt\" | sel=[${editText.selectionStart}..${editText.selectionEnd}]\n" +
-            "imeVisible=$imeVisible | imeInset=${imeInsetPx}px(${imeDp}dp) | nav=${navBarInsetPx}px(${navDp}dp) | cfgH=${s.keyboardHeightPortraitDp}dp"
+            "imeVisible=$imeVisible | imeInset=${imeInsetPx}px(${imeDp}dp) | nav=${navBarInsetPx}px(${navDp}dp) | cfgH=${s.keyboardHeightPortraitDp}dp | theme=${s.themeId}"
     }
 
     private fun buildStateJson(): JSONObject {
@@ -264,6 +286,7 @@ class ImeTestHarnessActivity : AppCompatActivity() {
             put("finalsHint", s.showLuanxuFinalsHint)
             put("englishMode", s.englishMode.name)
             put("heightPortraitDp", s.keyboardHeightPortraitDp)
+            put("themeId", s.themeId)
         }
     }
 
@@ -274,5 +297,6 @@ class ImeTestHarnessActivity : AppCompatActivity() {
         const val ACTION_SHOW_IME = "info.genzj.yaime.debug.ACTION_SHOW_IME"
         const val ACTION_SET_PREF = "info.genzj.yaime.debug.ACTION_SET_PREF"
         const val ACTION_OPEN_HEIGHT_PREVIEW = "info.genzj.yaime.debug.ACTION_OPEN_HEIGHT_PREVIEW"
+        const val ACTION_OPEN_THEME_SETTINGS = "info.genzj.yaime.debug.ACTION_OPEN_THEME_SETTINGS"
     }
 }

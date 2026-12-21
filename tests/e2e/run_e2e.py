@@ -960,6 +960,71 @@ def sc_candidate_drag_delete(d: AvdImeDriver) -> None:
     d.set_night_mode(False)
 
 
+def sc_theme_palettes(d: AvdImeDriver) -> None:
+    """Verify extended color palettes, themed Settings UI, second-level Theme Preview (Light/Dark + 3 scenes), and live IME theming."""
+    d.set_night_mode(False)
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, height_portrait_dp=268, theme_id="catppuccin")
+    s = d.open_harness(mode="text", clear=True)
+    assert_eq(s.theme_id, "catppuccin", "Theme preference should persist 'catppuccin'")
+
+    # 1. SettingsActivity styled with Catppuccin Latte (Light OS theme)
+    d.open_settings()
+    d.checkpoint("theme_settings_catppuccin_light")
+
+    # 2. Second-level ThemeSettingsActivity: Light & Dark previews + all 3 IME preview scenes
+    d.open_harness(mode="text", clear=True)
+    d.open_theme_settings(preview_dark=False, preview_scene=0)
+    d.checkpoint("theme_preview_catppuccin_light_composing")
+
+    # Tap the 2nd visible theme card (Solarized) to verify interactive selection from ThemeSettingsActivity
+    d.tap(s.screen_w // 2, int(s.screen_h * 0.69), pause_s=0.45)
+    d.checkpoint("theme_preview_solarized_light_selected")
+
+    d.open_harness(mode="text", clear=True)
+    assert_eq(d.query_state().theme_id, "solarized", "Tapping Solarized card in ThemeSettingsActivity should persist 'solarized'")
+
+    # Switch to Catppuccin and inspect Dark preview across all 3 preview scenes while OS is still Light
+    d.set_pref(theme_id="catppuccin")
+    d.open_theme_settings(preview_dark=True, preview_scene=0)
+    d.checkpoint("theme_preview_catppuccin_dark_composing")
+
+    d.open_harness(mode="text", clear=True)
+    d.open_theme_settings(preview_dark=True, preview_scene=1)
+    d.checkpoint("theme_preview_catppuccin_dark_symbols")
+
+    d.open_harness(mode="text", clear=True)
+    d.open_theme_settings(preview_dark=True, preview_scene=2)
+    d.checkpoint("theme_preview_catppuccin_dark_feedback")
+
+    # 3. Live IME & Settings UI under Dark OS theme with Gruvbox Dark
+    d.set_night_mode(True)
+    d.set_pref(theme_id="gruvbox")
+    d.open_settings()
+    d.checkpoint("theme_settings_gruvbox_dark")
+
+    s_dark = d.open_harness(mode="text", clear=True)
+    assert_eq(s_dark.theme_id, "gruvbox", "Theme preference should be 'gruvbox'")
+    d.tap_keys("luanxu17_uniform", ["m", "w"], state=s_dark)
+    d.checkpoint("theme_live_ime_gruvbox_dark")
+
+    # 4. Live IME under Light OS theme with Rosé Pine Dawn + Tokyo Night Dark preview
+    d.set_night_mode(False)
+    d.set_pref(theme_id="rose_pine")
+    s_light = d.open_harness(mode="text", clear=True)
+    d.tap_keys("luanxu17_uniform", ["m", "w"], state=s_light)
+    d.checkpoint("theme_live_ime_rose_pine_light")
+
+    d.set_pref(theme_id="tokyo_night")
+    d.open_theme_settings(preview_dark=True, preview_scene=0)
+    d.checkpoint("theme_preview_tokyo_night_dark")
+
+    # Restore clean default theme & Light OS mode for subsequent scenarios
+    d.set_night_mode(False)
+    d.set_pref(theme_id="default")
+    s_reset = d.open_harness(mode="text", clear=True)
+    assert_eq(s_reset.theme_id, "default", "Theme should cleanly restore to 'default'")
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -979,6 +1044,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "lx17_multichar_backspace_syllables": sc_lx17_multichar_backspace_syllables,
     "lx17_composing_ui_feedback": sc_lx17_composing_ui_feedback,
     "candidate_drag_delete": sc_candidate_drag_delete,
+    "theme_palettes": sc_theme_palettes,
 }
 
 
