@@ -110,4 +110,92 @@ class PinyinCandidateFilterTest {
         assertNull(res.selectedPinyin)
         assertEquals(2, res.filteredCandidates.size)
     }
+
+    @Test
+    fun singleKeyInputHidesPinyinPillsAndKeepsInitialHint() {
+        val state = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.LUANXU_17,
+            rawInput = "b",
+            preedit = "b",
+            realPinyinHint = "b",
+            candidates = listOf(
+                RimeCandidate("把", "ba"),
+                RimeCandidate("被", "bei"),
+                RimeCandidate("不", "bu"),
+                RimeCandidate("本", "ben")
+            )
+        )
+
+        val res = PinyinCandidateFilter.compute(state, selectedPinyin = "bu")
+        assertTrue(res.pinyinOptions.isEmpty())
+        assertNull(res.selectedPinyin)
+        assertEquals("b", res.displayHint)
+        assertEquals(4, res.filteredCandidates.size)
+    }
+
+    @Test
+    fun partialSelectionWithSingleRemainingKeyHidesPinyinPills() {
+        val state = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.LUANXU_17,
+            rawInput = "bdhbs",
+            preedit = "不好s",
+            realPinyinHint = "shi",
+            candidates = listOf(
+                RimeCandidate("是", "shi"),
+                RimeCandidate("说", "shuo"),
+                RimeCandidate("上", "shang")
+            )
+        )
+
+        val res = PinyinCandidateFilter.compute(state, selectedPinyin = null)
+        assertTrue(res.pinyinOptions.isEmpty())
+        assertNull(res.selectedPinyin)
+        assertEquals("shi", res.displayHint)
+    }
+
+    @Test
+    fun partialSelectionWithAmbiguousTwoKeyRemainderShowsPills() {
+        val state = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.LUANXU_17,
+            rawInput = "bdhbsm",
+            preedit = "不hb sm",
+            realPinyinHint = "hao shuo",
+            candidates = listOf(
+                RimeCandidate("好说", "hao shuo"),
+                RimeCandidate("好", "hao"),
+                RimeCandidate("跑", "pao")
+            )
+        )
+
+        val res = PinyinCandidateFilter.compute(state, selectedPinyin = "pao")
+        assertEquals(listOf("hao", "pao"), res.pinyinOptions)
+        assertEquals("pao", res.selectedPinyin)
+        assertEquals(listOf("跑"), res.filteredCandidates.map { it.candidate.text })
+    }
+
+    @Test
+    fun oddLengthBackspaceWithUnambiguousLeadHidesPillsAndKeepsSingleChars() {
+        val state = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.LUANXU_17,
+            rawInput = "bdhbs",
+            preedit = "bd hb s",
+            realPinyinHint = "bu hao shuo",
+            candidates = listOf(
+                RimeCandidate("不好说", "bu hao shuo"),
+                RimeCandidate("不好受", "bu hao shou"),
+                RimeCandidate("不好", "bu hao"),
+                RimeCandidate("不", "bu"),
+                RimeCandidate("部", "bu")
+            )
+        )
+
+        val res = PinyinCandidateFilter.compute(state, selectedPinyin = null)
+        assertTrue(res.pinyinOptions.isEmpty())
+        assertEquals("bu hao shuo", res.displayHint)
+        assertEquals(5, res.filteredCandidates.size)
+    }
 }

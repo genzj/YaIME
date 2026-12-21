@@ -138,5 +138,9 @@ speller:
     - xform/u$/D/
     # Normalize all 17 canonical key codes to lowercase
     - xlit/QWRTYUIOPSDFGHJKLZXCVBNM/qwrtyuiopsdfghjklzxcvbnm/
-    # Initial-only abbreviation (简拼)
-    - abbrev/^([a-z]).+$/$1/
+    # Note: Do NOT enable single-key `abbrev/^([a-z]).+$/$1/` here (matching upstream
+    # rime-ice double_pinyin schemas). Every Luanxu 17 syllable is strictly 2 keys;
+    # 1-key abbrev lets odd-length inputs (e.g. `bdhbsm` + BackSpace -> `bdhbs`)
+    # mis-segment interior keys as single-key initials (b+d+h+b+s), producing bogus
+    # leading syllable pills and flooding candidates with phrases so single chars disappear.
+    # Trailing incomplete keys are still completed by script_translator's default completion.

@@ -40,6 +40,20 @@ object PinyinCandidateFilter {
             )
         }
 
+        // Every Luanxu 17 syllable is strictly 2 keys; do not show disambiguation pills
+        // while only a single unconverted key remains (e.g. initial 'b'/'h' or partial
+        // selection remainder "不好s"), so the initial mapping hint remains visible.
+        val activeCode = (state.preedit.ifEmpty { state.rawInput })
+            .filter { it in 'a'..'z' || it in 'A'..'Z' }
+        if (activeCode.length < 2) {
+            return PinyinSelectorState(
+                pinyinOptions = emptyList(),
+                selectedPinyin = null,
+                filteredCandidates = allIndexed,
+                displayHint = state.realPinyinHint
+            )
+        }
+
         val distinctSyllables = LinkedHashSet<String>()
         for (cand in state.candidates) {
             val syl = leadingSyllable(cand.comment)
