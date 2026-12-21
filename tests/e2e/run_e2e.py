@@ -471,6 +471,59 @@ def sc_pinyin_disambiguation(d: AvdImeDriver) -> None:
     assert_true(st.text in ("难", "男", "南", "楠", "喃"), f"Bug #1: Selecting 'nan' for NR+NR should commit a 'nan' char, got {st.text!r}")
 
 
+def sc_lx17_multichar_backspace_syllables(d: AvdImeDriver) -> None:
+    """Regression test for GitHub Issue #1: multi-char Luanxu 17 BackSpace syllable & single-char candidates."""
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, height_portrait_dp=268)
+    s = d.open_harness(mode="text", clear=True)
+    cl, ct, cr, cb = d.candidate_bar_bounds(s)
+    expand_x = cr - int(22 * s.density)
+    expand_y = cb - int(17 * s.density)
+
+    # 1. Single initial key 'b' should show initial hint 'b' (no 16 b* disambiguation pills)
+    d.tap_key("luanxu17_uniform", "b", state=s, pause_s=0.25)
+    d.checkpoint("issue1_single_key_b")
+    d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.2)
+
+    # 2. Type bdhbsm (bu hao shuo), then press BackSpace once -> bdhbs
+    #    Must NOT show spurious b* syllable pills (bei/ben/bai/...) and MUST keep single chars (不/部/步/...)
+    d.tap_keys("luanxu17_uniform", ["b", "d", "h", "b", "s", "m"], state=s)
+    time.sleep(0.25)
+    d.checkpoint("issue1_bdhbsm_before_bs")
+
+    d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
+    d.checkpoint("issue1_bdhbs_after_bs")
+
+    # Open expanded candidate grid to visually confirm single chars (不, 部, 步, ...) are present
+    d.tap(expand_x, expand_y, pause_s=0.35)
+    d.checkpoint("issue1_bdhbs_expanded_single_chars")
+
+    # Collapse back and commit top candidate with Space -> 不好说
+    d.tap(expand_x, expand_y, pause_s=0.25)
+    d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "不好说", "Issue #1: bdhbsm + BackSpace + Space should commit '不好说'")
+
+    # 3. Ambiguous multi-char + BackSpace: hlsj (hai/pai + shi) -> BackSpace -> hls
+    #    Must show only ['hai', 'pai'] pills (not 35 h*/p* pills); tapping pill 1 switches to the alternate reading
+    d.clear_text()
+    d.tap_keys("luanxu17_uniform", ["h", "l", "s", "j"], state=s)
+    d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
+    d.checkpoint("issue1_hls_after_bs")
+    before_pill_text = d.query_state().text
+
+    pill_y = ct + int(12 * s.density)
+    d.tap(cl + int(82 * s.density), pill_y, pause_s=0.25)
+    d.checkpoint("issue1_hls_alt_pill_filtered")
+    d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
+    st = d.query_state()
+    hai_chars = ("还", "海", "孩", "害", "亥", "骇", "氦", "骸")
+    pai_chars = ("拍", "排", "派", "牌", "徘", "迫", "湃")
+    expected_alt = pai_chars if (before_pill_text and before_pill_text[0] in hai_chars) else hai_chars
+    assert_true(
+        len(st.text) >= 1 and st.text[0] in expected_alt,
+        f"Issue #1: Tapping alternate pill after hlsj+BackSpace (before={before_pill_text!r}) should commit alternate reading, got {st.text!r}",
+    )
+
+
 def sc_emoji_input(d: AvdImeDriver) -> None:
     """
     End-to-end verification of Emoji input:
@@ -622,6 +675,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "en_shift_capslock_led": sc_en_shift_capslock_led,
     "lx17_longpress_26_letters": sc_lx17_longpress_26_letters,
     "lx17_backspace_enter_space_switch": sc_lx17_backspace_enter_space_switch,
+    "lx17_multichar_backspace_syllables": sc_lx17_multichar_backspace_syllables,
 }
 
 

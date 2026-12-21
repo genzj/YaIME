@@ -19,6 +19,7 @@ CPP_VERIFIER = r"""
 #include <rime_api.h>
 #include <cstring>
 #include <iostream>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -28,6 +29,23 @@ struct TestCase {
     std::string expected_text;
     std::string expected_comment_substr;
 };
+
+struct OddLengthRegressionCase {
+    std::string label;
+    std::string keys;
+    int trailing_backspaces;
+    std::set<std::string> allowed_leading_syllables;
+    std::string required_single_char;
+    std::string expected_top_text;
+};
+
+int utf8_codepoint_count(const std::string& s) {
+    int count = 0;
+    for (unsigned char c : s) {
+        if ((c & 0xC0) != 0x80) count++;
+    }
+    return count;
+}
 
 int main(int argc, char** argv) {
     if (argc < 3) {
@@ -167,6 +185,76 @@ int main(int argc, char** argv) {
             for (const auto& p : top_preview) std::cerr << p << " ";
             std::cerr << "\n";
             failures++;
+        }
+    }
+
+    // Issue #1 regressions: odd-length / BackSpace multi-syllable Luanxu 17 inputs
+    // must NOT mis-segment interior keys into 1-key abbrevs (no spurious leading syllables
+    // and single-character candidates must remain available within top 150 candidates).
+    if (!api->select_schema(sid, "yaime_luanxu17")) {
+        std::cerr << "[FAIL] Could not select yaime_luanxu17 for regression suite\n";
+        failures++;
+    } else {
+        std::vector<OddLengthRegressionCase> regressions = {
+            {"bdhbsm + BackSpace (bdhbs)", "bdhbsm", 1, {"bu"}, "不", "不好说"},
+            {"ztgm + BackSpace (ztg)", "ztgm", 1, {"zhong"}, "中", "中国"},
+            {"hlsj + BackSpace (hls)", "hlsj", 1, {"hai", "pai"}, "还", "还是"},
+            {"njh (mid-typing ni/ri + h)", "njh", 0, {"ni", "ri"}, "你", ""},
+            {"mwn (mid-typing se/me + n)", "mwn", 0, {"se", "me"}, "色", ""},
+        };
+        for (const auto& rc : regressions) {
+            api->clear_composition(sid);
+            api->simulate_key_sequence(sid, rc.keys.c_str());
+            for (int i = 0; i < rc.trailing_backspaces; ++i) {
+                api->process_key(sid, 0xff08, 0);
+            }
+            RIME_STRUCT(RimeContext, ctx);
+            std::set<std::string> observed_leads;
+            std::string top_text;
+            bool found_single = false;
+            int single_count = 0;
+            int total = 0;
+            if (api->get_context(sid, &ctx)) {
+                RimeCandidateListIterator it;
+                if (api->candidate_list_begin(sid, &it)) {
+                    while (api->candidate_list_next(&it) && total < 150) {
+                        std::string text = it.candidate.text ? it.candidate.text : "";
+                        std::string comment = it.candidate.comment ? it.candidate.comment : "";
+                        if (total == 0) top_text = text;
+                        if (utf8_codepoint_count(text) == 1) {
+                            single_count++;
+                            if (text == rc.required_single_char) found_single = true;
+                        }
+                        auto sp = comment.find(' ');
+                        std::string lead = sp == std::string::npos ? comment : comment.substr(0, sp);
+                        if (!lead.empty()) observed_leads.insert(lead);
+                        total++;
+                    }
+                    api->candidate_list_end(&it);
+                }
+                api->free_context(&ctx);
+            }
+
+            bool leads_ok = !observed_leads.empty();
+            for (const auto& l : observed_leads) {
+                if (!rc.allowed_leading_syllables.count(l)) {
+                    leads_ok = false;
+                    break;
+                }
+            }
+            bool top_ok = rc.expected_top_text.empty() || top_text == rc.expected_top_text;
+            if (leads_ok && found_single && single_count > 0 && top_ok) {
+                std::cout << "[PASS] regression " << rc.label << " (total=" << total
+                          << ", single=" << single_count << ", top=" << top_text << ")\n";
+            } else {
+                std::cerr << "[FAIL] regression " << rc.label << ": top='" << top_text
+                          << "' single_count=" << single_count
+                          << " found_required_single(" << rc.required_single_char << ")=" << found_single
+                          << " observed_leads={";
+                for (const auto& l : observed_leads) std::cerr << l << " ";
+                std::cerr << "}\n";
+                failures++;
+            }
         }
     }
 
