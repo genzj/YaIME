@@ -29,6 +29,7 @@ object RimeNative {
     external fun nativeGetCommitText(sessionId: Long): String?
     external fun nativeSelectCandidate(sessionId: Long, index: Int): Boolean
     external fun nativeHighlightCandidate(sessionId: Long, index: Int): Boolean
+    external fun nativeDeleteCandidate(sessionId: Long, index: Int): Boolean
     external fun nativeSetOption(sessionId: Long, option: String, value: Boolean)
     external fun nativeGetOption(sessionId: Long, option: String): Boolean
     external fun nativeGetVersion(): String

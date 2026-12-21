@@ -70,3 +70,20 @@ data class RimeActionResult(
     val committedText: String?,
     val uiState: RimeUiState
 )
+
+enum class CandidateDeleteOutcome {
+    /** User-added word was completely removed from the candidate list and user dictionary. */
+    REMOVED,
+    /** Learned frequency boost for a built-in dictionary word was cleared (candidate demoted). */
+    DEMOTED,
+    /** Candidate is a built-in dictionary entry with no user-dict boost to remove. */
+    BUILTIN_UNCHANGED,
+    /** Deletion could not be executed (engine not ready or invalid candidate index). */
+    FAILED
+}
+
+data class RimeDeleteCandidateResult(
+    val deletedText: String,
+    val outcome: CandidateDeleteOutcome,
+    val uiState: RimeUiState
+)

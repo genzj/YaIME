@@ -467,16 +467,37 @@ class AvdImeDriver:
         self.shell("input", "motionevent", "UP", str(x), str(y))
         time.sleep(0.25)
 
-    def drag(self, x1: int, y1: int, x2: int, y2: int, steps: int = 6) -> None:
+    def drag(
+        self,
+        x1: int,
+        y1: int,
+        x2: int,
+        y2: int,
+        steps: int = 6,
+        hold_before_move_ms: int = 60,
+        on_after_hold: Optional[Callable[[], None]] = None,
+        on_mid_drag: Optional[Callable[[], None]] = None,
+        on_before_up: Optional[Callable[[], None]] = None,
+        pause_after_up_s: float = 0.35,
+    ) -> None:
         self.shell("input", "motionevent", "DOWN", str(x1), str(y1))
-        time.sleep(0.06)
+        if hold_before_move_ms > 0:
+            time.sleep(hold_before_move_ms / 1000.0)
+        if on_after_hold:
+            on_after_hold()
+        mid_step = max(1, steps // 2)
         for step in range(1, steps + 1):
             ix = int(round(x1 + (x2 - x1) * (step / steps)))
             iy = int(round(y1 + (y2 - y1) * (step / steps)))
             self.shell("input", "motionevent", "MOVE", str(ix), str(iy))
             time.sleep(0.05)
+            if step == mid_step and on_mid_drag:
+                on_mid_drag()
+        if on_before_up:
+            on_before_up()
         self.shell("input", "motionevent", "UP", str(x2), str(y2))
-        time.sleep(0.35)
+        if pause_after_up_s > 0:
+            time.sleep(pause_after_up_s)
 
     # --- Visual Checkpoints & Diagnostics ---
 

@@ -1,5 +1,6 @@
 package info.genzj.yaime.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -11,13 +12,18 @@ import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import info.genzj.yaime.keyboard.gesture.CandidateDeleteGestureConfig
+import info.genzj.yaime.keyboard.gesture.CandidateDeleteGestureTracker
+import info.genzj.yaime.keyboard.gesture.CandidateDragAction
 import info.genzj.yaime.rime.IndexedCandidate
 import info.genzj.yaime.rime.PinyinSelectorState
 import info.genzj.yaime.rime.RimeSchema
@@ -36,6 +42,7 @@ class CandidateBarView @JvmOverloads constructor(
 ) : FrameLayout(context, attrs, defStyleAttr) {
 
     var onCandidateClick: ((Int) -> Unit)? = null
+    var onCandidateDragDeleteListener: CandidateDragDeleteListener? = null
     var onPinyinOptionClick: ((String) -> Unit)? = null
     var onExpandToggle: (() -> Unit)? = null
     var onClearClick: (() -> Unit)? = null
@@ -65,7 +72,10 @@ class CandidateBarView @JvmOverloads constructor(
     private val dividerView: View
 
     private val pinyinAdapter = PinyinPillAdapter { syl -> onPinyinOptionClick?.invoke(syl) }
-    private val candidateAdapter = CandidateStripAdapter { origIdx -> onCandidateClick?.invoke(origIdx) }
+    private val candidateAdapter = CandidateStripAdapter(
+        onClick = { origIdx -> onCandidateClick?.invoke(origIdx) },
+        dragDeleteListenerProvider = { onCandidateDragDeleteListener }
+    )
     private var isExpanded = false
 
     init {
@@ -269,6 +279,14 @@ class CandidateBarView @JvmOverloads constructor(
     fun setExpanded(expanded: Boolean) {
         isExpanded = expanded
         expandButton.expanded = expanded
+    }
+
+    fun cancelActiveCandidateDrag() {
+        candidateAdapter.cancelActiveDrag()
+    }
+
+    fun setExternalDimmedCandidateIndex(originalIndex: Int?) {
+        candidateAdapter.setExternalDimmedOriginalIndex(originalIndex)
     }
 
     fun renderRimeState(state: RimeUiState, selectorState: PinyinSelectorState) {
@@ -508,17 +526,47 @@ class CandidateBarView @JvmOverloads constructor(
     }
 
     private class CandidateStripAdapter(
-        private val onClick: (Int) -> Unit
+        private val onClick: (Int) -> Unit,
+        private val dragDeleteListenerProvider: () -> CandidateDragDeleteListener?
     ) : RecyclerView.Adapter<CandidateStripAdapter.VH>() {
 
         var palette: KeyboardThemePalette = KeyboardThemePalette.LIGHT
         private var items: List<IndexedCandidate> = emptyList()
         private var highlightedPos: Int = 0
+        private var externalDimmedOriginalIndex: Int? = null
+        private var activeView: View? = null
+        private var activeTracker: CandidateDeleteGestureTracker? = null
+        private var activeLongPressRunnable: Runnable? = null
 
         fun submit(newItems: List<IndexedCandidate>, highlightedPosition: Int) {
+            cancelActiveDrag()
+            externalDimmedOriginalIndex = null
             items = newItems
             highlightedPos = highlightedPosition
             notifyDataSetChanged()
+        }
+
+        fun setExternalDimmedOriginalIndex(originalIndex: Int?) {
+            if (externalDimmedOriginalIndex == originalIndex) return
+            externalDimmedOriginalIndex = originalIndex
+            notifyDataSetChanged()
+        }
+
+        fun cancelActiveDrag() {
+            val view = activeView
+            val runnable = activeLongPressRunnable
+            if (view != null && runnable != null) {
+                view.removeCallbacks(runnable)
+            }
+            view?.alpha = 1f
+            view?.parent?.requestDisallowInterceptTouchEvent(false)
+            val action = activeTracker?.onCancel()
+            activeView = null
+            activeTracker = null
+            activeLongPressRunnable = null
+            if (action is CandidateDragAction.DragCancelled) {
+                dragDeleteListenerProvider()?.onCandidateDragCancelled()
+            }
         }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -535,18 +583,137 @@ class CandidateBarView @JvmOverloads constructor(
             return VH(tv)
         }
 
+        @SuppressLint("ClickableViewAccessibility")
         override fun onBindViewHolder(holder: VH, position: Int) {
             val item = items[position]
-            holder.textView.text = item.candidate.text
+            val tv = holder.textView
+            tv.alpha = if (externalDimmedOriginalIndex == item.originalIndex) 0.32f else 1f
+            tv.text = item.candidate.text
             val isTop = position == highlightedPos
-            holder.textView.setTextColor(if (isTop) palette.accentKeyFill else palette.primaryText)
-            holder.textView.typeface = if (isTop) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            holder.textView.setOnClickListener { onClick(item.originalIndex) }
+            tv.setTextColor(if (isTop) palette.accentKeyFill else palette.primaryText)
+            tv.typeface = if (isTop) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+
+            val d = tv.resources.displayMetrics.density
+            val touchSlop = ViewConfiguration.get(tv.context).scaledTouchSlop.toFloat().coerceAtLeast(6f * d)
+            val tracker = CandidateDeleteGestureTracker(
+                CandidateDeleteGestureConfig(
+                    touchSlopPx = touchSlop,
+                    // Guaranteed strictly < touchSlop * verticalDominanceRatio so upward drags engage
+                    // before horizontal RecyclerView can intercept slightly diagonal drags.
+                    immediateDragUpThresholdPx = touchSlop * 1.1f,
+                    verticalDominanceRatio = 1.25f,
+                    dropZoneDisarmHysteresisPx = 10f * d,
+                    allowImmediateUpDrag = true
+                )
+            )
+            val longPressRunnable = Runnable {
+                val listener = dragDeleteListenerProvider() ?: return@Runnable
+                val action = tracker.onLongPressTimeout(listener.getDropZoneArmRawY())
+                if (action is CandidateDragAction.DragStarted) {
+                    tv.parent?.requestDisallowInterceptTouchEvent(true)
+                    tv.alpha = 0.32f
+                    listener.onCandidateDragStarted(
+                        originalIndex = action.candidateIndex,
+                        candidateText = action.candidateText,
+                        rawX = action.rawX,
+                        rawY = action.rawY,
+                        isArmed = action.isArmed
+                    )
+                }
+            }
+
+            tv.setOnTouchListener { v, event ->
+                val listener = dragDeleteListenerProvider()
+                if (listener == null) {
+                    if (event.actionMasked == MotionEvent.ACTION_UP) {
+                        onClick(item.originalIndex)
+                    }
+                    return@setOnTouchListener true
+                }
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        cancelActiveDrag()
+                        activeView = v
+                        activeTracker = tracker
+                        activeLongPressRunnable = longPressRunnable
+                        tracker.onDown(item.originalIndex, item.candidate.text, event.rawX, event.rawY)
+                        v.postDelayed(longPressRunnable, LONG_PRESS_DRAG_TIMEOUT_MS)
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        when (val action = tracker.onMove(event.rawX, event.rawY, listener.getDropZoneArmRawY())) {
+                            CandidateDragAction.CancelPending -> {
+                                v.removeCallbacks(longPressRunnable)
+                            }
+                            is CandidateDragAction.DragStarted -> {
+                                v.removeCallbacks(longPressRunnable)
+                                v.parent?.requestDisallowInterceptTouchEvent(true)
+                                v.alpha = 0.32f
+                                listener.onCandidateDragStarted(
+                                    originalIndex = action.candidateIndex,
+                                    candidateText = action.candidateText,
+                                    rawX = action.rawX,
+                                    rawY = action.rawY,
+                                    isArmed = action.isArmed
+                                )
+                            }
+                            is CandidateDragAction.DragMoved -> {
+                                listener.onCandidateDragMoved(
+                                    rawX = action.rawX,
+                                    rawY = action.rawY,
+                                    isArmed = action.isArmed,
+                                    armedChanged = action.armedChanged
+                                )
+                            }
+                            else -> Unit
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        v.removeCallbacks(longPressRunnable)
+                        v.alpha = 1f
+                        v.parent?.requestDisallowInterceptTouchEvent(false)
+                        if (activeView === v) {
+                            activeView = null
+                            activeTracker = null
+                            activeLongPressRunnable = null
+                        }
+                        when (val action = tracker.onUp(event.rawX, event.rawY, listener.getDropZoneArmRawY())) {
+                            is CandidateDragAction.Tap -> onClick(action.candidateIndex)
+                            is CandidateDragAction.ConfirmDelete -> {
+                                listener.onCandidateDeleteConfirmed(action.candidateIndex, action.candidateText)
+                            }
+                            CandidateDragAction.DragCancelled -> listener.onCandidateDragCancelled()
+                            else -> Unit
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        v.removeCallbacks(longPressRunnable)
+                        v.alpha = 1f
+                        v.parent?.requestDisallowInterceptTouchEvent(false)
+                        if (activeView === v) {
+                            activeView = null
+                            activeTracker = null
+                            activeLongPressRunnable = null
+                        }
+                        if (tracker.onCancel() is CandidateDragAction.DragCancelled) {
+                            listener.onCandidateDragCancelled()
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
         }
 
         override fun getItemCount(): Int = items.size
 
         class VH(val textView: TextView) : RecyclerView.ViewHolder(textView)
+
+        companion object {
+            private const val LONG_PRESS_DRAG_TIMEOUT_MS = 260L
+        }
     }
 
     /**

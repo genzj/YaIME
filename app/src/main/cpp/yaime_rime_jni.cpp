@@ -282,6 +282,24 @@ Java_info_genzj_yaime_rime_RimeNative_nativeHighlightCandidate(
                : JNI_FALSE;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_info_genzj_yaime_rime_RimeNative_nativeDeleteCandidate(
+    JNIEnv* /*env*/,
+    jobject /*thiz*/,
+    jlong sessionId,
+    jint index
+) {
+    RimeApi* api = rime_get_api();
+    if (!api || !g_initialized || sessionId == 0L || index < 0) return JNI_FALSE;
+    if (!RIME_API_AVAILABLE(api, delete_candidate)) return JNI_FALSE;
+    return api->delete_candidate(
+               static_cast<RimeSessionId>(sessionId),
+               static_cast<size_t>(index)
+           )
+               ? JNI_TRUE
+               : JNI_FALSE;
+}
+
 JNIEXPORT void JNICALL
 Java_info_genzj_yaime_rime_RimeNative_nativeSetOption(
     JNIEnv* env,

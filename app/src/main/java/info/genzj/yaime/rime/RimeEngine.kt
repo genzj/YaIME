@@ -151,6 +151,36 @@ class RimeEngine(context: Context) {
         RimeActionResult(handled = ok, committedText = committed, uiState = state)
     }
 
+    suspend fun deleteCandidate(index: Int): RimeDeleteCandidateResult = withContext(rimeDispatcher) {
+        val beforeState = _uiState.value
+        if (!initialized || sessionId == 0L || index !in beforeState.candidates.indices) {
+            return@withContext RimeDeleteCandidateResult(
+                deletedText = "",
+                outcome = CandidateDeleteOutcome.FAILED,
+                uiState = beforeState
+            )
+        }
+        val beforeTexts = beforeState.candidates.map { it.text }
+        val targetText = beforeTexts[index]
+        val ok = RimeNative.nativeDeleteCandidate(sessionId, index)
+        val fetchLimit = beforeTexts.size.coerceAtLeast(DEFAULT_CANDIDATE_LIMIT)
+        val afterState = publishSnapshot(maxCandidates = fetchLimit)
+        val afterTexts = afterState.candidates.map { it.text }
+        val outcome = classifyDeleteOutcome(
+            nativeSucceeded = ok,
+            targetText = targetText,
+            targetIndex = index,
+            beforeTexts = beforeTexts,
+            afterTexts = afterTexts
+        )
+        Log.i(TAG, "deleteCandidate(idx=$index, text=$targetText) -> $outcome")
+        RimeDeleteCandidateResult(
+            deletedText = targetText,
+            outcome = outcome,
+            uiState = afterState
+        )
+    }
+
     suspend fun commitCurrentComposition(): String? = withContext(rimeDispatcher) {
         if (!initialized || sessionId == 0L) return@withContext null
         val committed = if (RimeNative.nativeCommitComposition(sessionId)) {
@@ -237,5 +267,21 @@ class RimeEngine(context: Context) {
         const val KEY_RETURN = 0xff0d
         const val KEY_ESCAPE = 0xff1b
         const val KEY_SPACE = 0x0020
+
+        internal fun classifyDeleteOutcome(
+            nativeSucceeded: Boolean,
+            targetText: String,
+            targetIndex: Int,
+            beforeTexts: List<String>,
+            afterTexts: List<String>
+        ): CandidateDeleteOutcome {
+            if (!nativeSucceeded || targetText.isEmpty()) return CandidateDeleteOutcome.FAILED
+            val newIndex = afterTexts.indexOf(targetText)
+            return when {
+                newIndex < 0 -> CandidateDeleteOutcome.REMOVED
+                newIndex != targetIndex || beforeTexts != afterTexts -> CandidateDeleteOutcome.DEMOTED
+                else -> CandidateDeleteOutcome.BUILTIN_UNCHANGED
+            }
+        }
     }
 }
