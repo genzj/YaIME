@@ -35,7 +35,9 @@ engine:
   translators:
     - table_translator
     - punct_translator
+    - echo_translator
   filters:
+    - lua_filter@*yaime_en_qwerty_filter
     - uniquifier
 
 speller:
@@ -43,6 +45,8 @@ speller:
   delimiter: " "
   algebra:
     - derive/^(.*)$/\L$1/
+    - derive/^([a-z])/\U$1/
+    - derive/^(.*)$/\U$1/
 
 translator:
   dictionary: melt_eng

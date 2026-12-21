@@ -72,8 +72,23 @@ int main(int argc, char** argv) {
         // English 9-key T9 checks
         {"yaime_en_t9", "43556", "hello", ""},
         {"yaime_en_t9", "96753", "world", ""},
-        // English 26-key QWERTY checks
+        // English 26-key QWERTY checks (in-dict, capitalized, ALL-CAPS, and OOV literal candidates)
         {"yaime_en_qwerty", "android", "android", ""},
+        {"yaime_en_qwerty", "Jacky", "Jacky", ""},
+        {"yaime_en_qwerty", "jacky", "jacky", ""},
+        {"yaime_en_qwerty", "asdfg", "asdfg", ""},
+        {"yaime_en_qwerty", "YaIME", "YaIME", ""},
+        {"yaime_en_qwerty", "hai", "hai", ""},
+        {"yaime_en_qwerty", "hai", "hail", ""},
+        {"yaime_en_qwerty", "Jacki", "Jacki", ""},
+        {"yaime_en_qwerty", "Jacki", "Jackie", ""},
+        {"yaime_en_qwerty", "a", "a", ""},
+        {"yaime_en_qwerty", "I", "I", ""},
+        {"yaime_en_qwerty", "Hello", "Hello", ""},
+        {"yaime_en_qwerty", "The", "The", ""},
+        {"yaime_en_qwerty", "WORLD", "WORLD", ""},
+        {"yaime_en_qwerty", "JS", "JavaScript", ""},
+        {"yaime_en_qwerty", "iPhone", "iPhone", ""},
     };
     // Fix pinyin test case: p(H)+in(S) + y(Y)+in(S) = hsys
     tests[8].keys = "hsys";
@@ -94,6 +109,7 @@ int main(int argc, char** argv) {
 
         RIME_STRUCT(RimeContext, ctx);
         bool found = false;
+        int matched_index = -1;
         std::string matched_comment;
         std::vector<std::string> top_preview;
         if (api->get_context(sid, &ctx)) {
@@ -110,6 +126,7 @@ int main(int argc, char** argv) {
                         if (tc.expected_comment_substr.empty() ||
                             comment.find(tc.expected_comment_substr) != std::string::npos) {
                             found = true;
+                            matched_index = count;
                             matched_comment = comment;
                             break;
                         }
@@ -119,6 +136,25 @@ int main(int argc, char** argv) {
                 api->candidate_list_end(&it);
             }
             api->free_context(&ctx);
+        }
+
+        if (found && tc.schema == "yaime_en_qwerty" && matched_index >= 0) {
+            bool selected = api->select_candidate(sid, static_cast<size_t>(matched_index));
+            RIME_STRUCT(RimeCommit, commit);
+            std::string committed;
+            if (api->get_commit(sid, &commit)) {
+                committed = commit.text ? commit.text : "";
+                api->free_commit(&commit);
+            }
+            const char* remaining = api->get_input(sid);
+            std::string rem = remaining ? remaining : "";
+            if (!selected || committed != tc.expected_text || !rem.empty()) {
+                std::cerr << "[FAIL] " << tc.schema << " '" << tc.keys
+                          << "' select_candidate(" << matched_index << ") -> selected=" << selected
+                          << " committed='" << committed << "' remaining='" << rem << "'\n";
+                failures++;
+                continue;
+            }
         }
 
         if (found) {

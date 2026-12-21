@@ -294,6 +294,51 @@ def sc_en_enter_backspace_space(d: AvdImeDriver) -> None:
     d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.25)
 
 
+def sc_en_oov_candidate_tap(d: AvdImeDriver) -> None:
+    """Verify out-of-dict and capitalized English words appear in the candidate strip and commit on tap."""
+    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", height_portrait_dp=268)
+    s = d.open_harness(mode="text", clear=True)
+    d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
+
+    cl, ct, cr, cb = d.candidate_bar_bounds(s)
+    cand_y = cb - int(17 * s.density)
+
+    # 1. Completely out-of-dict proper noun 'Jacky' -> candidate 0 is 'Jacky' -> tap commits 'Jacky '
+    d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.12)
+    d.tap_keys("en_qwerty26", ["j", "a", "c", "k", "y"], state=s)
+    time.sleep(0.25)
+    d.checkpoint("en_oov_jacky_candidate")
+    d.tap(cl + int(36 * s.density), cand_y, pause_s=0.25)
+    assert_eq(d.query_state().text, "Jacky ", "Tapping OOV candidate 'Jacky' must commit 'Jacky '")
+
+    # 2. Prefix OOV word 'hai' (has completions hail/hair/...) -> candidate 0 is 'hai' -> tap commits 'hai '
+    d.clear_text()
+    d.tap_keys("en_qwerty26", ["h", "a", "i"], state=s)
+    time.sleep(0.25)
+    d.checkpoint("en_oov_hai_candidate")
+    d.tap(cl + int(24 * s.density), cand_y, pause_s=0.25)
+    assert_eq(d.query_state().text, "hai ", "Tapping prefix OOV candidate 'hai' must commit 'hai '")
+
+    # 3. Capitalized dictionary word 'Hello' -> candidate 0 is 'Hello' -> tap commits 'Hello '
+    d.clear_text()
+    d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.12)
+    d.tap_keys("en_qwerty26", ["h", "e", "l", "l", "o"], state=s)
+    time.sleep(0.25)
+    d.checkpoint("en_cap_hello_candidate")
+    d.tap(cl + int(34 * s.density), cand_y, pause_s=0.25)
+    assert_eq(d.query_state().text, "Hello ", "Tapping capitalized candidate 'Hello' must commit 'Hello '")
+
+    # 4. Single-letter word 'I' -> candidate 0 is 'I' -> tap commits 'I '
+    d.clear_text()
+    d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.12)
+    d.tap_key("en_qwerty26", "i", state=s, pause_s=0.25)
+    d.tap(cl + int(16 * s.density), cand_y, pause_s=0.25)
+    assert_eq(d.query_state().text, "I ", "Tapping single-letter candidate 'I' must commit 'I '")
+
+    # Switch back to Luanxu 17
+    d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.25)
+
+
 def sc_en_shift_capslock_led(d: AvdImeDriver) -> None:
     """Regression test for Bug #4 (Shift single-cap, double-tap CapsLock, long-press CapsLock, LED)."""
     d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", height_portrait_dp=268)
@@ -426,6 +471,7 @@ def sc_pinyin_disambiguation(d: AvdImeDriver) -> None:
     assert_true(st.text in ("难", "男", "南", "楠", "喃"), f"Bug #1: Selecting 'nan' for NR+NR should commit a 'nan' char, got {st.text!r}")
 
 
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -437,6 +483,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "settings_and_editors": sc_settings_and_editors,
     "pinyin_disambiguation": sc_pinyin_disambiguation,
     "en_enter_backspace_space": sc_en_enter_backspace_space,
+    "en_oov_candidate_tap": sc_en_oov_candidate_tap,
     "en_shift_capslock_led": sc_en_shift_capslock_led,
     "lx17_longpress_26_letters": sc_lx17_longpress_26_letters,
     "lx17_backspace_enter_space_switch": sc_lx17_backspace_enter_space_switch,
