@@ -53,7 +53,7 @@ RimeTraits MakeTraits() {
     traits.user_data_dir = g_user_dir.c_str();
     traits.distribution_name = "YaIME";
     traits.distribution_code_name = "yaime";
-    traits.distribution_version = "0.1.0";
+    traits.distribution_version = "0.5.0";
     traits.app_name = "rime.yaime";
     traits.min_log_level = 1; // WARNING+
     traits.log_dir = g_log_dir.c_str();

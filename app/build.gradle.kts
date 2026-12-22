@@ -61,11 +61,11 @@ fun String.escapeForBuildConfig(): String =
 val baseVersionName = (findProperty("yaimeVersionName") as String?)
     ?.trim()
     ?.takeIf { it.isNotEmpty() }
-    ?: "0.1.0"
+    ?: "0.5.0"
 val baseVersionCode = (findProperty("yaimeVersionCode") as String?)
     ?.trim()
     ?.toIntOrNull()
-    ?: 1
+    ?: 20261221
 val isOfficialRelease = (findProperty("yaimeOfficialRelease") as String?)
     ?.equals("true", ignoreCase = true) == true
 val enableAbiSplits = (findProperty("yaimeEnableAbiSplits") as String?)
