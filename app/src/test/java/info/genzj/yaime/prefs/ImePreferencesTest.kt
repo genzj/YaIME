@@ -1,6 +1,11 @@
 package info.genzj.yaime.prefs
 
+import info.genzj.yaime.haptics.ClassicHapticDuration
+import info.genzj.yaime.haptics.HapticStrength
+import info.genzj.yaime.haptics.HapticTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ImePreferencesTest {
@@ -17,5 +22,25 @@ class ImePreferencesTest {
         assertEquals(ImePreferences.MIN_HEIGHT_LANDSCAPE_DP, ImePreferences.clampLandscapeHeight(80))
         assertEquals(ImePreferences.MAX_HEIGHT_LANDSCAPE_DP, ImePreferences.clampLandscapeHeight(500))
         assertEquals(196, ImePreferences.clampLandscapeHeight(196))
+    }
+
+    @Test
+    fun hapticEnumsParseSafelyWithFallbackDefaults() {
+        assertEquals(HapticStrength.MEDIUM, HapticStrength.fromName(null))
+        assertEquals(HapticStrength.MEDIUM, HapticStrength.fromName("UNKNOWN"))
+        assertEquals(HapticStrength.STRONG, HapticStrength.fromName("STRONG"))
+
+        assertEquals(HapticTheme.CRISP, HapticTheme.fromName(null))
+        assertEquals(HapticTheme.CRISP, HapticTheme.fromName("INVALID"))
+        assertEquals(HapticTheme.MECHANICAL, HapticTheme.fromName("MECHANICAL"))
+        assertEquals(HapticTheme.WOOD, HapticTheme.fromName("WOOD"))
+        assertEquals(HapticTheme.CLASSIC, HapticTheme.fromName("CLASSIC"))
+        assertTrue(HapticTheme.CLASSIC.supportsCustomDuration)
+        assertFalse(HapticTheme.MECHANICAL.supportsCustomDuration)
+
+        assertEquals(ClassicHapticDuration.MEDIUM, ClassicHapticDuration.fromName(null))
+        assertEquals(ClassicHapticDuration.MEDIUM, ClassicHapticDuration.fromName("NOPE"))
+        assertEquals(ClassicHapticDuration.SHORT, ClassicHapticDuration.fromName("SHORT"))
+        assertEquals(ClassicHapticDuration.LONG, ClassicHapticDuration.fromName("LONG"))
     }
 }

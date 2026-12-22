@@ -1025,6 +1025,78 @@ def sc_theme_palettes(d: AvdImeDriver) -> None:
     assert_eq(s_reset.theme_id, "default", "Theme should cleanly restore to 'default'")
 
 
+def sc_haptic_settings(d: AvdImeDriver) -> None:
+    """Verify HapticSettingsActivity, haptic themes, classic duration selector, live try-out pad, and persistence."""
+    d.set_night_mode(False)
+    d.set_pref(
+        theme_id="default",
+        haptic_enabled=True,
+        haptic_theme="CRISP",
+        haptic_strength="MEDIUM",
+        haptic_classic_duration="MEDIUM",
+    )
+    s = d.open_harness(mode="text", clear=True)
+    assert_eq(s.haptic_theme, "CRISP", "Default haptic theme should be CRISP")
+    assert_eq(s.haptic_strength, "MEDIUM", "Default haptic strength should be MEDIUM")
+
+    # 1. Open HapticSettingsActivity in Light mode (CRISP) and test the live try-out pad
+    d.open_haptic_settings()
+    d.checkpoint("haptic_studio_crisp_light")
+
+    # Tap the bottom-left try-out key ('拼') to verify instant ACTION_DOWN feedback status update
+    d.tap(int(s.screen_w * 0.16), int(s.screen_h * 0.855), pause_s=0.35)
+    d.checkpoint("haptic_studio_tryout_tap")
+
+    # Tap '连击试震' button near top-right of the bottom try-out panel
+    d.tap(int(s.screen_w * 0.84), int(s.screen_h * 0.795), pause_s=0.75)
+
+    # 2. Switch to CLASSIC + STRONG + LONG and verify conditional duration toggle renders cleanly
+    d.open_harness(mode="text", clear=True)
+    s_classic = d.set_pref(
+        haptic_theme="CLASSIC",
+        haptic_strength="STRONG",
+        haptic_classic_duration="LONG",
+    )
+    assert_eq(s_classic.haptic_theme, "CLASSIC", "Haptic theme should persist CLASSIC")
+    assert_eq(s_classic.haptic_strength, "STRONG", "Haptic strength should persist STRONG")
+    assert_eq(s_classic.haptic_classic_duration, "LONG", "Classic duration should persist LONG")
+
+    d.open_haptic_settings()
+    d.drag(s.screen_w // 2, int(s.screen_h * 0.65), s.screen_w // 2, int(s.screen_h * 0.30), steps=6, pause_after_up_s=0.35)
+    d.checkpoint("haptic_studio_classic_light")
+
+    # 3. Verify Dark mode with MECHANICAL theme + WOOD theme persistence and live IME typing
+    d.set_night_mode(True)
+    d.open_harness(mode="text", clear=True)
+    s_mech = d.set_pref(haptic_theme="MECHANICAL", haptic_strength="STRONG")
+    assert_eq(s_mech.haptic_theme, "MECHANICAL", "Haptic theme should persist MECHANICAL")
+    d.open_haptic_settings()
+    d.checkpoint("haptic_studio_mechanical_dark")
+
+    # Also verify SettingsActivity shows the updated Haptic card when scrolled down
+    d.open_settings()
+    d.drag(s.screen_w // 2, int(s.screen_h * 0.80), s.screen_w // 2, int(s.screen_h * 0.15), steps=8, pause_after_up_s=0.45)
+    d.drag(s.screen_w // 2, int(s.screen_h * 0.80), s.screen_w // 2, int(s.screen_h * 0.25), steps=8, pause_after_up_s=0.45)
+    d.checkpoint("haptic_card_in_settings_dark")
+
+    # Verify WOOD theme + typing on live IME executes smoothly with zero crashes
+    d.set_night_mode(False)
+    s_wood = d.open_harness(mode="text", clear=True)
+    s_wood = d.set_pref(haptic_theme="WOOD", haptic_strength="LIGHT")
+    assert_eq(s_wood.haptic_theme, "WOOD", "Haptic theme should persist WOOD")
+    assert_eq(s_wood.haptic_strength, "LIGHT", "Haptic strength should persist LIGHT")
+    d.tap_keys("luanxu17_uniform", ["m", "w", "space"], state=s_wood)
+    assert_true(len(d.query_state().text.strip()) >= 1, "Typing with WOOD haptic theme should commit text cleanly")
+
+    # Restore clean defaults
+    d.set_pref(
+        haptic_enabled=True,
+        haptic_theme="CRISP",
+        haptic_strength="MEDIUM",
+        haptic_classic_duration="MEDIUM",
+    )
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -1045,6 +1117,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "lx17_composing_ui_feedback": sc_lx17_composing_ui_feedback,
     "candidate_drag_delete": sc_candidate_drag_delete,
     "theme_palettes": sc_theme_palettes,
+    "haptic_settings": sc_haptic_settings,
 }
 
 

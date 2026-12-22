@@ -22,10 +22,14 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import info.genzj.yaime.haptics.ClassicHapticDuration
+import info.genzj.yaime.haptics.HapticStrength
+import info.genzj.yaime.haptics.HapticTheme
 import info.genzj.yaime.keyboard.emoji.EmojiFrequencyStore
 import info.genzj.yaime.keyboard.model.EnglishLayoutMode
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.prefs.ImePreferences
+import info.genzj.yaime.settings.HapticSettingsActivity
 import info.genzj.yaime.settings.HeightPreviewActivity
 import info.genzj.yaime.settings.ThemeSettingsActivity
 import org.json.JSONObject
@@ -90,6 +94,10 @@ class ImeTestHarnessActivity : AppCompatActivity() {
                         )
                     }
                     startActivity(launch)
+                    setResultData(buildStateJson().toString())
+                }
+                ACTION_OPEN_HAPTIC_SETTINGS -> {
+                    startActivity(Intent(this@ImeTestHarnessActivity, HapticSettingsActivity::class.java))
                     setResultData(buildStateJson().toString())
                 }
             }
@@ -164,6 +172,7 @@ class ImeTestHarnessActivity : AppCompatActivity() {
             addAction(ACTION_SET_PREF)
             addAction(ACTION_OPEN_HEIGHT_PREVIEW)
             addAction(ACTION_OPEN_THEME_SETTINGS)
+            addAction(ACTION_OPEN_HAPTIC_SETTINGS)
         }
         ContextCompat.registerReceiver(this, controlReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
     }
@@ -243,6 +252,15 @@ class ImeTestHarnessActivity : AppCompatActivity() {
         if (intent.hasExtra("haptic_enabled")) {
             preferences.setHapticEnabled(intent.getBooleanExtra("haptic_enabled", true))
         }
+        intent.getStringExtra("haptic_strength")?.let { raw ->
+            preferences.setHapticStrength(HapticStrength.fromName(raw))
+        }
+        intent.getStringExtra("haptic_theme")?.let { raw ->
+            preferences.setHapticTheme(HapticTheme.fromName(raw))
+        }
+        intent.getStringExtra("haptic_classic_duration")?.let { raw ->
+            preferences.setHapticClassicDuration(ClassicHapticDuration.fromName(raw))
+        }
         if (intent.getBooleanExtra("reset_emoji_freq", false)) {
             EmojiFrequencyStore(this).clear()
         }
@@ -287,6 +305,10 @@ class ImeTestHarnessActivity : AppCompatActivity() {
             put("englishMode", s.englishMode.name)
             put("heightPortraitDp", s.keyboardHeightPortraitDp)
             put("themeId", s.themeId)
+            put("hapticEnabled", s.hapticEnabled)
+            put("hapticStrength", s.hapticStrength.name)
+            put("hapticTheme", s.hapticTheme.name)
+            put("hapticClassicDuration", s.hapticClassicDuration.name)
         }
     }
 
@@ -298,5 +320,6 @@ class ImeTestHarnessActivity : AppCompatActivity() {
         const val ACTION_SET_PREF = "info.genzj.yaime.debug.ACTION_SET_PREF"
         const val ACTION_OPEN_HEIGHT_PREVIEW = "info.genzj.yaime.debug.ACTION_OPEN_HEIGHT_PREVIEW"
         const val ACTION_OPEN_THEME_SETTINGS = "info.genzj.yaime.debug.ACTION_OPEN_THEME_SETTINGS"
+        const val ACTION_OPEN_HAPTIC_SETTINGS = "info.genzj.yaime.debug.ACTION_OPEN_HAPTIC_SETTINGS"
     }
 }

@@ -57,6 +57,14 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var themeVariantBadge: TextView
     private lateinit var themeSwatchStrip: LinearLayout
     private lateinit var heightSummaryText: TextView
+    private lateinit var hapticSwitch: MaterialSwitch
+    private lateinit var hapticThemeSummaryText: TextView
+    private lateinit var hapticThemeBadge: TextView
+    private lateinit var hapticGroup: MaterialButtonToggleGroup
+    private lateinit var btnHapticLight: MaterialButton
+    private lateinit var btnHapticMed: MaterialButton
+    private lateinit var btnHapticStrong: MaterialButton
+    private var isSyncingHapticUi: Boolean = false
     private lateinit var aboutVersionText: TextView
     private lateinit var aboutBuildBadge: TextView
     private lateinit var aboutDetailsText: TextView
@@ -137,8 +145,7 @@ class SettingsActivity : AppCompatActivity() {
         setupCard.addView(setupButtons)
 
         val current = preferences.current()
-        hapticController.enabled = current.hapticEnabled
-        hapticController.strength = current.hapticStrength
+        hapticController.applySettings(current)
 
         // --- 2. Appearance & Theme Card ---
         val themeCard = makeSectionCard(content, "外观主题")
@@ -296,59 +303,89 @@ class SettingsActivity : AppCompatActivity() {
 
         // --- 6. Haptic Feedback ---
         val hapticCard = makeSectionCard(content, "触感反馈")
-        val hapticSwitch = MaterialSwitch(this).apply {
+        hapticSwitch = MaterialSwitch(this).apply {
             text = "启用按键振动反馈"
             isChecked = current.hapticEnabled
             setOnCheckedChangeListener { _, isChecked ->
+                if (isSyncingHapticUi) return@setOnCheckedChangeListener
                 preferences.setHapticEnabled(isChecked)
-                hapticController.enabled = isChecked
-                if (isChecked) hapticController.perform(HapticEvent.KEY_MODIFIER)
+                hapticController.applySettings(preferences.current())
+                if (isChecked) hapticController.performPreview(HapticEvent.KEY_MODIFIER)
+                refreshHapticSummary()
             }
         }
         switches.add(hapticSwitch)
         hapticCard.addView(hapticSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(8)
+            bottomMargin = dp(6)
         })
 
-        val hapticGroup = MaterialButtonToggleGroup(this).apply {
+        val hapticHeadline = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
+        }
+        hapticThemeSummaryText = TextView(this).apply {
+            textSize = 14f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        primaryTexts.add(hapticThemeSummaryText)
+        hapticThemeBadge = TextView(this).apply {
+            textSize = 11.5f
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+        }
+        hapticHeadline.addView(
+            hapticThemeSummaryText,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(8)
+            }
+        )
+        hapticHeadline.addView(
+            hapticThemeBadge,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+        hapticCard.addView(hapticHeadline)
+
+        hapticGroup = MaterialButtonToggleGroup(this).apply {
             isSingleSelection = true
             isSelectionRequired = true
         }
-        val btnLight = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            id = View.generateViewId()
-            text = "轻"
-        }
-        val btnMed = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            id = View.generateViewId()
-            text = "中"
-        }
-        val btnStrong = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            id = View.generateViewId()
-            text = "强"
-        }
-        hapticGroup.addView(btnLight, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        hapticGroup.addView(btnMed, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        hapticGroup.addView(btnStrong, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        fun makeQuickStrengthBtn(strength: HapticStrength): MaterialButton =
+            MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                id = View.generateViewId()
+                text = strength.displayName
+                setOnClickListener {
+                    preferences.setHapticStrength(strength)
+                    hapticController.applySettings(preferences.current())
+                    hapticController.performPreview(HapticEvent.KEY_TAP)
+                    refreshHapticSummary()
+                }
+            }
+        btnHapticLight = makeQuickStrengthBtn(HapticStrength.LIGHT)
+        btnHapticMed = makeQuickStrengthBtn(HapticStrength.MEDIUM)
+        btnHapticStrong = makeQuickStrengthBtn(HapticStrength.STRONG)
+        hapticGroup.addView(btnHapticLight, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        hapticGroup.addView(btnHapticMed, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        hapticGroup.addView(btnHapticStrong, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         hapticGroup.check(
             when (current.hapticStrength) {
-                HapticStrength.LIGHT -> btnLight.id
-                HapticStrength.MEDIUM -> btnMed.id
-                HapticStrength.STRONG -> btnStrong.id
+                HapticStrength.LIGHT -> btnHapticLight.id
+                HapticStrength.MEDIUM -> btnHapticMed.id
+                HapticStrength.STRONG -> btnHapticStrong.id
             }
         )
-        hapticGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
-            val str = when (checkedId) {
-                btnLight.id -> HapticStrength.LIGHT
-                btnStrong.id -> HapticStrength.STRONG
-                else -> HapticStrength.MEDIUM
-            }
-            preferences.setHapticStrength(str)
-            hapticController.strength = str
-            hapticController.perform(HapticEvent.KEY_TAP)
-        }
         toggleGroups.add(hapticGroup)
-        hapticCard.addView(hapticGroup, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        hapticCard.addView(hapticGroup, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(10)
+        })
+
+        val openHapticStudioBtn = MaterialButton(this).apply {
+            text = "选择触感主题并即刻体验"
+            setOnClickListener {
+                startActivity(Intent(this@SettingsActivity, HapticSettingsActivity::class.java))
+            }
+        }
+        filledButtons.add(openHapticStudioBtn)
+        hapticCard.addView(openHapticStudioBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // --- 7. RIME Engine & Rime-ICE Info ---
         val rimeCard = makeSectionCard(content, "RIME 引擎与雾凇词库")
@@ -465,6 +502,7 @@ class SettingsActivity : AppCompatActivity() {
         rootView.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(rootView)
 
+        refreshHapticSummary()
         applyCurrentTheme()
     }
 
@@ -503,6 +541,7 @@ class SettingsActivity : AppCompatActivity() {
         themeSummaryText.text = spec.displayName
         themeVariantBadge.text = "${spec.variantLabel(isDark)} · ${if (isDark) "深色" else "浅色"}"
         SettingsThemeStyler.styleBadgePill(themeVariantBadge, palette, accent = false)
+        SettingsThemeStyler.styleBadgePill(hapticThemeBadge, palette, accent = false)
         SettingsThemeStyler.styleBadgePill(
             aboutBuildBadge,
             palette,
@@ -531,6 +570,31 @@ class SettingsActivity : AppCompatActivity() {
 
         val s = preferences.current()
         heightSummaryText.text = "竖屏：${s.keyboardHeightPortraitDp} dp · 横屏：${s.keyboardHeightLandscapeDp} dp"
+        hapticController.applySettings(s)
+        isSyncingHapticUi = true
+        hapticSwitch.isChecked = s.hapticEnabled
+        hapticGroup.check(
+            when (s.hapticStrength) {
+                HapticStrength.LIGHT -> btnHapticLight.id
+                HapticStrength.MEDIUM -> btnHapticMed.id
+                HapticStrength.STRONG -> btnHapticStrong.id
+            }
+        )
+        isSyncingHapticUi = false
+        refreshHapticSummary()
+    }
+
+    private fun refreshHapticSummary() {
+        val s = preferences.current()
+        hapticThemeSummaryText.text = "当前主题：${s.hapticTheme.displayName}"
+        hapticThemeBadge.text = buildString {
+            if (!s.hapticEnabled) append("已关闭 · ")
+            append(s.hapticTheme.badgeLabel)
+            if (s.hapticTheme.supportsCustomDuration) {
+                append(" · ")
+                append(s.hapticClassicDuration.shortLabel)
+            }
+        }
     }
 
     private fun makeSectionCard(parent: LinearLayout, title: String): LinearLayout {

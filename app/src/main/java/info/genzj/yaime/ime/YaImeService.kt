@@ -407,6 +407,7 @@ class YaImeService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        hapticController.applySettings(preferences.current())
         applyThemePalette()
         setCandidateExpanded(false)
         setInlineResizeMode(false)
@@ -509,8 +510,7 @@ class YaImeService : InputMethodService() {
     }
 
     private fun applySettings(settings: ImeSettings) {
-        hapticController.enabled = settings.hapticEnabled
-        hapticController.strength = settings.hapticStrength
+        hapticController.applySettings(settings)
         applyThemePalette(settings)
         updateDeckHeight(currentConfiguredHeightDp(settings))
         syncRimeSchemaForCurrentMode()

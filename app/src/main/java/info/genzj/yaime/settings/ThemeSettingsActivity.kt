@@ -113,8 +113,7 @@ class ThemeSettingsActivity : AppCompatActivity() {
         preferences = ImePreferences(this)
         val settings = preferences.current()
         hapticController = HapticController(this).apply {
-            enabled = settings.hapticEnabled
-            strength = settings.hapticStrength
+            applySettings(settings)
         }
 
         selectedThemeId = settings.themeId
