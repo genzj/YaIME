@@ -60,7 +60,7 @@ class CandidateBarView @JvmOverloads constructor(
     private val brandTitleText: TextView
     private val modeBadgeText: TextView
     private val statusText: TextView
-    private val dismissButton: TextView
+    private val dismissButton: ChevronView
 
     private val composingContainer: LinearLayout
     private val confirmedPrefixText: TextView
@@ -99,7 +99,7 @@ class CandidateBarView @JvmOverloads constructor(
         idleToolbar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), 0, dp(8), 0)
+            setPadding(dp(10), 0, 0, 0)
         }
 
         brandTitleText = TextView(context).apply {
@@ -126,12 +126,27 @@ class CandidateBarView @JvmOverloads constructor(
             maxLines = 1
         }
 
-        dismissButton = makeToolbarButton("⌄") { onDismissClick?.invoke() }
+        dismissButton = ChevronView(
+            context = context,
+            halfWidthDp = DISMISS_CHEVRON_HALF_W_DP,
+            halfHeightDp = DISMISS_CHEVRON_HALF_H_DP,
+            strokeWidthDp = DISMISS_CHEVRON_STROKE_DP
+        ).apply {
+            strokeColor = palette.primaryText
+            pressedFillColor = palette.punctStripPressed
+            contentDescription = "隐藏键盘"
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onDismissClick?.invoke() }
+        }
 
         idleToolbar.addView(brandTitleText, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         idleToolbar.addView(modeBadgeText, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         idleToolbar.addView(statusText, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        idleToolbar.addView(dismissButton, LinearLayout.LayoutParams(dp(42), LayoutParams.MATCH_PARENT))
+        idleToolbar.addView(
+            dismissButton,
+            LinearLayout.LayoutParams(dp(DISMISS_BUTTON_WIDTH_DP), LayoutParams.MATCH_PARENT)
+        )
 
         // --- Composing Bar (Pinyin selector / hint row + Candidates row) ---
         composingContainer = LinearLayout(context).apply {
@@ -328,7 +343,8 @@ class CandidateBarView @JvmOverloads constructor(
         modeBadgeText.setTextColor(palette.secondaryText)
         modeBadgeText.background = makeModeBadgeBackground()
         statusText.setTextColor(palette.hintText)
-        dismissButton.setTextColor(palette.secondaryText)
+        dismissButton.strokeColor = palette.primaryText
+        dismissButton.pressedFillColor = palette.punctStripPressed
         confirmedPrefixText.setTextColor(palette.primaryText)
         confirmedPrefixText.background = makeConfirmedPrefixBackground()
         pillTailDivider.setBackgroundColor(pillDividerColor())
@@ -545,17 +561,6 @@ class CandidateBarView @JvmOverloads constructor(
             cornerRadius = dp(10).toFloat()
             setColor(palette.normalKeyFill)
             setStroke((1f * density).toInt().coerceAtLeast(1), strokeColor)
-        }
-    }
-
-    private fun makeToolbarButton(label: String, onClick: () -> Unit): TextView {
-        return TextView(context).apply {
-            text = label
-            gravity = Gravity.CENTER
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-            setTextColor(palette.secondaryText)
-            setPadding(dp(8), 0, dp(8), 0)
-            setOnClickListener { onClick() }
         }
     }
 
@@ -900,17 +905,26 @@ class CandidateBarView @JvmOverloads constructor(
     }
 
     /**
-     * Crisp, optically centered chevron for the expand/collapse candidate grid button,
-     * avoiding Unicode glyph baseline droop (`U+2304`).
+     * Crisp, optically centered chevron for the idle toolbar dismiss button and the
+     * expand/collapse candidate grid button, avoiding Unicode glyph baseline droop (`U+2304`).
      */
-    private class ChevronView(context: Context) : View(context) {
+    private class ChevronView(
+        context: Context,
+        private val halfWidthDp: Float = 5.5f,
+        private val halfHeightDp: Float = 3.0f,
+        private val strokeWidthDp: Float = 1.8f
+    ) : View(context) {
         private val density = resources.displayMetrics.density
         private val path = Path()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1.8f * density
+            strokeWidth = strokeWidthDp * density
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
+        }
+        private val pressedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.TRANSPARENT
         }
 
         var strokeColor: Int = Color.BLACK
@@ -920,18 +934,36 @@ class CandidateBarView @JvmOverloads constructor(
                 invalidate()
             }
 
+        var pressedFillColor: Int = Color.TRANSPARENT
+            set(value) {
+                field = value
+                pressedPaint.color = value
+                invalidate()
+            }
+
         var expanded: Boolean = false
             set(value) {
                 field = value
                 invalidate()
             }
 
+        override fun drawableStateChanged() {
+            super.drawableStateChanged()
+            if (pressedFillColor != Color.TRANSPARENT) {
+                invalidate()
+            }
+        }
+
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val cx = width * 0.5f
             val cy = height * 0.5f
-            val halfW = 5.5f * density
-            val halfH = 3.0f * density
+            if (isPressed && pressedFillColor != Color.TRANSPARENT) {
+                val radius = (minOf(width, height) * 0.5f - 6f * density).coerceAtLeast(14f * density)
+                canvas.drawCircle(cx, cy, radius, pressedPaint)
+            }
+            val halfW = halfWidthDp * density
+            val halfH = halfHeightDp * density
             path.reset()
             if (expanded) {
                 path.moveTo(cx - halfW, cy + halfH)
@@ -978,5 +1010,9 @@ class CandidateBarView @JvmOverloads constructor(
 
     companion object {
         const val BAR_HEIGHT_DP = 58
+        const val DISMISS_BUTTON_WIDTH_DP = 48
+        private const val DISMISS_CHEVRON_HALF_W_DP = 6.5f
+        private const val DISMISS_CHEVRON_HALF_H_DP = 3.5f
+        private const val DISMISS_CHEVRON_STROKE_DP = 2.0f
     }
 }

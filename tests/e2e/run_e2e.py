@@ -1627,6 +1627,65 @@ def sc_lang_key_shortcuts(d: AvdImeDriver) -> None:
     d.set_night_mode(False)
 
 
+def sc_dismiss_button(d: AvdImeDriver) -> None:
+    """Issue #10: Crisp Canvas-drawn idle toolbar dismiss chevron, vertical centering, 48dp hit target, and Light/Dark themes."""
+    d.set_night_mode(False)
+    d.set_pref(
+        grid_style="UNIFORM_6COL",
+        finals_hint=True,
+        english_mode="QWERTY_26",
+        height_portrait_dp=268,
+        theme_id="default",
+    )
+    s = d.open_harness(mode="text", clear=True)
+    assert_true(s.ime_visible, "IME must be visible before tapping dismiss button (light)")
+    d.checkpoint("issue10_01_dismiss_light_default")
+
+    # 1. Tap center of 48dp dismiss button hotzone in Light mode -> IME hides cleanly
+    _, ct, cr, cb = d.candidate_bar_bounds(s)
+    dismiss_x = cr - int(24 * s.density)
+    dismiss_y = (ct + cb) // 2
+    d.tap(dismiss_x, dismiss_y, pause_s=0.45)
+    s_hidden = d.query_state()
+    assert_true(
+        not s_hidden.ime_visible and s_hidden.ime_inset_px == 0,
+        f"Tapping dismiss button in light mode must hide IME (visible={s_hidden.ime_visible}, inset={s_hidden.ime_inset_px})",
+    )
+    d.checkpoint("issue10_02_dismiss_hidden_light")
+
+    # 2. Switch to Dark mode (default theme), re-show IME, inspect chevron & tap within 48dp hit target
+    d.set_night_mode(True)
+    s_dark = d.open_harness(mode="text", clear=True)
+    assert_true(s_dark.ime_visible, "IME must be visible in dark mode before tapping dismiss button")
+    d.checkpoint("issue10_03_dismiss_dark_default")
+
+    _, ct_d, cr_d, cb_d = d.candidate_bar_bounds(s_dark)
+    d.tap(cr_d - int(12 * s_dark.density), (ct_d + cb_d) // 2, pause_s=0.45)
+    s_dark_hidden = d.query_state()
+    assert_true(
+        not s_dark_hidden.ime_visible and s_dark_hidden.ime_inset_px == 0,
+        f"Tapping dismiss button hotzone in dark mode must hide IME (visible={s_dark_hidden.ime_visible}, inset={s_dark_hidden.ime_inset_px})",
+    )
+
+    # 3. Verify theme palette updates dismiss chevron cleanly on non-default theme (Solarized Dark)
+    d.set_pref(theme_id="solarized")
+    s_sol = d.open_harness(mode="text", clear=True)
+    assert_true(s_sol.ime_visible, "IME must be visible for Solarized Dark theme check")
+    d.checkpoint("issue10_04_dismiss_dark_solarized")
+
+    _, ct_s, cr_s, cb_s = d.candidate_bar_bounds(s_sol)
+    d.tap(cr_s - int(24 * s_sol.density), (ct_s + cb_s) // 2, pause_s=0.45)
+    s_sol_hidden = d.query_state()
+    assert_true(
+        not s_sol_hidden.ime_visible and s_sol_hidden.ime_inset_px == 0,
+        f"Tapping dismiss button in Solarized Dark must hide IME (visible={s_sol_hidden.ime_visible}, inset={s_sol_hidden.ime_inset_px})",
+    )
+
+    # Restore clean defaults
+    d.set_pref(theme_id="default")
+    d.set_night_mode(False)
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -1652,6 +1711,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "settings_single_back": sc_settings_single_back,
     "clipboard": sc_clipboard,
     "lang_key_shortcuts": sc_lang_key_shortcuts,
+    "dismiss_button": sc_dismiss_button,
 }
 
 
