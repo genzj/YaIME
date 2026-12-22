@@ -3,6 +3,7 @@ package info.genzj.yaime.ui
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.AttributeSet
@@ -37,6 +38,7 @@ class KeyPopupOverlayView @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
     private val rect = RectF()
     private val cellRect = RectF()
+    private val textBounds = Rect()
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -114,8 +116,7 @@ class KeyPopupOverlayView @JvmOverloads constructor(
                 if (measured > maxTextW && measured > 0f) {
                     textPaint.textSize = baseTextSize * (maxTextW / measured)
                 }
-                val baseline = cellRect.centerY() - (textPaint.descent() + textPaint.ascent()) * 0.5f
-                canvas.drawText(opt.label, cellRect.centerX(), baseline, textPaint)
+                drawOpticallyCenteredText(canvas, opt.label, cellRect.centerX(), cellRect.centerY())
             }
             return
         }
@@ -148,7 +149,34 @@ class KeyPopupOverlayView @JvmOverloads constructor(
 
         textPaint.textSize = (if (label.length > 2) 15f else 20f) * density
         textPaint.color = if (isFlicking) pal.popupSelectedText else pal.primaryText
-        val baseline = rect.centerY() - (textPaint.descent() + textPaint.ascent()) * 0.5f
-        canvas.drawText(label, rect.centerX(), baseline, textPaint)
+        drawOpticallyCenteredText(canvas, label, rect.centerX(), rect.centerY())
+    }
+
+    private fun drawOpticallyCenteredText(canvas: Canvas, text: String, centerX: Float, centerY: Float) {
+        val useOptical = KeyLabelTypography.isFullwidthPunctuation(text)
+        if (!useOptical) {
+            val baseline = centerY - (textPaint.descent() + textPaint.ascent()) * 0.5f
+            canvas.drawText(text, centerX, baseline, textPaint)
+            return
+        }
+        val advance = textPaint.measureText(text)
+        textPaint.getTextBounds(text, 0, text.length, textBounds)
+        val drawX = KeyLabelTypography.computeOpticalCenterX(
+            targetCenterX = centerX,
+            advanceWidth = advance,
+            boundsLeft = textBounds.left.toFloat(),
+            boundsRight = textBounds.right.toFloat()
+        )
+        val baseline = KeyLabelTypography.computeOpticalBaselineY(
+            targetCenterY = centerY,
+            boundsTop = textBounds.top.toFloat(),
+            boundsBottom = textBounds.bottom.toFloat(),
+            fontAscent = textPaint.ascent(),
+            fontDescent = textPaint.descent(),
+            useInkVerticalCenter = true,
+            isUnderscore = false,
+            textSizePx = textPaint.textSize
+        )
+        canvas.drawText(text, drawX, baseline, textPaint)
     }
 }

@@ -48,11 +48,11 @@ object Luanxu17Layouts {
     )
 
     private val ROW2_DEFS = listOf(
-        LxKeyDef("l", "L", 'l', "ai ue", "6", KeyAction.CommitText("6"), "…", KeyAction.CommitText("……"),
+        LxKeyDef("l", "L", 'l', "ai ue", "6", KeyAction.CommitText("6"), "……", KeyAction.CommitText("……"),
             listOf(opt("l"), opt("L"), opt("6"), opt("……"), opt("·"))),
         LxKeyDef("d", "D", 'd', "u", "7", KeyAction.CommitText("7"), "_", KeyAction.CommitText("_"),
             listOf(opt("d"), opt("u"), opt("D"), opt("U"), opt("7"), opt("_"))),
-        LxKeyDef("y", "Y", 'y', "eng ing", "8", KeyAction.CommitText("8"), "—", KeyAction.CommitText("——"),
+        LxKeyDef("y", "Y", 'y', "eng ing", "8", KeyAction.CommitText("8"), "——", KeyAction.CommitText("——"),
             listOf(opt("y"), opt("Y"), opt("8"), opt("——"), opt("#"))),
         LxKeyDef("wz", "WZ", 'w', "e", "9", KeyAction.CommitText("9"), "=", KeyAction.CommitText("="),
             listOf(opt("w"), opt("z"), opt("e"), opt("W"), opt("Z"), opt("E"), opt("9"), opt("="))),

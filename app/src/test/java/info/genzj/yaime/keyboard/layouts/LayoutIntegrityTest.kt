@@ -197,6 +197,29 @@ class LayoutIntegrityTest {
         assertEquals(LanguageKeyFactory.OPTION_HEIGHT_RESIZE_ACTIVE_LABEL, activeEn.longPressOptions[1].label)
     }
 
+    @Test
+    fun luanxu17FlickDownHintsMatchCommittedEllipsisEmDashAndDistinctUnderscore() {
+        val layouts = listOf(
+            Luanxu17Layouts.buildUniform6Col(showFinalsHint = true),
+            Luanxu17Layouts.buildSplit3x3(showFinalsHint = true)
+        )
+        for (layout in layouts) {
+            val lKey = layout.keys.first { it.id.endsWith("_l") }
+            val dKey = layout.keys.first { it.id.endsWith("_d") }
+            val yKey = layout.keys.first { it.id.endsWith("_y") }
+            val tKey = layout.keys.first { it.id.endsWith("_t") }
+
+            assertEquals("……", lKey.flickDownLabel)
+            assertEquals(KeyAction.CommitText("……"), lKey.flickDownAction)
+            assertEquals("_", dKey.flickDownLabel)
+            assertEquals(KeyAction.CommitText("_"), dKey.flickDownAction)
+            assertEquals("——", yKey.flickDownLabel)
+            assertEquals(KeyAction.CommitText("——"), yKey.flickDownAction)
+            assertTrue(dKey.flickDownLabel != yKey.flickDownLabel)
+            assertEquals("！", tKey.flickUpLabel)
+        }
+    }
+
     private fun assertAll17CodesPresent(layout: KeyboardLayout) {
         val codes = layout.keys.mapNotNull { (it.primaryAction as? KeyAction.RimeKey)?.rawChar }
         assertEquals(17, codes.size)

@@ -1686,6 +1686,69 @@ def sc_dismiss_button(d: AvdImeDriver) -> None:
     d.set_night_mode(False)
 
 
+def sc_key_hint_alignment(d: AvdImeDriver) -> None:
+    """Issue #11: Optical centering of fullwidth punctuation (！, ：, ？, 、, ，, 。) and readable, aligned flick-down hints (*, ……, ‘’, _, ——)."""
+    d.set_night_mode(False)
+    d.set_pref(
+        grid_style="UNIFORM_6COL",
+        finals_hint=True,
+        english_mode="QWERTY_26",
+        height_portrait_dp=268,
+        theme_id="default",
+    )
+    s = d.open_harness(mode="text", clear=True)
+    assert_true(s.ime_visible, "IME must be visible for Issue #11 uniform 268dp light check")
+    d.checkpoint("issue11_01_uniform_268dp_light")
+
+    # Verify flick gestures on the Issue #11 spotlight keys still commit exact symbols
+    d.flick_key("luanxu17_uniform", "z", direction="down", state=s)
+    d.flick_key("luanxu17_uniform", "l", direction="down", state=s)
+    d.flick_key("luanxu17_uniform", "d", direction="down", state=s)
+    d.flick_key("luanxu17_uniform", "y", direction="down", state=s)
+    d.flick_key("luanxu17_uniform", "t", direction="up", state=s)
+    s_sym = d.query_state()
+    assert_eq(s_sym.text, "*……_——！", "Flick hints on Zh/L/D/Y/T must commit *……_——！")
+
+    d.flick_key("luanxu17_uniform", "m", direction="down", state=s)
+    s_quote = d.query_state()
+    assert_eq(s_quote.text, "*……_——！‘’", "Flick down on MS must commit paired ‘’")
+    assert_eq(s_quote.sel_start, len("*……_——！‘"), "Cursor must land inside paired ‘’")
+
+    # Dark mode at standard height
+    d.set_night_mode(True)
+    s_dark = d.open_harness(mode="text", clear=True)
+    assert_true(s_dark.ime_visible, "IME must be visible for Issue #11 uniform 268dp dark check")
+    d.checkpoint("issue11_02_uniform_268dp_dark")
+
+    # Smaller keyboard height (200dp) in Light mode (Uniform 6-col)
+    d.set_night_mode(False)
+    d.set_pref(height_portrait_dp=200)
+    s_small = d.open_harness(mode="text", clear=True)
+    assert_eq(s_small.height_portrait_dp, 200, "Portrait height must apply 200dp")
+    d.checkpoint("issue11_03_uniform_200dp_light")
+
+    # Split 3x3 at standard height (268dp) and smaller height (200dp)
+    d.set_pref(grid_style="SPLIT_3X3", height_portrait_dp=268)
+    s_split = d.open_harness(mode="text", clear=True)
+    assert_true(s_split.ime_visible, "IME must be visible for Issue #11 split 268dp check")
+    d.checkpoint("issue11_04_split_268dp_light")
+
+    d.set_pref(height_portrait_dp=200)
+    s_split_small = d.open_harness(mode="text", clear=True)
+    assert_eq(s_split_small.height_portrait_dp, 200, "Split portrait height must apply 200dp")
+    d.checkpoint("issue11_05_split_200dp_light")
+
+    # Uniform 6-col with finals hints disabled
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=False, height_portrait_dp=268)
+    s_no_finals = d.open_harness(mode="text", clear=True)
+    assert_true(s_no_finals.ime_visible, "IME must be visible for Issue #11 no-finals check")
+    d.checkpoint("issue11_06_uniform_no_finals")
+
+    # Restore clean defaults
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, height_portrait_dp=268, theme_id="default")
+    d.set_night_mode(False)
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -1712,6 +1775,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "clipboard": sc_clipboard,
     "lang_key_shortcuts": sc_lang_key_shortcuts,
     "dismiss_button": sc_dismiss_button,
+    "key_hint_alignment": sc_key_hint_alignment,
 }
 
 

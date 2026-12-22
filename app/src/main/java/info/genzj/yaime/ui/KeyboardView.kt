@@ -4,8 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
@@ -65,6 +67,13 @@ class KeyboardView @JvmOverloads constructor(
 
     private val keyRect = RectF()
     private val shadowRect = RectF()
+    private val textBounds = Rect()
+
+    private val hintNormalTypeface: Typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        Typeface.create(Typeface.SANS_SERIF, 500, false)
+    } else {
+        Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    }
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -290,7 +299,7 @@ class KeyboardView @JvmOverloads constructor(
             canvas.drawRoundRect(keyRect, cornerRadiusPx, cornerRadiusPx, fillPaint)
             canvas.drawRoundRect(keyRect, cornerRadiusPx, cornerRadiusPx, strokePaint)
 
-            drawKeyLabels(canvas, key, keyRect, pal, heightScale, currentLayout.isCompactKeys, flick)
+            drawKeyLabels(canvas, key, keyRect, pal, rowHeightPx, heightScale, currentLayout.isCompactKeys, flick)
         }
 
         // CapsLock LED-like square indicator in the left margin beside key 'a' on English 26-key
@@ -322,6 +331,7 @@ class KeyboardView @JvmOverloads constructor(
         key: KeySpec,
         rect: RectF,
         pal: ThemePalette,
+        rowHeightPx: Float,
         heightScale: Float,
         isCompact: Boolean,
         activeFlick: FlickDirection
@@ -329,25 +339,36 @@ class KeyboardView @JvmOverloads constructor(
         val cx = rect.centerX()
         val hasSecondary = !key.secondaryLabel.isNullOrEmpty()
         val hasFlickUp = !key.flickUpLabel.isNullOrEmpty()
-        val hasFlickDown = !key.flickDownLabel.isNullOrEmpty()
+        val hasFlickDown = !key.flickDownLabel.isNullOrEmpty() && !isCompact
+        val keyHeightScale = (rect.height() / (61.5f * density)).coerceIn(0.64f, 1.32f)
+        val slots = KeyLabelTypography.computeVerticalSlotCenters(
+            rectTop = rect.top,
+            rectHeight = rect.height(),
+            rowHeightPx = rowHeightPx,
+            hasFlickUp = hasFlickUp,
+            hasSecondary = hasSecondary,
+            hasFlickDown = hasFlickDown
+        )
 
-        // Flick-up hint (top-center)
+        // Flick-up hint (top-center, optically aligned)
         if (hasFlickUp) {
-            hintTextPaint.textSize = (if (isCompact) 9f else 10f) * density * heightScale
-            hintTextPaint.color = if (activeFlick == FlickDirection.UP) pal.accentReadable else pal.hintText
-            hintTextPaint.typeface = if (activeFlick == FlickDirection.UP) {
-                Typeface.DEFAULT_BOLD
-            } else {
-                Typeface.SANS_SERIF
-            }
-            val topY = rect.top + hintTextPaint.textSize + 2.5f * density
-            canvas.drawText(key.flickUpLabel!!, cx, topY, hintTextPaint)
+            drawHintLabel(
+                canvas = canvas,
+                label = key.flickUpLabel!!,
+                targetCenterX = cx,
+                targetCenterY = slots.topHintCenterY,
+                maxWidth = rect.width() * 0.84f,
+                pal = pal,
+                keyHeightScale = keyHeightScale,
+                isCompact = isCompact,
+                isActive = activeFlick == FlickDirection.UP
+            )
         }
 
         // Primary label
         val langIndicator = key.languageIndicator
         if (langIndicator != null) {
-            drawLanguageIndicatorLabel(canvas, langIndicator, rect, pal, heightScale, isCompact, hasFlickUp)
+            drawLanguageIndicatorLabel(canvas, langIndicator, rect, pal, heightScale, isCompact, hasFlickUp, slots.primaryCenterY)
         } else {
             val basePrimarySp = when {
                 key.style == KeyStyle.SPACE -> 13.5f
@@ -355,49 +376,138 @@ class KeyboardView @JvmOverloads constructor(
                     if (key.primaryLabel.length > 2) 12.5f else 15.5f
                 key.style == KeyStyle.PUNCT_STRIP -> 16f
                 isCompact -> 18f
-                key.primaryLabel.length >= 3 -> 16.5f
+                key.primaryLabel.length >= 3 -> if (hasSecondary && hasFlickDown) 15.5f else 16.5f
+                hasSecondary && hasFlickDown -> 17.5f
                 else -> 18.5f
             }
-            primaryTextPaint.textSize = (basePrimarySp * density * heightScale)
+            primaryTextPaint.textSize = (basePrimarySp * density * keyHeightScale)
                 .coerceAtMost(rect.width() * 0.56f)
             primaryTextPaint.color = if (key.style == KeyStyle.ACCENT) pal.accentText else pal.primaryText
 
-            val primaryOffsetY = when {
-                hasSecondary && hasFlickUp -> -1.5f * density * heightScale
-                hasSecondary -> -4.5f * density * heightScale
-                hasFlickUp -> 2.5f * density * heightScale
-                else -> 0f
+            val primaryLabel = key.primaryLabel
+            val useOpticalPunct = KeyLabelTypography.isFullwidthPunctuation(primaryLabel)
+            if (useOpticalPunct) {
+                val advance = primaryTextPaint.measureText(primaryLabel)
+                primaryTextPaint.getTextBounds(primaryLabel, 0, primaryLabel.length, textBounds)
+                val drawX = KeyLabelTypography.computeOpticalCenterX(
+                    targetCenterX = cx,
+                    advanceWidth = advance,
+                    boundsLeft = textBounds.left.toFloat(),
+                    boundsRight = textBounds.right.toFloat()
+                )
+                val baseline = KeyLabelTypography.computeOpticalBaselineY(
+                    targetCenterY = slots.primaryCenterY,
+                    boundsTop = textBounds.top.toFloat(),
+                    boundsBottom = textBounds.bottom.toFloat(),
+                    fontAscent = primaryTextPaint.ascent(),
+                    fontDescent = primaryTextPaint.descent(),
+                    useInkVerticalCenter = true,
+                    isUnderscore = false,
+                    textSizePx = primaryTextPaint.textSize
+                )
+                canvas.drawText(primaryLabel, drawX, baseline, primaryTextPaint)
+            } else {
+                val primaryBaseline = slots.primaryCenterY -
+                    (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
+                canvas.drawText(primaryLabel, cx, primaryBaseline, primaryTextPaint)
             }
-            val primaryBaseline = rect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f + primaryOffsetY
-            canvas.drawText(key.primaryLabel, cx, primaryBaseline, primaryTextPaint)
         }
 
         // Secondary label (e.g., Luanxu 17 finals hint like "a ia ua")
         if (hasSecondary) {
-            val secBase = if (key.style == KeyStyle.SPACE) 9.5f else 9.8f
-            secondaryTextPaint.textSize = (secBase * density * heightScale)
-                .coerceAtMost(rect.width() * 0.24f.coerceAtLeast(8.5f * density))
-            secondaryTextPaint.color = pal.secondaryText
-            val secY = if (hasFlickDown) {
-                rect.bottom - 10.5f * density * heightScale
-            } else {
-                rect.bottom - 5.5f * density * heightScale
+            val secLabel = key.secondaryLabel!!
+            val secBase = if (key.style == KeyStyle.SPACE) 9.5f else 9.4f
+            var secSize = (secBase * density * keyHeightScale)
+                .coerceAtLeast(7.4f * density)
+            secondaryTextPaint.textSize = secSize
+            val maxSecW = rect.width() * 0.88f
+            val measuredSecW = secondaryTextPaint.measureText(secLabel)
+            if (measuredSecW > maxSecW && measuredSecW > 0f) {
+                secSize *= (maxSecW / measuredSecW)
+                secondaryTextPaint.textSize = secSize
             }
-            canvas.drawText(key.secondaryLabel!!, cx, secY, secondaryTextPaint)
+            secondaryTextPaint.color = pal.secondaryText
+            val secBaseline = slots.secondaryCenterY -
+                (secondaryTextPaint.descent() + secondaryTextPaint.ascent()) * 0.5f
+            canvas.drawText(secLabel, cx, secBaseline, secondaryTextPaint)
         }
 
-        // Flick-down hint (bottom-center or bottom-right)
-        if (hasFlickDown && !isCompact) {
-            hintTextPaint.textSize = 8.5f * density * heightScale
-            hintTextPaint.color = if (activeFlick == FlickDirection.DOWN) pal.accentReadable else pal.hintText
-            hintTextPaint.typeface = if (activeFlick == FlickDirection.DOWN) {
-                Typeface.DEFAULT_BOLD
-            } else {
-                Typeface.SANS_SERIF
-            }
-            val downX = if (hasSecondary) rect.right - 8f * density else cx
-            val downY = rect.bottom - 3f * density
-            canvas.drawText(key.flickDownLabel!!, downX, downY, hintTextPaint)
+        // Flick-down hint (bottom-center, unified size/weight/margin/optical baseline)
+        if (hasFlickDown) {
+            drawHintLabel(
+                canvas = canvas,
+                label = key.flickDownLabel!!,
+                targetCenterX = cx,
+                targetCenterY = slots.bottomHintCenterY,
+                maxWidth = rect.width() * 0.84f,
+                pal = pal,
+                keyHeightScale = keyHeightScale,
+                isCompact = false,
+                isActive = activeFlick == FlickDirection.DOWN
+            )
+        }
+    }
+
+    private fun drawHintLabel(
+        canvas: Canvas,
+        label: String,
+        targetCenterX: Float,
+        targetCenterY: Float,
+        maxWidth: Float,
+        pal: ThemePalette,
+        keyHeightScale: Float,
+        isCompact: Boolean,
+        isActive: Boolean
+    ) {
+        val baseSp = if (isCompact) 9.2f else 10.5f
+        val minSp = if (isCompact) 7.4f else 8.0f
+        val opticalScale = KeyLabelTypography.hintOpticalScale(label)
+        var textSize = (baseSp * density * keyHeightScale).coerceAtLeast(minSp * density) * opticalScale
+        val letterSpacing = KeyLabelTypography.hintLetterSpacing(label)
+
+        hintTextPaint.typeface = if (isActive) Typeface.DEFAULT_BOLD else hintNormalTypeface
+        hintTextPaint.color = if (isActive) pal.accentReadable else pal.hintText
+        hintTextPaint.letterSpacing = letterSpacing
+        hintTextPaint.textSize = textSize
+
+        val measured = hintTextPaint.measureText(label)
+        if (measured > maxWidth && measured > 0f) {
+            textSize *= (maxWidth / measured)
+            hintTextPaint.textSize = textSize
+        }
+
+        val isEmoji = KeyLabelTypography.isEmojiText(label)
+        val useInkVertical = !isEmoji && !KeyLabelTypography.isTextualHint(label)
+        val drawX: Float
+        val baselineY: Float
+
+        if (isEmoji) {
+            drawX = targetCenterX
+            baselineY = targetCenterY - (hintTextPaint.descent() + hintTextPaint.ascent()) * 0.5f
+        } else {
+            val finalAdvance = hintTextPaint.measureText(label)
+            hintTextPaint.getTextBounds(label, 0, label.length, textBounds)
+            drawX = KeyLabelTypography.computeOpticalCenterX(
+                targetCenterX = targetCenterX,
+                advanceWidth = finalAdvance,
+                boundsLeft = textBounds.left.toFloat(),
+                boundsRight = textBounds.right.toFloat()
+            )
+            baselineY = KeyLabelTypography.computeOpticalBaselineY(
+                targetCenterY = targetCenterY,
+                boundsTop = textBounds.top.toFloat(),
+                boundsBottom = textBounds.bottom.toFloat(),
+                fontAscent = hintTextPaint.ascent(),
+                fontDescent = hintTextPaint.descent(),
+                useInkVerticalCenter = useInkVertical,
+                isUnderscore = label == "_",
+                textSizePx = hintTextPaint.textSize
+            )
+        }
+
+        canvas.drawText(label, drawX, baselineY, hintTextPaint)
+        if (letterSpacing != 0f) {
+            hintTextPaint.letterSpacing = 0f
         }
     }
 
@@ -408,7 +518,8 @@ class KeyboardView @JvmOverloads constructor(
         pal: ThemePalette,
         heightScale: Float,
         isCompact: Boolean,
-        hasFlickUp: Boolean
+        hasFlickUp: Boolean,
+        primaryCenterY: Float
     ) {
         val activeSp = if (isCompact) 14.5f else 15.0f
         val inactiveSp = if (isCompact) 10.0f else 10.5f
@@ -442,8 +553,8 @@ class KeyboardView @JvmOverloads constructor(
             totalW = zhW + slashGap + slashW + slashGap + enW
         }
 
-        val offsetY = if (hasFlickUp) 3.5f * density * heightScale else 0f
-        val baseline = rect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f + offsetY
+        val centerY = if (hasFlickUp) primaryCenterY else rect.centerY()
+        val baseline = centerY - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
         var x = rect.centerX() - totalW * 0.5f
 
         canvas.drawText("中", x + zhW * 0.5f, baseline, zhPaint)
