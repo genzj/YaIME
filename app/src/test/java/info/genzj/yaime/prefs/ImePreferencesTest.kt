@@ -43,4 +43,13 @@ class ImePreferencesTest {
         assertEquals(ClassicHapticDuration.SHORT, ClassicHapticDuration.fromName("SHORT"))
         assertEquals(ClassicHapticDuration.LONG, ClassicHapticDuration.fromName("LONG"))
     }
+
+    @Test
+    fun clipboardTtlDaysDefaultsAndClampsWithinBounds() {
+        assertEquals(7, ImePreferences.DEFAULT_CLIPBOARD_TTL_DAYS)
+        assertEquals(ImePreferences.MIN_CLIPBOARD_TTL_DAYS, ImePreferences.clampClipboardTtlDays(0))
+        assertEquals(ImePreferences.MIN_CLIPBOARD_TTL_DAYS, ImePreferences.clampClipboardTtlDays(-5))
+        assertEquals(ImePreferences.MAX_CLIPBOARD_TTL_DAYS, ImePreferences.clampClipboardTtlDays(999))
+        assertEquals(14, ImePreferences.clampClipboardTtlDays(14))
+    }
 }

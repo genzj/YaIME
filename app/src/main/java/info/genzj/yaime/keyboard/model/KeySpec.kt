@@ -4,7 +4,8 @@ enum class InputMode {
     LUANXU_17,
     ENGLISH,
     NUMPAD_9,
-    SYMBOLS
+    SYMBOLS,
+    CLIPBOARD
 }
 
 enum class Luanxu17GridStyle {
@@ -44,6 +45,7 @@ sealed class KeyAction {
     data class SwitchMode(val mode: InputMode) : KeyAction()
     data object OpenSymbols : KeyAction()
     data object OpenEmoji : KeyAction()
+    data object OpenClipboard : KeyAction()
     data object ReturnPreviousMode : KeyAction()
     data object ClearComposition : KeyAction()
 }

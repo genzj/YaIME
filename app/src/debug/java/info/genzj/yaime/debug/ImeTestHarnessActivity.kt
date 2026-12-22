@@ -1,11 +1,16 @@
 package info.genzj.yaime.debug
 
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
+import android.os.PersistableBundle
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -22,6 +27,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import info.genzj.yaime.clipboard.ClipboardRepository
+import info.genzj.yaime.clipboard.ClipboardStore
 import info.genzj.yaime.haptics.ClassicHapticDuration
 import info.genzj.yaime.haptics.HapticStrength
 import info.genzj.yaime.haptics.HapticTheme
@@ -100,6 +107,11 @@ class ImeTestHarnessActivity : AppCompatActivity() {
                     startActivity(Intent(this@ImeTestHarnessActivity, HapticSettingsActivity::class.java))
                     setResultData(buildStateJson().toString())
                 }
+                ACTION_SET_CLIPBOARD -> {
+                    applyClipboardIntent(intent)
+                    updateHud()
+                    setResultData(buildStateJson().toString())
+                }
             }
         }
     }
@@ -173,6 +185,7 @@ class ImeTestHarnessActivity : AppCompatActivity() {
             addAction(ACTION_OPEN_HEIGHT_PREVIEW)
             addAction(ACTION_OPEN_THEME_SETTINGS)
             addAction(ACTION_OPEN_HAPTIC_SETTINGS)
+            addAction(ACTION_SET_CLIPBOARD)
         }
         ContextCompat.registerReceiver(this, controlReceiver, filter, ContextCompat.RECEIVER_EXPORTED)
     }
@@ -267,6 +280,40 @@ class ImeTestHarnessActivity : AppCompatActivity() {
         intent.getStringExtra("theme_id")?.let { raw ->
             preferences.setThemeId(raw)
         }
+        if (intent.hasExtra("clipboard_ttl_days")) {
+            preferences.setClipboardTtlDays(
+                intent.getIntExtra("clipboard_ttl_days", ImePreferences.DEFAULT_CLIPBOARD_TTL_DAYS)
+            )
+        }
+        if (intent.getBooleanExtra("reset_clipboard", false)) {
+            ClipboardRepository(this).clearAll()
+        }
+        intent.getStringExtra("seed_clipboard_active")?.let { text ->
+            val ageDays = intent.getIntExtra("seed_clipboard_age_days", 0)
+            val ts = System.currentTimeMillis() - ageDays.toLong() * ClipboardStore.DAY_MS - 60_000L
+            ClipboardRepository(this).seedActiveItem(text, ts)
+        }
+        intent.getStringExtra("seed_clipboard_pinned")?.let { text ->
+            val ageDays = intent.getIntExtra("seed_clipboard_age_days", 0)
+            val ts = System.currentTimeMillis() - ageDays.toLong() * ClipboardStore.DAY_MS - 60_000L
+            ClipboardRepository(this).seedPinnedItem(text, ts)
+        }
+    }
+
+    private fun applyClipboardIntent(intent: Intent) {
+        val text = intent.getStringExtra("text") ?: return
+        val sensitive = intent.getBooleanExtra("sensitive", false)
+        val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = ClipData.newPlainText("YaIME E2E", text)
+        if (sensitive) {
+            clip.description.extras = PersistableBundle().apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                }
+                putBoolean("android.content.extra.IS_SENSITIVE", true)
+            }
+        }
+        cm.setPrimaryClip(clip)
     }
 
     private fun showSoftKeyboard() {
@@ -309,6 +356,12 @@ class ImeTestHarnessActivity : AppCompatActivity() {
             put("hapticStrength", s.hapticStrength.name)
             put("hapticTheme", s.hapticTheme.name)
             put("hapticClassicDuration", s.hapticClassicDuration.name)
+            put("clipboardTtlDays", s.clipboardTtlDays)
+            val snap = ClipboardRepository(this@ImeTestHarnessActivity).snapshot()
+            put("clipboardActiveCount", snap.active.size)
+            put("clipboardPinnedCount", snap.pinned.size)
+            put("clipboardActiveTop", snap.active.firstOrNull()?.text.orEmpty())
+            put("clipboardPinnedTop", snap.pinned.firstOrNull()?.text.orEmpty())
         }
     }
 
@@ -321,5 +374,6 @@ class ImeTestHarnessActivity : AppCompatActivity() {
         const val ACTION_OPEN_HEIGHT_PREVIEW = "info.genzj.yaime.debug.ACTION_OPEN_HEIGHT_PREVIEW"
         const val ACTION_OPEN_THEME_SETTINGS = "info.genzj.yaime.debug.ACTION_OPEN_THEME_SETTINGS"
         const val ACTION_OPEN_HAPTIC_SETTINGS = "info.genzj.yaime.debug.ACTION_OPEN_HAPTIC_SETTINGS"
+        const val ACTION_SET_CLIPBOARD = "info.genzj.yaime.debug.ACTION_SET_CLIPBOARD"
     }
 }

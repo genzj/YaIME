@@ -190,6 +190,11 @@ class HarnessState:
     haptic_strength: str = "MEDIUM"
     haptic_theme: str = "CRISP"
     haptic_classic_duration: str = "MEDIUM"
+    clipboard_ttl_days: int = 7
+    clipboard_active_count: int = 0
+    clipboard_pinned_count: int = 0
+    clipboard_active_top: str = ""
+    clipboard_pinned_top: str = ""
 
     @classmethod
     def from_json(cls, data: dict) -> "HarnessState":
@@ -214,6 +219,11 @@ class HarnessState:
             haptic_strength=data.get("hapticStrength", "MEDIUM"),
             haptic_theme=data.get("hapticTheme", "CRISP"),
             haptic_classic_duration=data.get("hapticClassicDuration", "MEDIUM"),
+            clipboard_ttl_days=int(data.get("clipboardTtlDays", 7)),
+            clipboard_active_count=int(data.get("clipboardActiveCount", 0)),
+            clipboard_pinned_count=int(data.get("clipboardPinnedCount", 0)),
+            clipboard_active_top=data.get("clipboardActiveTop", ""),
+            clipboard_pinned_top=data.get("clipboardPinnedTop", ""),
         )
 
 
@@ -435,6 +445,11 @@ class AvdImeDriver:
         haptic_classic_duration: Optional[str] = None,
         reset_emoji_freq: Optional[bool] = None,
         theme_id: Optional[str] = None,
+        clipboard_ttl_days: Optional[int] = None,
+        reset_clipboard: Optional[bool] = None,
+        seed_clipboard_active: Optional[str] = None,
+        seed_clipboard_pinned: Optional[str] = None,
+        seed_clipboard_age_days: Optional[int] = None,
     ) -> HarnessState:
         args = ["am", "broadcast", "-a", f"{PKG}.debug.ACTION_SET_PREF", "-p", PKG]
         if grid_style is not None:
@@ -457,9 +472,32 @@ class AvdImeDriver:
             args += ["--ez", "reset_emoji_freq", "true" if reset_emoji_freq else "false"]
         if theme_id is not None:
             args += ["--es", "theme_id", theme_id]
+        if clipboard_ttl_days is not None:
+            args += ["--ei", "clipboard_ttl_days", str(clipboard_ttl_days)]
+        if reset_clipboard is not None:
+            args += ["--ez", "reset_clipboard", "true" if reset_clipboard else "false"]
+        if seed_clipboard_age_days is not None:
+            args += ["--ei", "seed_clipboard_age_days", str(seed_clipboard_age_days)]
+        if seed_clipboard_active is not None:
+            args += ["--es", "seed_clipboard_active", seed_clipboard_active]
+        if seed_clipboard_pinned is not None:
+            args += ["--es", "seed_clipboard_pinned", seed_clipboard_pinned]
         out = self.shell(*args)
         time.sleep(0.35)
         return self._parse_broadcast_state(out)
+
+    def set_clipboard(self, text: str, sensitive: bool = False, pause_s: float = 0.35) -> HarnessState:
+        args = [
+            "am", "broadcast",
+            "-a", f"{PKG}.debug.ACTION_SET_CLIPBOARD",
+            "-p", PKG,
+            "--es", "text", text,
+            "--ez", "sensitive", "true" if sensitive else "false",
+        ]
+        self.shell(*args)
+        if pause_s > 0:
+            time.sleep(pause_s)
+        return self.query_state()
 
     def _broadcast_json(self, action: str) -> HarnessState:
         out = self.shell("am", "broadcast", "-a", action, "-p", PKG)
@@ -595,6 +633,19 @@ class AvdImeDriver:
             on_hold()
         self.shell("input", "motionevent", "UP", str(x), str(y))
         time.sleep(0.25)
+
+    def long_press_point(
+        self,
+        x: int,
+        y: int,
+        hold_ms: int = 650,
+        pause_after_up_s: float = 0.35,
+    ) -> None:
+        self.shell("input", "motionevent", "DOWN", str(x), str(y))
+        time.sleep(hold_ms / 1000.0)
+        self.shell("input", "motionevent", "UP", str(x), str(y))
+        if pause_after_up_s > 0:
+            time.sleep(pause_after_up_s)
 
     def drag(
         self,

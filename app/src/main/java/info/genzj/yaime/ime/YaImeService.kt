@@ -1,5 +1,6 @@
 package info.genzj.yaime.ime
 
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.RectF
@@ -16,6 +17,10 @@ import android.widget.LinearLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import info.genzj.yaime.clipboard.ClipObservationResult
+import info.genzj.yaime.clipboard.ClipboardRepository
+import info.genzj.yaime.clipboard.ClipboardStore
+import info.genzj.yaime.clipboard.QuickPasteController
 import info.genzj.yaime.haptics.HapticController
 import info.genzj.yaime.haptics.HapticEvent
 import info.genzj.yaime.keyboard.emoji.EmojiCategory
@@ -40,6 +45,7 @@ import info.genzj.yaime.theme.ThemeCatalog
 import info.genzj.yaime.ui.CandidateBarView
 import info.genzj.yaime.ui.CandidateDeleteOverlay
 import info.genzj.yaime.ui.CandidateDragDeleteListener
+import info.genzj.yaime.ui.ClipboardPanelView
 import info.genzj.yaime.ui.EmojiSearchBarView
 import info.genzj.yaime.ui.ExpandedCandidateView
 import info.genzj.yaime.ui.HeightResizeBarView
@@ -62,6 +68,12 @@ class YaImeService : InputMethodService() {
     private lateinit var hapticController: HapticController
     private lateinit var rimeEngine: RimeEngine
     private lateinit var emojiRepository: EmojiRepository
+    private lateinit var clipboardRepository: ClipboardRepository
+    private val quickPasteController = QuickPasteController()
+    private var clipboardManager: ClipboardManager? = null
+    private val primaryClipChangedListener = ClipboardManager.OnPrimaryClipChangedListener {
+        syncSystemClipboard()
+    }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -74,6 +86,7 @@ class YaImeService : InputMethodService() {
     private var keyboardView: KeyboardView? = null
     private var expandedCandidatesView: ExpandedCandidateView? = null
     private var symbolPanelView: SymbolPanelView? = null
+    private var clipboardPanelView: ClipboardPanelView? = null
     private var popupOverlay: KeyPopupOverlayView? = null
     private var candidateDeleteOverlay: CandidateDeleteOverlay? = null
     private val candidateBarLoc = IntArray(2)
@@ -102,6 +115,13 @@ class YaImeService : InputMethodService() {
         hapticController = HapticController(this)
         rimeEngine = RimeEngine(this)
         emojiRepository = EmojiRepository(this)
+        clipboardRepository = ClipboardRepository(this)
+
+        val (lastClipTs, lastClipText) = clipboardRepository.lastObservedSignature()
+        quickPasteController.seedObservedSignature(lastClipTs, lastClipText)
+        clipboardManager = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+        runCatching { clipboardManager?.addPrimaryClipChangedListener(primaryClipChangedListener) }
+        syncSystemClipboard()
 
         applySettings(preferences.current())
 
@@ -136,6 +156,8 @@ class YaImeService : InputMethodService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        runCatching { clipboardManager?.removePrimaryClipChangedListener(primaryClipChangedListener) }
+        clipboardPanelView?.dismissActionPopup()
         candidateDeleteOverlay?.dismiss()
         preferences.release()
         serviceScope.launch { rimeEngine.shutdown() }
@@ -164,7 +186,13 @@ class YaImeService : InputMethodService() {
 
         ViewCompat.setOnApplyWindowInsetsListener(column) { v, insets ->
             val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
-            v.setPadding(nav.left, 0, nav.right, nav.bottom)
+            if (v.paddingLeft != nav.left || v.paddingRight != nav.right || v.paddingBottom != nav.bottom) {
+                v.setPadding(nav.left, 0, nav.right, nav.bottom)
+                v.post {
+                    v.requestLayout()
+                    root.requestLayout()
+                }
+            }
             insets
         }
 
@@ -289,6 +317,13 @@ class YaImeService : InputMethodService() {
                 hapticController.perform(HapticEvent.KEY_TAP)
                 requestHideSelf(0)
             }
+            onQuickPasteClick = {
+                handleQuickPasteClick()
+            }
+            onQuickPasteDismissClick = {
+                hapticController.perform(HapticEvent.KEY_MODIFIER)
+                dismissQuickPaste()
+            }
         }
 
         val deck = FrameLayout(this).apply {
@@ -367,9 +402,68 @@ class YaImeService : InputMethodService() {
             }
         }
 
+        val clipView = ClipboardPanelView(this).apply {
+            visibility = View.GONE
+            applyPalette(palette)
+            onEntryPaste = { entry, locked ->
+                hapticController.perform(HapticEvent.KEY_TAP)
+                dismissQuickPaste()
+                currentInputConnection?.commitText(entry.text, 1)
+                if (!locked) {
+                    switchToMode(previousMainMode)
+                }
+            }
+            onPinEntry = { entry ->
+                hapticController.perform(HapticEvent.KEY_MODIFIER)
+                clipboardRepository.pinActiveItem(entry.id, System.currentTimeMillis())
+                refreshClipboardPanelData()
+            }
+            onUnpinEntry = { entry ->
+                hapticController.perform(HapticEvent.KEY_MODIFIER)
+                clipboardRepository.unpinItem(entry.id, System.currentTimeMillis())
+                refreshClipboardPanelData()
+            }
+            onDeleteActiveEntry = { entry ->
+                hapticController.perform(HapticEvent.DELETE_CONFIRMED)
+                val removed = clipboardRepository.deleteActiveItem(entry.id)
+                if (removed != null) {
+                    quickPasteController.onActiveEntriesRemoved(listOf(removed.text))
+                    renderQuickPasteBar()
+                }
+                refreshClipboardPanelData()
+            }
+            onClearActiveConfirmed = {
+                hapticController.perform(HapticEvent.DELETE_CONFIRMED)
+                val removed = clipboardRepository.clearActive()
+                if (removed.isNotEmpty()) {
+                    quickPasteController.onActiveEntriesRemoved(removed.map { it.text })
+                    renderQuickPasteBar()
+                }
+                refreshClipboardPanelData()
+            }
+            onLongPressMenuOpened = {
+                hapticController.perform(HapticEvent.LONG_PRESS_OPEN)
+            }
+            onDeleteConfirmPrompted = {
+                hapticController.perform(HapticEvent.DELETE_ZONE_ENTER)
+            }
+            onTabChanged = {
+                hapticController.perform(HapticEvent.KEY_TAP)
+            }
+            onBackspaceClick = {
+                hapticController.perform(HapticEvent.KEY_MODIFIER)
+                handleBackspace()
+            }
+            onReturnClick = {
+                hapticController.perform(HapticEvent.KEY_TAP)
+                switchToMode(previousMainMode)
+            }
+        }
+
         deck.addView(kbView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         deck.addView(expView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         deck.addView(symView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        deck.addView(clipView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
 
         val initialHeightDp = currentConfiguredHeightDp(preferences.current())
         column.addView(resizeBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -395,13 +489,16 @@ class YaImeService : InputMethodService() {
         keyboardView = kbView
         expandedCandidatesView = expView
         symbolPanelView = symView
+        clipboardPanelView = clipView
         popupOverlay = overlay
         candidateDeleteOverlay?.dismiss()
         candidateDeleteOverlay = deleteOverlay
 
         refreshEmojiPanelData()
+        refreshClipboardPanelData()
         refreshKeyboardLayout()
         renderRimeUi(currentRimeState)
+        renderQuickPasteBar()
         return root
     }
 
@@ -415,8 +512,11 @@ class YaImeService : InputMethodService() {
         candidateBar?.cancelActiveCandidateDrag()
         expandedCandidatesView?.cancelActiveCandidateDrag()
         candidateDeleteOverlay?.dismiss()
+        clipboardPanelView?.dismissActionPopup()
         keyboardView?.cancelActiveTouches()
         emojiRepository.reloadFrequencies()
+        clipboardRepository.reload()
+        syncSystemClipboard()
 
         if (!restarting) {
             exitEmojiSearchMode(returnToEmojiTab = false)
@@ -428,7 +528,9 @@ class YaImeService : InputMethodService() {
             serviceScope.launch { rimeEngine.clearComposition() }
         }
         refreshEmojiPanelData()
+        refreshClipboardPanelData()
         refreshKeyboardLayout()
+        renderQuickPasteBar()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -438,6 +540,7 @@ class YaImeService : InputMethodService() {
         candidateBar?.cancelActiveCandidateDrag()
         expandedCandidatesView?.cancelActiveCandidateDrag()
         candidateDeleteOverlay?.dismiss()
+        clipboardPanelView?.dismissActionPopup()
         keyboardView?.cancelActiveTouches()
         setCandidateExpanded(false)
         setInlineResizeMode(false)
@@ -452,6 +555,7 @@ class YaImeService : InputMethodService() {
         candidateBar?.cancelActiveCandidateDrag()
         expandedCandidatesView?.cancelActiveCandidateDrag()
         candidateDeleteOverlay?.dismiss()
+        clipboardPanelView?.dismissActionPopup()
         applyThemePalette()
         updateDeckHeight(currentConfiguredHeightDp(preferences.current()))
         refreshKeyboardLayout()
@@ -499,7 +603,11 @@ class YaImeService : InputMethodService() {
                 switchToMode(InputMode.ENGLISH, rememberAsMainMode = false)
             }
             else -> {
-                if (wasAutoSwitchedForEditor || currentMode == InputMode.NUMPAD_9 || currentMode == InputMode.SYMBOLS) {
+                if (wasAutoSwitchedForEditor ||
+                    currentMode == InputMode.NUMPAD_9 ||
+                    currentMode == InputMode.SYMBOLS ||
+                    currentMode == InputMode.CLIPBOARD
+                ) {
                     wasAutoSwitchedForEditor = false
                     switchToMode(previousMainMode, rememberAsMainMode = false)
                 } else {
@@ -515,6 +623,9 @@ class YaImeService : InputMethodService() {
         updateDeckHeight(currentConfiguredHeightDp(settings))
         syncRimeSchemaForCurrentMode()
         refreshKeyboardLayout()
+        if (currentMode == InputMode.CLIPBOARD) {
+            refreshClipboardPanelData()
+        }
     }
 
     private fun applyThemePalette(settings: ImeSettings = preferences.current()) {
@@ -526,6 +637,7 @@ class YaImeService : InputMethodService() {
         candidateBar?.applyPalette(palette)
         expandedCandidatesView?.applyPalette(palette)
         symbolPanelView?.applyPalette(palette)
+        clipboardPanelView?.applyPalette(palette)
         emojiSearchBar?.applyPalette(palette)
         heightResizeBar?.applyPalette(palette)
         applyImeNavigationBarTheme(palette)
@@ -548,8 +660,12 @@ class YaImeService : InputMethodService() {
     private fun handleKeyAction(action: KeyAction) {
         candidateDeleteOverlay?.dismissToastIfShowing()
         when (action) {
-            is KeyAction.RimeKey -> handleRimeKey(action)
+            is KeyAction.RimeKey -> {
+                dismissQuickPaste()
+                handleRimeKey(action)
+            }
             is KeyAction.CommitText -> {
+                dismissQuickPaste()
                 if (isEmojiSearchActive) {
                     commitRimeCompositionThen {
                         appendEmojiSearchText(action.text)
@@ -561,6 +677,7 @@ class YaImeService : InputMethodService() {
                 }
             }
             is KeyAction.CommitPair -> {
+                dismissQuickPaste()
                 if (isEmojiSearchActive) {
                     commitRimeCompositionThen {
                         appendEmojiSearchText(action.open + action.close)
@@ -576,9 +693,18 @@ class YaImeService : InputMethodService() {
                     }
                 }
             }
-            KeyAction.Backspace -> handleBackspace()
-            KeyAction.Space -> handleSpace()
-            KeyAction.Enter -> handleEnter()
+            KeyAction.Backspace -> {
+                dismissQuickPaste()
+                handleBackspace()
+            }
+            KeyAction.Space -> {
+                dismissQuickPaste()
+                handleSpace()
+            }
+            KeyAction.Enter -> {
+                dismissQuickPaste()
+                handleEnter()
+            }
             KeyAction.Shift -> handleShift()
             KeyAction.ToggleCapsLock -> handleToggleCapsLock()
             KeyAction.ToggleLanguage -> toggleChineseEnglish()
@@ -596,6 +722,14 @@ class YaImeService : InputMethodService() {
                     exitEmojiSearchMode(returnToEmojiTab = true)
                 } else {
                     commitRimeCompositionThen { openSymbolPanel(selectEmoji = true) }
+                }
+            }
+            KeyAction.OpenClipboard -> {
+                if (isEmojiSearchActive) {
+                    exitEmojiSearchMode(returnToEmojiTab = false)
+                    openClipboardPanel()
+                } else {
+                    commitRimeCompositionThen { openClipboardPanel() }
                 }
             }
             KeyAction.ReturnPreviousMode -> switchToMode(previousMainMode)
@@ -838,14 +972,73 @@ class YaImeService : InputMethodService() {
         selectedPinyinFilter = null
         setCandidateExpanded(false)
         popupOverlay?.clear()
+        clipboardPanelView?.dismissActionPopup()
         keyboardView?.cancelActiveTouches()
 
         val showSymbols = mode == InputMode.SYMBOLS
+        val showClipboard = mode == InputMode.CLIPBOARD
         symbolPanelView?.visibility = if (showSymbols) View.VISIBLE else View.GONE
-        keyboardView?.visibility = if (showSymbols) View.GONE else View.VISIBLE
+        clipboardPanelView?.visibility = if (showClipboard) View.VISIBLE else View.GONE
+        keyboardView?.visibility = if (showSymbols || showClipboard) View.GONE else View.VISIBLE
 
         syncRimeSchemaForCurrentMode()
         refreshKeyboardLayout()
+        renderQuickPasteBar()
+    }
+
+    private fun openClipboardPanel() {
+        val nowMs = System.currentTimeMillis()
+        val ttlDays = preferences.current().clipboardTtlDays
+        val expired = clipboardRepository.purgeExpiredActive(ttlDays, nowMs)
+        if (expired.isNotEmpty()) {
+            quickPasteController.onActiveEntriesRemoved(expired.map { it.text })
+        }
+        switchToMode(InputMode.CLIPBOARD, rememberAsMainMode = false)
+        clipboardPanelView?.selectActiveTab()
+        refreshClipboardPanelData()
+        candidateBar?.setModeBadge("剪贴板")
+    }
+
+    private fun refreshClipboardPanelData() {
+        clipboardPanelView?.submitData(
+            snapshot = clipboardRepository.snapshot(),
+            ttlDays = preferences.current().clipboardTtlDays
+        )
+    }
+
+    private fun syncSystemClipboard() {
+        val clip = clipboardRepository.readSystemClip(clipboardManager)
+        val nowMs = System.currentTimeMillis()
+        when (val result = quickPasteController.onSystemClipObserved(clip, nowMs)) {
+            is ClipObservationResult.Accepted -> {
+                clipboardRepository.recordCopy(result.text, nowMs, result.clipTimestampMs)
+                renderQuickPasteBar()
+                if (currentMode == InputMode.CLIPBOARD) {
+                    refreshClipboardPanelData()
+                }
+            }
+            ClipObservationResult.Duplicate, ClipObservationResult.Ignored -> Unit
+        }
+    }
+
+    private fun handleQuickPasteClick() {
+        val text = quickPasteController.consumeForPaste() ?: return
+        hapticController.perform(HapticEvent.KEY_TAP)
+        currentInputConnection?.commitText(text, 1)
+        renderQuickPasteBar()
+    }
+
+    private fun dismissQuickPaste() {
+        if (quickPasteController.currentText != null) {
+            quickPasteController.dismiss()
+            renderQuickPasteBar()
+        }
+    }
+
+    private fun renderQuickPasteBar() {
+        val preview = quickPasteController.currentText?.let { ClipboardStore.formatQuickPastePreview(it) }
+        val suppressed = currentMode == InputMode.CLIPBOARD || isEmojiSearchActive
+        candidateBar?.setQuickPasteText(preview, suppressed = suppressed)
     }
 
     private fun openSymbolPanel(selectEmoji: Boolean) {
@@ -874,6 +1067,7 @@ class YaImeService : InputMethodService() {
     }
 
     private fun commitEmojiAndTrackFrequency(emoji: String) {
+        dismissQuickPaste()
         currentInputConnection?.commitText(emoji, 1)
         val updatedTop10 = emojiRepository.recordEmojiUsed(emoji)
         symbolPanelView?.updateFrequentEmojis(updatedTop10)
@@ -887,6 +1081,7 @@ class YaImeService : InputMethodService() {
         setCandidateExpanded(false)
         emojiSearchBar?.visibility = View.VISIBLE
         switchToMode(previousMainMode, rememberAsMainMode = false)
+        renderQuickPasteBar()
         serviceScope.launch {
             rimeEngine.clearComposition()
             refreshEmojiSearchBar(currentRimeState)
@@ -905,6 +1100,7 @@ class YaImeService : InputMethodService() {
             openSymbolPanel(selectEmoji = true)
         } else {
             refreshKeyboardLayout()
+            renderQuickPasteBar()
         }
     }
 
@@ -1007,7 +1203,7 @@ class YaImeService : InputMethodService() {
             } else {
                 RimeSchema.ENGLISH_QWERTY
             }
-            InputMode.NUMPAD_9, InputMode.SYMBOLS -> return
+            InputMode.NUMPAD_9, InputMode.SYMBOLS, InputMode.CLIPBOARD -> return
         }
 
         if (currentRimeState.activeSchema != targetSchema) {
@@ -1176,10 +1372,14 @@ class YaImeService : InputMethodService() {
             expandedCandidatesView?.submit(currentSelectorState.filteredCandidates, currentRimeState.hasMoreCandidates)
             keyboardView?.visibility = View.GONE
             symbolPanelView?.visibility = View.GONE
+            clipboardPanelView?.dismissActionPopup()
+            clipboardPanelView?.visibility = View.GONE
         } else {
             val showSymbols = currentMode == InputMode.SYMBOLS
+            val showClipboard = currentMode == InputMode.CLIPBOARD
             symbolPanelView?.visibility = if (showSymbols) View.VISIBLE else View.GONE
-            keyboardView?.visibility = if (showSymbols) View.GONE else View.VISIBLE
+            clipboardPanelView?.visibility = if (showClipboard) View.VISIBLE else View.GONE
+            keyboardView?.visibility = if (showSymbols || showClipboard) View.GONE else View.VISIBLE
         }
     }
 
@@ -1219,6 +1419,7 @@ class YaImeService : InputMethodService() {
             currentMode == InputMode.ENGLISH -> if (settings.englishMode == EnglishLayoutMode.T9_9 && !directCommitOnly) "EN 9键" else "EN 26键"
             currentMode == InputMode.NUMPAD_9 -> "数字"
             currentMode == InputMode.SYMBOLS -> if (isEmojiTabActive) "表情" else "符号"
+            currentMode == InputMode.CLIPBOARD -> "剪贴板"
             else -> "拼音"
         }
         candidateBar?.setModeBadge(badge)
@@ -1236,7 +1437,7 @@ class YaImeService : InputMethodService() {
                 EnglishLayouts.buildQwerty26(shiftState, enterLabel, directCommit = directCommitOnly && !isEmojiSearchActive)
             }
             InputMode.NUMPAD_9 -> Numpad9Layout.build(enterLabel)
-            InputMode.SYMBOLS -> return
+            InputMode.SYMBOLS, InputMode.CLIPBOARD -> return
         }
 
         kb.setKeyboardLayout(layout)

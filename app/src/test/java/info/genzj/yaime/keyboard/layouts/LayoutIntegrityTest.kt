@@ -132,6 +132,22 @@ class LayoutIntegrityTest {
         }
     }
 
+    @Test
+    fun chineseAndEnglishLayoutsWire123KeyFlickUpToOpenClipboard() {
+        val layouts = listOf(
+            Luanxu17Layouts.buildUniform6Col(showFinalsHint = true),
+            Luanxu17Layouts.buildSplit3x3(showFinalsHint = true),
+            EnglishLayouts.buildQwerty26(ShiftState.LOWER),
+            EnglishLayouts.buildT9(ShiftState.LOWER)
+        )
+        for (layout in layouts) {
+            val numKey = layout.keys.firstOrNull { it.primaryLabel == "123" }
+            assertNotNull("Layout ${layout.id} must have a 123 key", numKey)
+            assertEquals("Layout ${layout.id} 123 flickUp must open Clipboard", KeyAction.OpenClipboard, numKey!!.flickUpAction)
+            assertEquals("📋", numKey.flickUpLabel)
+        }
+    }
+
     private fun assertAll17CodesPresent(layout: KeyboardLayout) {
         val codes = layout.keys.mapNotNull { (it.primaryAction as? KeyAction.RimeKey)?.rawChar }
         assertEquals(17, codes.size)

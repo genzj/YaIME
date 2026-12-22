@@ -1252,6 +1252,214 @@ def sc_settings_single_back(d: AvdImeDriver) -> None:
     )
 
 
+def sc_clipboard(d: AvdImeDriver) -> None:
+    """Issue #6: Clipboard manager, 123 flick-up entry, Quick Paste, Pin/Unpin, Delete confirm, TTL & Settings."""
+    d.set_night_mode(False)
+    d.set_pref(
+        grid_style="UNIFORM_6COL",
+        finals_hint=True,
+        english_mode="QWERTY_26",
+        height_portrait_dp=268,
+        theme_id="default",
+        clipboard_ttl_days=7,
+        reset_clipboard=True,
+    )
+    s = d.open_harness(mode="text", clear=True)
+    density = s.density
+    cand_l, cand_t, cand_r, cand_b = d.candidate_bar_bounds(s)
+    cand_cy = (cand_t + cand_b) // 2
+    qp_chip_x = s.screen_w // 2 - int(36 * density)
+    qp_close_x = s.screen_w - int(22 * density)
+
+    deck_l, deck_t, deck_r, deck_b = d.keyboard_deck_bounds(s)
+    active_tab_x = deck_l + int(48 * density)
+    pinned_tab_x = deck_l + int(134 * density)
+    tab_y = deck_t + int(19 * density)
+    # 2-column grid (no timestamp footer -> ~52dp cards, 6 items visible without scrolling)
+    card0_x = deck_l + (deck_r - deck_l) // 4
+    card0_y = deck_t + int(72 * density)
+    popup_y = deck_t + int(128 * density)
+    bottom_y = deck_b - int(22 * density)
+    return_btn_x = int(s.screen_w * 0.18)
+    lock_btn_x = int(s.screen_w * 0.53)
+
+    # 1. Copy text -> Quick Paste appears in CandidateBarView, persists across IME hide & re-show
+    s = d.set_clipboard("QuickPasteHello2026")
+    assert_eq(s.clipboard_active_count, 1, "Copied text should enter active clipboard")
+    assert_eq(s.clipboard_active_top, "QuickPasteHello2026", "Copied text should be newest in active clipboard")
+    d.checkpoint("clip_01_quick_paste_light")
+
+    # Hide IME with Back, verify hidden, then re-show -> Quick Paste must STILL be active
+    d.press_back(pause_s=0.6)
+    s = d.open_harness(mode="text", clear=True)
+    d.checkpoint("clip_02_quick_paste_after_reshow")
+
+    # Tap Quick Paste chip -> pastes text and dismisses Quick Paste
+    d.tap(qp_chip_x, cand_cy, pause_s=0.25)
+    s = d.query_state()
+    assert_eq(s.text, "QuickPasteHello2026", "Tapping Quick Paste must commit copied text")
+
+    # 2. Copy long text -> tap right-side X button -> dismisses Quick Paste without pasting
+    d.clear_text()
+    long_clip = "LongClipboardSnippetForEllipsisVerification_ABCDEFGHIJKLMNOPQRSTUVWXYZ_0123456789"
+    d.set_clipboard(long_clip)
+    d.checkpoint("clip_03_quick_paste_long_ellipsized")
+    d.tap(qp_close_x, cand_cy, pause_s=0.25)
+    s = d.query_state()
+    assert_eq(s.text, "", "Dismissing Quick Paste via X must not commit text")
+    d.checkpoint("clip_04_quick_paste_dismissed")
+
+    # 3. Sensitive clipboard content (EXTRA_IS_SENSITIVE) is completely ignored
+    prev_count = s.clipboard_active_count
+    d.set_clipboard("SuperSecretPassword!99", sensitive=True)
+    s = d.query_state()
+    assert_eq(s.clipboard_active_count, prev_count, "Sensitive clip must not be added to active clipboard")
+    assert_true(s.clipboard_active_top != "SuperSecretPassword!99", "Sensitive clip must not become top active item")
+
+    # 4. Copy four more normal items (6 total across 3 rows x 2 cols, all visible without scrolling)
+    d.set_clipboard("ClipboardDelta")
+    d.set_clipboard("ClipboardGamma")
+    d.set_clipboard("ClipboardBeta")
+    d.set_clipboard("ClipboardAlpha")
+    d.tap(qp_close_x, cand_cy, pause_s=0.2)
+    d.flick_key("luanxu17_uniform", "123", "up", state=s)
+    time.sleep(0.25)
+    d.checkpoint("clip_05_panel_active_light")
+
+    # Tap top active card -> pastes ClipboardAlpha and auto-returns to keyboard (unlocked mode)
+    d.tap(card0_x, card0_y, pause_s=0.3)
+    s = d.query_state()
+    assert_eq(s.text, "ClipboardAlpha", "Tapping top clipboard item must paste it")
+
+    # 5. Switch to English 26-key mode and verify `123` flick-up opens Clipboard panel too
+    d.clear_text()
+    d.tap_key("luanxu17_uniform", "lang", state=s)
+    time.sleep(0.25)
+    d.flick_key("en_qwerty26", "123", "up", state=s)
+    time.sleep(0.25)
+
+    # Toggle Lock ("单次输入" -> "已锁定"), tap top item -> stays in clipboard panel
+    d.tap(lock_btn_x, bottom_y, pause_s=0.2)
+    d.tap(card0_x, card0_y, pause_s=0.25)
+    s = d.query_state()
+    assert_eq(s.text, "ClipboardAlpha", "Locked clipboard paste must commit text")
+
+    # 6. Long-press Active top card -> floating popup with Pin & Delete
+    d.long_press_point(card0_x, card0_y)
+    d.checkpoint("clip_06_active_longpress_popup")
+
+    # Tap "删除" (right button) -> transitions inline to balanced "取消" / "确认" confirmation
+    d.tap(card0_x + int(38 * density), popup_y, pause_s=0.3)
+    d.checkpoint("clip_07_delete_confirm_popup")
+
+    # Tap "取消" (left button) -> entry must remain intact
+    d.tap(card0_x - int(32 * density), popup_y, pause_s=0.3)
+    s = d.query_state()
+    assert_eq(s.clipboard_active_top, "ClipboardAlpha", "Cancelling delete must preserve entry")
+
+    # Long-press again -> tap "📌 固定" (left button) -> moves entry to Pinned
+    d.long_press_point(card0_x, card0_y)
+    d.tap(card0_x - int(38 * density), popup_y, pause_s=0.35)
+    s = d.query_state()
+    assert_eq(s.clipboard_pinned_count, 1, "Pinning active item must add it to pinned clipboard")
+    assert_eq(s.clipboard_pinned_top, "ClipboardAlpha", "Pinned top item must be ClipboardAlpha")
+
+    # 7. Switch to Pinned tab -> long-press -> popup shows only "↩ 移回活动" -> tap to unpin
+    d.tap(pinned_tab_x, tab_y, pause_s=0.3)
+    d.checkpoint("clip_08_panel_pinned_tab")
+    d.long_press_point(card0_x, card0_y)
+    d.checkpoint("clip_09_pinned_longpress_popup")
+    d.tap(card0_x, popup_y, pause_s=0.35)
+    s = d.query_state()
+    assert_eq(s.clipboard_pinned_count, 0, "Unpinning must remove item from pinned clipboard")
+    assert_eq(s.clipboard_active_top, "ClipboardAlpha", "Unpinned item must become newest in active clipboard")
+
+    # 8. Switch back to Active tab -> long-press -> tap "删除" -> tap "确认" -> entry deleted
+    d.tap(active_tab_x, tab_y, pause_s=0.3)
+    d.long_press_point(card0_x, card0_y)
+    d.tap(card0_x + int(38 * density), popup_y, pause_s=0.3)
+    d.tap(card0_x + int(32 * density), popup_y, pause_s=0.35)
+    s = d.query_state()
+    assert_true(s.clipboard_active_top != "ClipboardAlpha", "Confirming delete must remove ClipboardAlpha")
+
+    # 8b. Pin one remaining item, then test "清空" (Clear All Active) confirmation -> cancel preserves, confirm clears ONLY active
+    d.long_press_point(card0_x, card0_y)
+    d.tap(card0_x - int(38 * density), popup_y, pause_s=0.35)
+    s = d.query_state()
+    assert_eq(s.clipboard_pinned_count, 1, "Should have 1 pinned entry before clear-all active test")
+    active_before_clear = s.clipboard_active_count
+    assert_true(active_before_clear >= 2, "Should have >=2 active entries before clear-all active test")
+
+    clear_btn_x = deck_r - int(28 * density)
+    clear_confirm_y = deck_t + int(88 * density)
+    d.tap(clear_btn_x, tab_y, pause_s=0.3)
+    d.checkpoint("clip_12_clear_active_confirm_popup")
+
+    # Tap "取消" -> active & pinned counts must be unchanged
+    d.tap(deck_r - int(118 * density), clear_confirm_y, pause_s=0.3)
+    s = d.query_state()
+    assert_eq(s.clipboard_active_count, active_before_clear, "Cancelling clear-all must keep active entries")
+    assert_eq(s.clipboard_pinned_count, 1, "Cancelling clear-all must keep pinned entries")
+
+    # Tap "清空" again -> tap "确认" -> active cleared to 0, pinned remains 1
+    d.tap(clear_btn_x, tab_y, pause_s=0.3)
+    d.tap(deck_r - int(46 * density), clear_confirm_y, pause_s=0.35)
+    s = d.query_state()
+    assert_eq(s.clipboard_active_count, 0, "Confirming clear-all must remove all active entries")
+    assert_eq(s.clipboard_pinned_count, 1, "Confirming clear-all must NOT touch pinned clipboard")
+    d.checkpoint("clip_13_active_cleared_empty")
+
+    # Unlock and return to keyboard, switch back to Chinese
+    d.tap(lock_btn_x, bottom_y, pause_s=0.2)
+    d.tap(return_btn_x, bottom_y, pause_s=0.25)
+    d.tap_key("en_qwerty26", "lang", state=s)
+    time.sleep(0.25)
+
+    # 9. TTL auto-cleanup before opening clipboard panel: 10-day active expires, 30-day pinned survives
+    d.set_pref(reset_clipboard=True, clipboard_ttl_days=7)
+    d.set_pref(seed_clipboard_active="ExpiredOldActive", seed_clipboard_age_days=10)
+    d.set_pref(seed_clipboard_active="FreshRecentActive", seed_clipboard_age_days=1)
+    d.set_pref(seed_clipboard_pinned="ImmortalOldPinned", seed_clipboard_age_days=30)
+    s = d.query_state()
+    assert_eq(s.clipboard_active_count, 2, "Seeded active count should start at 2 before TTL cleanup")
+    assert_eq(s.clipboard_pinned_count, 1, "Seeded pinned count should be 1")
+
+    # Switch to Dark mode to also inspect dark theme visuals of clipboard panel
+    d.set_night_mode(True)
+    s = d.open_harness(mode="text", clear=True)
+    d.flick_key("luanxu17_uniform", "123", "up", state=s)
+    time.sleep(0.35)
+    s = d.query_state()
+    assert_eq(s.clipboard_active_count, 1, "Opening clipboard panel must purge expired 10-day active entry")
+    assert_eq(s.clipboard_active_top, "FreshRecentActive", "Fresh 1-day active entry must survive TTL purge")
+    assert_eq(s.clipboard_pinned_count, 1, "Pinned 30-day entry must NEVER be purged by TTL")
+    assert_eq(s.clipboard_pinned_top, "ImmortalOldPinned", "Pinned item must remain intact")
+    d.checkpoint("clip_10_panel_active_dark_after_ttl")
+
+    # Return & verify SettingsActivity clipboard TTL card
+    d.tap(return_btn_x, bottom_y, pause_s=0.2)
+    d.set_night_mode(False)
+    d.open_settings()
+    # Scroll to clipboard card and tap "30天" preset
+    for _ in range(5):
+        if d.tap_ui_text("30天", pause_s=0.4):
+            break
+        d.shell(
+            "input", "swipe",
+            str(s.screen_w // 2), str(int(s.screen_h * 0.78)),
+            str(s.screen_w // 2), str(int(s.screen_h * 0.30)),
+            "260",
+        )
+        time.sleep(0.35)
+    d.checkpoint("clip_11_settings_ttl_card")
+    d.press_back(pause_s=0.6)
+    s = d.query_state()
+    assert_eq(s.clipboard_ttl_days, 30, "Selecting 30天 in Settings must persist clipboardTtlDays=30")
+
+    # Restore clean defaults for subsequent scenarios
+    d.set_pref(clipboard_ttl_days=7, reset_clipboard=True)
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -1274,6 +1482,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "theme_palettes": sc_theme_palettes,
     "haptic_settings": sc_haptic_settings,
     "settings_single_back": sc_settings_single_back,
+    "clipboard": sc_clipboard,
 }
 
 

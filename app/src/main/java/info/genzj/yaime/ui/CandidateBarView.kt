@@ -52,6 +52,8 @@ class CandidateBarView @JvmOverloads constructor(
     var onResizeClick: (() -> Unit)? = null
     var onSettingsClick: (() -> Unit)? = null
     var onDismissClick: (() -> Unit)? = null
+    var onQuickPasteClick: (() -> Unit)? = null
+    var onQuickPasteDismissClick: (() -> Unit)? = null
 
     private var palette = ThemeCatalog.resolveForContext(context)
     private val density = resources.displayMetrics.density
@@ -75,6 +77,12 @@ class CandidateBarView @JvmOverloads constructor(
     private val candidateRecycler: RecyclerView
     private val expandDividerView: View
     private val expandButton: ChevronView
+    private val quickPasteContainer: LinearLayout
+    private val quickPasteChip: LinearLayout
+    private val quickPasteIconText: TextView
+    private val quickPasteTextView: TextView
+    private val quickPasteDividerView: View
+    private val quickPasteDismissButton: CloseXView
     private val dividerView: View
 
     private val pinyinAdapter = PinyinPillAdapter { syl -> onPinyinOptionClick?.invoke(syl) }
@@ -83,6 +91,10 @@ class CandidateBarView @JvmOverloads constructor(
         dragDeleteListenerProvider = { onCandidateDragDeleteListener }
     )
     private var isExpanded = false
+    private var lastIsComposing = false
+    private var lastIsBlockingStatus = false
+    private var quickPastePreview: String? = null
+    private var quickPasteSuppressed = false
 
     init {
         setBackgroundColor(palette.toolbarBackground)
@@ -243,12 +255,74 @@ class CandidateBarView @JvmOverloads constructor(
         composingContainer.addView(pinyinRow, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(25)))
         composingContainer.addView(candRow, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(33)))
 
+        // --- Quick Paste Bar (shown after copy until next input / paste / dismiss) ---
+        quickPasteContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = GONE
+        }
+        quickPasteChip = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(6), dp(12), dp(6))
+            background = makeQuickPasteChipBackground()
+            contentDescription = "快速粘贴"
+            setOnClickListener { onQuickPasteClick?.invoke() }
+        }
+        quickPasteIconText = TextView(context).apply {
+            text = "📋"
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
+            includeFontPadding = false
+        }
+        quickPasteTextView = TextView(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+            setTextColor(palette.primaryText)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        quickPasteChip.addView(
+            quickPasteIconText,
+            LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            }
+        )
+        quickPasteChip.addView(
+            quickPasteTextView,
+            LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        )
+        quickPasteDividerView = View(context).apply {
+            setBackgroundColor(palette.divider)
+        }
+        quickPasteDismissButton = CloseXView(context).apply {
+            strokeColor = palette.primaryText
+            contentDescription = "关闭快速粘贴"
+            setOnClickListener { onQuickPasteDismissClick?.invoke() }
+        }
+        quickPasteContainer.addView(
+            quickPasteChip,
+            LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply {
+                marginStart = dp(10)
+                marginEnd = dp(8)
+                topMargin = dp(8)
+                bottomMargin = dp(8)
+            }
+        )
+        quickPasteContainer.addView(
+            quickPasteDividerView,
+            LinearLayout.LayoutParams(dp(1).coerceAtLeast(1), dp(20))
+        )
+        quickPasteContainer.addView(
+            quickPasteDismissButton,
+            LinearLayout.LayoutParams(dp(44), LayoutParams.MATCH_PARENT)
+        )
+
         dividerView = View(context).apply {
             setBackgroundColor(palette.divider)
         }
 
         addView(idleToolbar, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(composingContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(quickPasteContainer, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(
             dividerView,
             LayoutParams(LayoutParams.MATCH_PARENT, dp(1), Gravity.BOTTOM)
@@ -274,6 +348,10 @@ class CandidateBarView @JvmOverloads constructor(
         clearButton.setTextColor(palette.hintText)
         expandDividerView.setBackgroundColor(palette.divider)
         expandButton.strokeColor = palette.primaryText
+        quickPasteChip.background = makeQuickPasteChipBackground()
+        quickPasteTextView.setTextColor(palette.primaryText)
+        quickPasteDividerView.setBackgroundColor(palette.divider)
+        quickPasteDismissButton.strokeColor = palette.primaryText
         dividerView.setBackgroundColor(palette.divider)
         pinyinAdapter.palette = palette
         pinyinAdapter.notifyDataSetChanged()
@@ -298,25 +376,33 @@ class CandidateBarView @JvmOverloads constructor(
         candidateAdapter.setExternalDimmedOriginalIndex(originalIndex)
     }
 
+    fun setQuickPasteText(previewText: String?, suppressed: Boolean = false) {
+        quickPastePreview = previewText?.takeIf { it.isNotEmpty() }
+        quickPasteSuppressed = suppressed
+        quickPasteTextView.text = quickPastePreview.orEmpty()
+        updateBarModeVisibility()
+    }
+
     fun renderRimeState(state: RimeUiState, selectorState: PinyinSelectorState) {
         if (state.isDeploying) {
-            idleToolbar.visibility = VISIBLE
-            composingContainer.visibility = GONE
+            lastIsBlockingStatus = true
+            lastIsComposing = false
             statusText.text = "正在部署词库…"
+            updateBarModeVisibility()
             return
         }
         if (state.errorMessage != null && !state.isReady) {
-            idleToolbar.visibility = VISIBLE
-            composingContainer.visibility = GONE
+            lastIsBlockingStatus = true
+            lastIsComposing = false
             statusText.text = state.errorMessage
+            updateBarModeVisibility()
             return
         }
+        lastIsBlockingStatus = false
+        lastIsComposing = state.isComposing
         statusText.text = ""
 
         if (state.isComposing) {
-            idleToolbar.visibility = GONE
-            composingContainer.visibility = VISIBLE
-
             val isLuanxu = state.activeSchema == RimeSchema.LUANXU_17
             val hasConfirmed = isLuanxu && selectorState.confirmedPrefix.isNotEmpty()
             confirmedPrefixText.visibility = if (hasConfirmed) VISIBLE else GONE
@@ -366,13 +452,37 @@ class CandidateBarView @JvmOverloads constructor(
             candidateAdapter.submit(selectorState.filteredCandidates, topHighlightedPos)
             candidateRecycler.scrollToPosition(0)
         } else {
-            idleToolbar.visibility = VISIBLE
-            composingContainer.visibility = GONE
             confirmedPrefixText.visibility = GONE
             pillTailDivider.visibility = GONE
             trailingInitialBadge.visibility = GONE
             pinyinAdapter.submit(emptyList(), null)
             candidateAdapter.submit(emptyList(), 0)
+        }
+        updateBarModeVisibility()
+    }
+
+    private fun updateBarModeVisibility() {
+        when {
+            lastIsBlockingStatus -> {
+                idleToolbar.visibility = VISIBLE
+                composingContainer.visibility = GONE
+                quickPasteContainer.visibility = GONE
+            }
+            lastIsComposing -> {
+                idleToolbar.visibility = GONE
+                composingContainer.visibility = VISIBLE
+                quickPasteContainer.visibility = GONE
+            }
+            !quickPastePreview.isNullOrEmpty() && !quickPasteSuppressed -> {
+                idleToolbar.visibility = GONE
+                composingContainer.visibility = GONE
+                quickPasteContainer.visibility = VISIBLE
+            }
+            else -> {
+                idleToolbar.visibility = VISIBLE
+                composingContainer.visibility = GONE
+                quickPasteContainer.visibility = GONE
+            }
         }
     }
 
@@ -432,6 +542,19 @@ class CandidateBarView @JvmOverloads constructor(
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(6).toFloat()
             setColor(palette.punctStripFill)
+        }
+    }
+
+    private fun makeQuickPasteChipBackground(): GradientDrawable {
+        val strokeColor = ThemeColorUtils.withAlpha(
+            palette.accentKeyFill,
+            if (palette.isDark) 135 else 100
+        )
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(10).toFloat()
+            setColor(palette.normalKeyFill)
+            setStroke((1f * density).toInt().coerceAtLeast(1), strokeColor)
         }
     }
 
@@ -830,6 +953,36 @@ class CandidateBarView @JvmOverloads constructor(
                 path.lineTo(cx + halfW, cy - halfH)
             }
             canvas.drawPath(path, paint)
+        }
+    }
+
+    /**
+     * Crisp, optically centered close `X` icon matching [ChevronView]'s stroke weight and position
+     * for dismissing the Quick Paste bar.
+     */
+    private class CloseXView(context: Context) : View(context) {
+        private val density = resources.displayMetrics.density
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f * density
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+
+        var strokeColor: Int = Color.BLACK
+            set(value) {
+                field = value
+                paint.color = value
+                invalidate()
+            }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width * 0.5f
+            val cy = height * 0.5f
+            val half = 5.0f * density
+            canvas.drawLine(cx - half, cy - half, cx + half, cy + half, paint)
+            canvas.drawLine(cx + half, cy - half, cx - half, cy + half, paint)
         }
     }
 

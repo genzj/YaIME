@@ -160,7 +160,17 @@ object EnglishLayouts {
         }
 
         val (l0, r0) = nextRect(0)
-        keys.add(KeySpec("en26_123", "123", primaryAction = KeyAction.SwitchMode(InputMode.NUMPAD_9), style = KeyStyle.FUNCTION, left = l0, top = r4Top, right = r0, bottom = r4Bot))
+        keys.add(
+            KeySpec(
+                id = "en26_123",
+                primaryLabel = "123",
+                flickUpLabel = "📋",
+                flickUpAction = KeyAction.OpenClipboard,
+                primaryAction = KeyAction.SwitchMode(InputMode.NUMPAD_9),
+                style = KeyStyle.FUNCTION,
+                left = l0, top = r4Top, right = r0, bottom = r4Bot
+            )
+        )
 
         val (l1, r1) = nextRect(1)
         keys.add(
@@ -398,7 +408,17 @@ object EnglishLayouts {
         // Row 4: 123 (0.16), 中/En (0.16), Space (0.50), Enter (0.18)
         val r4Top = 3 * rowH
         val r4Bot = 1f
-        keys.add(KeySpec("ent9_123", "123", primaryAction = KeyAction.SwitchMode(InputMode.NUMPAD_9), style = KeyStyle.FUNCTION, left = 0f, top = r4Top, right = 0.16f, bottom = r4Bot))
+        keys.add(
+            KeySpec(
+                id = "ent9_123",
+                primaryLabel = "123",
+                flickUpLabel = "📋",
+                flickUpAction = KeyAction.OpenClipboard,
+                primaryAction = KeyAction.SwitchMode(InputMode.NUMPAD_9),
+                style = KeyStyle.FUNCTION,
+                left = 0f, top = r4Top, right = 0.16f, bottom = r4Bot
+            )
+        )
         keys.add(KeySpec("ent9_lang", "中/En", primaryAction = KeyAction.ToggleLanguage, style = KeyStyle.FUNCTION, left = 0.16f, top = r4Top, right = 0.32f, bottom = r4Bot))
         keys.add(
             KeySpec(

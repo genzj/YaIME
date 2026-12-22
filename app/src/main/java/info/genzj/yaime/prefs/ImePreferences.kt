@@ -22,7 +22,8 @@ data class ImeSettings(
     val hapticStrength: HapticStrength = HapticStrength.MEDIUM,
     val hapticTheme: HapticTheme = HapticTheme.DEFAULT,
     val hapticClassicDuration: ClassicHapticDuration = ClassicHapticDuration.DEFAULT,
-    val themeId: String = ThemeCatalog.DEFAULT_THEME_ID
+    val themeId: String = ThemeCatalog.DEFAULT_THEME_ID,
+    val clipboardTtlDays: Int = ImePreferences.DEFAULT_CLIPBOARD_TTL_DAYS
 )
 
 class ImePreferences(context: Context) {
@@ -94,6 +95,10 @@ class ImePreferences(context: Context) {
         prefs.edit().putString(KEY_THEME_ID, ThemeCatalog.normalizeId(themeId)).apply()
     }
 
+    fun setClipboardTtlDays(days: Int) {
+        prefs.edit().putInt(KEY_CLIPBOARD_TTL_DAYS, clampClipboardTtlDays(days)).apply()
+    }
+
     private fun readSettings(): ImeSettings {
         val gridStyle = runCatching {
             Luanxu17GridStyle.valueOf(
@@ -137,7 +142,10 @@ class ImePreferences(context: Context) {
             hapticStrength = hapticStrength,
             hapticTheme = hapticTheme,
             hapticClassicDuration = hapticClassicDuration,
-            themeId = themeId
+            themeId = themeId,
+            clipboardTtlDays = clampClipboardTtlDays(
+                prefs.getInt(KEY_CLIPBOARD_TTL_DAYS, DEFAULT_CLIPBOARD_TTL_DAYS)
+            )
         )
     }
 
@@ -153,6 +161,7 @@ class ImePreferences(context: Context) {
         private const val KEY_HAPTIC_THEME = "haptic_theme"
         private const val KEY_HAPTIC_CLASSIC_DURATION = "haptic_classic_duration"
         private const val KEY_THEME_ID = "theme_id"
+        private const val KEY_CLIPBOARD_TTL_DAYS = "clipboard_ttl_days"
 
         const val MIN_HEIGHT_PORTRAIT_DP = 180
         const val MAX_HEIGHT_PORTRAIT_DP = 420
@@ -162,7 +171,12 @@ class ImePreferences(context: Context) {
         const val MAX_HEIGHT_LANDSCAPE_DP = 280
         const val DEFAULT_HEIGHT_LANDSCAPE_DP = 196
 
+        const val MIN_CLIPBOARD_TTL_DAYS = 1
+        const val MAX_CLIPBOARD_TTL_DAYS = 365
+        const val DEFAULT_CLIPBOARD_TTL_DAYS = 7
+
         fun clampPortraitHeight(dp: Int): Int = dp.coerceIn(MIN_HEIGHT_PORTRAIT_DP, MAX_HEIGHT_PORTRAIT_DP)
         fun clampLandscapeHeight(dp: Int): Int = dp.coerceIn(MIN_HEIGHT_LANDSCAPE_DP, MAX_HEIGHT_LANDSCAPE_DP)
+        fun clampClipboardTtlDays(days: Int): Int = days.coerceIn(MIN_CLIPBOARD_TTL_DAYS, MAX_CLIPBOARD_TTL_DAYS)
     }
 }
