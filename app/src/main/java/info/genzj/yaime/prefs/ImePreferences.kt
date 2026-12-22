@@ -2,7 +2,9 @@ package info.genzj.yaime.prefs
 
 import android.content.Context
 import android.content.SharedPreferences
+import info.genzj.yaime.haptics.ClassicHapticDuration
 import info.genzj.yaime.haptics.HapticStrength
+import info.genzj.yaime.haptics.HapticTheme
 import info.genzj.yaime.keyboard.model.EnglishLayoutMode
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.theme.ThemeCatalog
@@ -18,6 +20,8 @@ data class ImeSettings(
     val keyboardHeightLandscapeDp: Int = ImePreferences.DEFAULT_HEIGHT_LANDSCAPE_DP,
     val hapticEnabled: Boolean = true,
     val hapticStrength: HapticStrength = HapticStrength.MEDIUM,
+    val hapticTheme: HapticTheme = HapticTheme.DEFAULT,
+    val hapticClassicDuration: ClassicHapticDuration = ClassicHapticDuration.DEFAULT,
     val themeId: String = ThemeCatalog.DEFAULT_THEME_ID
 )
 
@@ -78,6 +82,14 @@ class ImePreferences(context: Context) {
         prefs.edit().putString(KEY_HAPTIC_STRENGTH, strength.name).apply()
     }
 
+    fun setHapticTheme(theme: HapticTheme) {
+        prefs.edit().putString(KEY_HAPTIC_THEME, theme.name).apply()
+    }
+
+    fun setHapticClassicDuration(duration: ClassicHapticDuration) {
+        prefs.edit().putString(KEY_HAPTIC_CLASSIC_DURATION, duration.name).apply()
+    }
+
     fun setThemeId(themeId: String) {
         prefs.edit().putString(KEY_THEME_ID, ThemeCatalog.normalizeId(themeId)).apply()
     }
@@ -95,11 +107,17 @@ class ImePreferences(context: Context) {
             )
         }.getOrDefault(EnglishLayoutMode.QWERTY_26)
 
-        val hapticStrength = runCatching {
-            HapticStrength.valueOf(
-                prefs.getString(KEY_HAPTIC_STRENGTH, HapticStrength.MEDIUM.name)!!
-            )
-        }.getOrDefault(HapticStrength.MEDIUM)
+        val hapticStrength = HapticStrength.fromName(
+            prefs.getString(KEY_HAPTIC_STRENGTH, HapticStrength.MEDIUM.name)
+        )
+
+        val hapticTheme = HapticTheme.fromName(
+            prefs.getString(KEY_HAPTIC_THEME, HapticTheme.DEFAULT.name)
+        )
+
+        val hapticClassicDuration = ClassicHapticDuration.fromName(
+            prefs.getString(KEY_HAPTIC_CLASSIC_DURATION, ClassicHapticDuration.DEFAULT.name)
+        )
 
         val themeId = ThemeCatalog.normalizeId(
             prefs.getString(KEY_THEME_ID, ThemeCatalog.DEFAULT_THEME_ID)
@@ -117,6 +135,8 @@ class ImePreferences(context: Context) {
             ),
             hapticEnabled = prefs.getBoolean(KEY_HAPTIC_ENABLED, true),
             hapticStrength = hapticStrength,
+            hapticTheme = hapticTheme,
+            hapticClassicDuration = hapticClassicDuration,
             themeId = themeId
         )
     }
@@ -130,6 +150,8 @@ class ImePreferences(context: Context) {
         private const val KEY_HEIGHT_LANDSCAPE = "keyboard_height_landscape_dp"
         private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
         private const val KEY_HAPTIC_STRENGTH = "haptic_strength"
+        private const val KEY_HAPTIC_THEME = "haptic_theme"
+        private const val KEY_HAPTIC_CLASSIC_DURATION = "haptic_classic_duration"
         private const val KEY_THEME_ID = "theme_id"
 
         const val MIN_HEIGHT_PORTRAIT_DP = 180

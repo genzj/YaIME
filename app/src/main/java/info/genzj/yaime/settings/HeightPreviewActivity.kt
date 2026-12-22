@@ -38,9 +38,7 @@ class HeightPreviewActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         preferences = ImePreferences(this)
         hapticController = HapticController(this).apply {
-            val s = preferences.current()
-            enabled = s.hapticEnabled
-            strength = s.hapticStrength
+            applySettings(preferences.current())
         }
 
         val density = resources.displayMetrics.density
@@ -123,6 +121,7 @@ class HeightPreviewActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        hapticController.applySettings(preferences.current())
         applyCurrentTheme()
     }
 

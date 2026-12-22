@@ -1,31 +1,21 @@
 package info.genzj.yaime.haptics
 
 import android.content.Context
+import android.media.AudioAttributes
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-
-enum class HapticStrength(val scale: Float, val oneShotMs: Long, val oneShotAmp: Int) {
-    LIGHT(0.32f, 6L, 48),
-    MEDIUM(0.58f, 10L, 96),
-    STRONG(0.88f, 15L, 160)
-}
-
-enum class HapticEvent {
-    KEY_TAP,
-    KEY_MODIFIER,
-    FLICK_TRIGGER,
-    LONG_PRESS_OPEN,
-    POPUP_SLIDE_STEP,
-    RESIZE_DETENT,
-    DELETE_ZONE_ENTER,
-    DELETE_CONFIRMED
-}
+import androidx.annotation.RequiresApi
+import info.genzj.yaime.prefs.ImeSettings
 
 /**
- * Natural, low-latency haptic feedback controller using modern Android VibrationEffect primitives
- * (PRIMITIVE_LOW_TICK / PRIMITIVE_TICK / PRIMITIVE_CLICK on API 30+) with smooth fallbacks on API 26-29.
+ * Low-latency Android haptic feedback executor backed by [HapticPatternPlanner].
+ *
+ * Uses modern `VibrationEffect.Composition` primitives on API 30+ hardware that supports them,
+ * amplitude-shaped waveforms/one-shots on all other devices (never fixed-strength predefined
+ * effects that drop strength), and `VibrationAttributes.USAGE_TOUCH` on API 33+.
  */
 class HapticController(context: Context) {
 
@@ -37,116 +27,169 @@ class HapticController(context: Context) {
         context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     }
 
-    private val hasAmplitudeControl: Boolean = vibrator?.hasAmplitudeControl() == true
+    val capabilities: HapticCapabilities = queryCapabilities(vibrator)
 
-    private val supportsLowTick: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-        vibrator?.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK) == true
+    val hasVibrator: Boolean
+        get() = vibrator?.hasVibrator() == true
 
-    private val supportsTickAndClick: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-        vibrator?.areAllPrimitivesSupported(
-            VibrationEffect.Composition.PRIMITIVE_TICK,
-            VibrationEffect.Composition.PRIMITIVE_CLICK
-        ) == true
+    private val touchVibrationAttributes: VibrationAttributes? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            VibrationAttributes.Builder()
+                .setUsage(VibrationAttributes.USAGE_TOUCH)
+                .build()
+        } else {
+            null
+        }
+
+    @Suppress("DEPRECATION")
+    private val touchAudioAttributes: AudioAttributes = AudioAttributes.Builder()
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+        .build()
 
     var enabled: Boolean = true
+    var theme: HapticTheme = HapticTheme.DEFAULT
     var strength: HapticStrength = HapticStrength.MEDIUM
+    var classicDuration: ClassicHapticDuration = ClassicHapticDuration.DEFAULT
+
+    fun applySettings(settings: ImeSettings) {
+        enabled = settings.hapticEnabled
+        theme = settings.hapticTheme
+        strength = settings.hapticStrength
+        classicDuration = settings.hapticClassicDuration
+    }
 
     fun perform(event: HapticEvent) {
         if (!enabled) return
-        val vib = vibrator ?: return
-        if (!vib.hasVibrator()) return
-
-        val effect = buildEffect(event) ?: return
-        runCatching { vib.vibrate(effect) }
+        dispatch(
+            event = event,
+            theme = theme,
+            strength = strength,
+            classicDuration = classicDuration
+        )
     }
 
-    private fun buildEffect(event: HapticEvent): VibrationEffect? {
-        val baseScale = strength.scale
+    /**
+     * Immediately triggers a haptic preview using the current (or overridden) profile.
+     * Respects [enabled] unless [force] is true.
+     */
+    fun performPreview(
+        event: HapticEvent = HapticEvent.KEY_TAP,
+        themeOverride: HapticTheme = theme,
+        strengthOverride: HapticStrength = strength,
+        classicDurationOverride: ClassicHapticDuration = classicDuration,
+        force: Boolean = false
+    ): Boolean {
+        if (!force && !enabled) return false
+        return dispatch(
+            event = event,
+            theme = themeOverride,
+            strength = strengthOverride,
+            classicDuration = classicDurationOverride
+        )
+    }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && supportsTickAndClick) {
-            val comp = VibrationEffect.startComposition()
-            when (event) {
-                HapticEvent.KEY_TAP -> {
-                    val prim = if (supportsLowTick) {
-                        VibrationEffect.Composition.PRIMITIVE_LOW_TICK
-                    } else {
-                        VibrationEffect.Composition.PRIMITIVE_TICK
-                    }
-                    comp.addPrimitive(prim, (baseScale * 0.78f).coerceIn(0.15f, 1f))
-                }
-                HapticEvent.KEY_MODIFIER -> {
-                    comp.addPrimitive(
-                        VibrationEffect.Composition.PRIMITIVE_CLICK,
-                        (baseScale * 0.92f).coerceIn(0.2f, 1f)
-                    )
-                }
-                HapticEvent.FLICK_TRIGGER -> {
-                    comp.addPrimitive(
-                        VibrationEffect.Composition.PRIMITIVE_TICK,
-                        (baseScale * 0.85f).coerceIn(0.2f, 1f)
-                    )
-                }
-                HapticEvent.LONG_PRESS_OPEN -> {
-                    comp.addPrimitive(
-                        VibrationEffect.Composition.PRIMITIVE_CLICK,
-                        (baseScale * 1.0f).coerceIn(0.25f, 1f)
-                    )
-                }
-                HapticEvent.POPUP_SLIDE_STEP -> {
-                    val prim = if (supportsLowTick) {
-                        VibrationEffect.Composition.PRIMITIVE_LOW_TICK
-                    } else {
-                        VibrationEffect.Composition.PRIMITIVE_TICK
-                    }
-                    comp.addPrimitive(prim, (baseScale * 0.55f).coerceIn(0.12f, 0.8f))
-                }
-                HapticEvent.RESIZE_DETENT -> {
-                    comp.addPrimitive(
-                        VibrationEffect.Composition.PRIMITIVE_TICK,
-                        (baseScale * 0.75f).coerceIn(0.2f, 0.9f)
-                    )
-                }
-                HapticEvent.DELETE_ZONE_ENTER -> {
-                    comp.addPrimitive(
-                        VibrationEffect.Composition.PRIMITIVE_CLICK,
-                        (baseScale * 0.95f).coerceIn(0.25f, 1f)
-                    )
-                }
-                HapticEvent.DELETE_CONFIRMED -> {
-                    comp.addPrimitive(
-                        VibrationEffect.Composition.PRIMITIVE_TICK,
-                        (baseScale * 0.85f).coerceIn(0.2f, 1f)
-                    )
-                    comp.addPrimitive(
-                        VibrationEffect.Composition.PRIMITIVE_CLICK,
-                        (baseScale * 1.0f).coerceIn(0.25f, 1f),
-                        32
-                    )
-                }
+    private fun dispatch(
+        event: HapticEvent,
+        theme: HapticTheme,
+        strength: HapticStrength,
+        classicDuration: ClassicHapticDuration
+    ): Boolean {
+        val vib = vibrator ?: return false
+        if (!vib.hasVibrator()) return false
+
+        val plan = HapticPatternPlanner.plan(
+            theme = theme,
+            strength = strength,
+            classicDuration = classicDuration,
+            event = event,
+            capabilities = capabilities
+        )
+        val effect = toVibrationEffect(plan) ?: return false
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && touchVibrationAttributes != null) {
+                vib.vibrate(effect, touchVibrationAttributes)
+            } else {
+                @Suppress("DEPRECATION")
+                vib.vibrate(effect, touchAudioAttributes)
             }
-            return comp.compose()
-        }
+            true
+        }.getOrDefault(false)
+    }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val predefined = when (event) {
-                HapticEvent.KEY_MODIFIER,
-                HapticEvent.LONG_PRESS_OPEN,
-                HapticEvent.DELETE_ZONE_ENTER,
-                HapticEvent.DELETE_CONFIRMED -> VibrationEffect.EFFECT_CLICK
-                else -> VibrationEffect.EFFECT_TICK
+    private fun toVibrationEffect(plan: HapticWaveformPlan): VibrationEffect? = when (plan) {
+        is HapticWaveformPlan.Composition -> {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || plan.steps.isEmpty()) {
+                null
+            } else {
+                val comp = VibrationEffect.startComposition()
+                plan.steps.forEach { step ->
+                    val primitiveId = toAndroidPrimitive(step.primitive)
+                    if (step.delayMs > 0) {
+                        comp.addPrimitive(primitiveId, step.scale, step.delayMs)
+                    } else {
+                        comp.addPrimitive(primitiveId, step.scale)
+                    }
+                }
+                comp.compose()
             }
-            return VibrationEffect.createPredefined(predefined)
         }
+        is HapticWaveformPlan.OneShot -> {
+            val amp = if (plan.amplitude == HapticWaveformPlan.DEFAULT_AMPLITUDE) {
+                VibrationEffect.DEFAULT_AMPLITUDE
+            } else {
+                plan.amplitude.coerceIn(1, 255)
+            }
+            VibrationEffect.createOneShot(plan.durationMs.coerceAtLeast(1L), amp)
+        }
+        is HapticWaveformPlan.Waveform -> {
+            if (plan.amplitudes != null) {
+                VibrationEffect.createWaveform(plan.timings, plan.amplitudes, -1)
+            } else {
+                VibrationEffect.createWaveform(plan.timings, -1)
+            }
+        }
+    }
 
-        val duration = when (event) {
-            HapticEvent.KEY_MODIFIER,
-            HapticEvent.LONG_PRESS_OPEN,
-            HapticEvent.DELETE_ZONE_ENTER,
-            HapticEvent.DELETE_CONFIRMED -> strength.oneShotMs + 3L
-            HapticEvent.POPUP_SLIDE_STEP -> (strength.oneShotMs - 3L).coerceAtLeast(4L)
-            else -> strength.oneShotMs
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun toAndroidPrimitive(primitive: HapticPrimitive): Int = when (primitive) {
+        HapticPrimitive.LOW_TICK -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+        } else {
+            VibrationEffect.Composition.PRIMITIVE_TICK
         }
-        val amp = if (hasAmplitudeControl) strength.oneShotAmp else VibrationEffect.DEFAULT_AMPLITUDE
-        return VibrationEffect.createOneShot(duration, amp)
+        HapticPrimitive.TICK -> VibrationEffect.Composition.PRIMITIVE_TICK
+        HapticPrimitive.CLICK -> VibrationEffect.Composition.PRIMITIVE_CLICK
+        HapticPrimitive.THUD -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            VibrationEffect.Composition.PRIMITIVE_THUD
+        } else {
+            VibrationEffect.Composition.PRIMITIVE_CLICK
+        }
+    }
+
+    companion object {
+        private fun queryCapabilities(vibrator: Vibrator?): HapticCapabilities {
+            val hasAmp = vibrator?.hasAmplitudeControl() == true
+            val supportsTickAndClick = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                vibrator?.areAllPrimitivesSupported(
+                    VibrationEffect.Composition.PRIMITIVE_TICK,
+                    VibrationEffect.Composition.PRIMITIVE_CLICK
+                ) == true
+            val supportsLowTick = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                vibrator?.areAllPrimitivesSupported(
+                    VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                ) == true
+            val supportsThud = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                vibrator?.areAllPrimitivesSupported(
+                    VibrationEffect.Composition.PRIMITIVE_THUD
+                ) == true
+            return HapticCapabilities(
+                sdkInt = Build.VERSION.SDK_INT,
+                hasAmplitudeControl = hasAmp,
+                supportsTickAndClick = supportsTickAndClick,
+                supportsLowTick = supportsLowTick,
+                supportsThud = supportsThud
+            )
+        }
     }
 }

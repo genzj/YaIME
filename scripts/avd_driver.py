@@ -186,6 +186,10 @@ class HarnessState:
     english_mode: str
     height_portrait_dp: int
     theme_id: str = "default"
+    haptic_enabled: bool = True
+    haptic_strength: str = "MEDIUM"
+    haptic_theme: str = "CRISP"
+    haptic_classic_duration: str = "MEDIUM"
 
     @classmethod
     def from_json(cls, data: dict) -> "HarnessState":
@@ -206,6 +210,10 @@ class HarnessState:
             english_mode=data.get("englishMode", "QWERTY_26"),
             height_portrait_dp=int(data.get("heightPortraitDp", 268)),
             theme_id=data.get("themeId", "default"),
+            haptic_enabled=bool(data.get("hapticEnabled", True)),
+            haptic_strength=data.get("hapticStrength", "MEDIUM"),
+            haptic_theme=data.get("hapticTheme", "CRISP"),
+            haptic_classic_duration=data.get("hapticClassicDuration", "MEDIUM"),
         )
 
 
@@ -309,6 +317,10 @@ class AvdImeDriver:
         self.shell(*args)
         time.sleep(0.8)
 
+    def open_haptic_settings(self) -> None:
+        self.shell("am", "broadcast", "-a", f"{PKG}.debug.ACTION_OPEN_HAPTIC_SETTINGS", "-p", PKG)
+        time.sleep(0.8)
+
     def set_night_mode(self, dark: bool) -> None:
         self.shell("cmd", "uimode", "night", "yes" if dark else "no")
         time.sleep(0.6)
@@ -328,6 +340,9 @@ class AvdImeDriver:
         english_mode: Optional[str] = None,
         height_portrait_dp: Optional[int] = None,
         haptic_enabled: Optional[bool] = None,
+        haptic_strength: Optional[str] = None,
+        haptic_theme: Optional[str] = None,
+        haptic_classic_duration: Optional[str] = None,
         reset_emoji_freq: Optional[bool] = None,
         theme_id: Optional[str] = None,
     ) -> HarnessState:
@@ -342,6 +357,12 @@ class AvdImeDriver:
             args += ["--ei", "height_portrait_dp", str(height_portrait_dp)]
         if haptic_enabled is not None:
             args += ["--ez", "haptic_enabled", "true" if haptic_enabled else "false"]
+        if haptic_strength is not None:
+            args += ["--es", "haptic_strength", haptic_strength]
+        if haptic_theme is not None:
+            args += ["--es", "haptic_theme", haptic_theme]
+        if haptic_classic_duration is not None:
+            args += ["--es", "haptic_classic_duration", haptic_classic_duration]
         if reset_emoji_freq is not None:
             args += ["--ez", "reset_emoji_freq", "true" if reset_emoji_freq else "false"]
         if theme_id is not None:
