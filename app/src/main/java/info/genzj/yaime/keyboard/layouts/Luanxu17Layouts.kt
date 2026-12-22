@@ -141,6 +141,8 @@ object Luanxu17Layouts {
             KeySpec(
                 id = "lx_123",
                 primaryLabel = "123",
+                flickUpLabel = "📋",
+                flickUpAction = KeyAction.OpenClipboard,
                 primaryAction = KeyAction.SwitchMode(InputMode.NUMPAD_9),
                 style = KeyStyle.FUNCTION,
                 left = l0, top = r4Top, right = r0, bottom = r4Bot
@@ -326,6 +328,8 @@ object Luanxu17Layouts {
             KeySpec(
                 id = "lx_split_123",
                 primaryLabel = "123",
+                flickUpLabel = "📋",
+                flickUpAction = KeyAction.OpenClipboard,
                 primaryAction = KeyAction.SwitchMode(InputMode.NUMPAD_9),
                 style = KeyStyle.FUNCTION,
                 left = l0, top = r4Top, right = r0, bottom = r4Bot

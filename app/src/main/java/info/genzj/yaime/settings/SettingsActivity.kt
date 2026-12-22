@@ -3,16 +3,20 @@ package info.genzj.yaime.settings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -65,6 +69,13 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var btnHapticMed: MaterialButton
     private lateinit var btnHapticStrong: MaterialButton
     private var isSyncingHapticUi: Boolean = false
+    private lateinit var clipboardTtlValueText: TextView
+    private lateinit var clipboardTtlGroup: MaterialButtonToggleGroup
+    private lateinit var btnTtl1: MaterialButton
+    private lateinit var btnTtl3: MaterialButton
+    private lateinit var btnTtl7: MaterialButton
+    private lateinit var btnTtl30: MaterialButton
+    private var isSyncingClipboardUi: Boolean = false
     private lateinit var aboutVersionText: TextView
     private lateinit var aboutBuildBadge: TextView
     private lateinit var aboutDetailsText: TextView
@@ -387,7 +398,96 @@ class SettingsActivity : AppCompatActivity() {
         filledButtons.add(openHapticStudioBtn)
         hapticCard.addView(openHapticStudioBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // --- 7. RIME Engine & Rime-ICE Info ---
+        // --- 7. Clipboard Settings ---
+        val clipboardCard = makeSectionCard(content, "剪贴板")
+        val clipboardDesc = TextView(this).apply {
+            text = "活动剪贴板最多保留 30 条记录。打开剪贴板前自动清理超过保留天数的活动记录，固定剪贴板不受影响。"
+            textSize = 13f
+            setPadding(0, 0, 0, dp(10))
+        }
+        secondaryTexts.add(clipboardDesc)
+        clipboardCard.addView(clipboardDesc)
+
+        clipboardTtlGroup = MaterialButtonToggleGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = false
+        }
+        fun makeTtlPresetBtn(days: Int): MaterialButton =
+            MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                id = View.generateViewId()
+                text = "${days}天"
+                setOnClickListener {
+                    if (isSyncingClipboardUi) return@setOnClickListener
+                    preferences.setClipboardTtlDays(days)
+                    refreshClipboardTtlUi()
+                }
+            }
+        btnTtl1 = makeTtlPresetBtn(1)
+        btnTtl3 = makeTtlPresetBtn(3)
+        btnTtl7 = makeTtlPresetBtn(7)
+        btnTtl30 = makeTtlPresetBtn(30)
+        clipboardTtlGroup.addView(btnTtl1, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        clipboardTtlGroup.addView(btnTtl3, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        clipboardTtlGroup.addView(btnTtl7, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        clipboardTtlGroup.addView(btnTtl30, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        toggleGroups.add(clipboardTtlGroup)
+        clipboardCard.addView(
+            clipboardTtlGroup,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            }
+        )
+
+        val ttlStepperRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val btnTtlMinus = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "−"
+            textSize = 18f
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(0, 0, 0, 0)
+            setOnClickListener {
+                val cur = preferences.current().clipboardTtlDays
+                preferences.setClipboardTtlDays(cur - 1)
+                refreshClipboardTtlUi()
+            }
+        }
+        clipboardTtlValueText = TextView(this).apply {
+            gravity = Gravity.CENTER
+            textSize = 14f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setOnClickListener { showCustomClipboardTtlDialog() }
+        }
+        primaryTexts.add(clipboardTtlValueText)
+        val btnTtlPlus = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "+"
+            textSize = 18f
+            minWidth = 0
+            minimumWidth = 0
+            setPadding(0, 0, 0, 0)
+            setOnClickListener {
+                val cur = preferences.current().clipboardTtlDays
+                preferences.setClipboardTtlDays(cur + 1)
+                refreshClipboardTtlUi()
+            }
+        }
+        outlinedButtons.add(btnTtlMinus)
+        outlinedButtons.add(btnTtlPlus)
+        ttlStepperRow.addView(btnTtlMinus, LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT))
+        ttlStepperRow.addView(
+            clipboardTtlValueText,
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(8)
+                marginEnd = dp(8)
+            }
+        )
+        ttlStepperRow.addView(btnTtlPlus, LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.WRAP_CONTENT))
+        clipboardCard.addView(ttlStepperRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // --- 8. RIME Engine & Rime-ICE Info ---
         val rimeCard = makeSectionCard(content, "RIME 引擎与雾凇词库")
         val rev = RimeAssetManager(this).readBundledRimeIceRevision()
         val infoText = TextView(this).apply {
@@ -503,6 +603,7 @@ class SettingsActivity : AppCompatActivity() {
         setContentView(rootView)
 
         refreshHapticSummary()
+        refreshClipboardTtlUi()
         applyCurrentTheme()
     }
 
@@ -547,6 +648,11 @@ class SettingsActivity : AppCompatActivity() {
         themeVariantBadge.text = "${spec.variantLabel(isDark)} · ${if (isDark) "深色" else "浅色"}"
         SettingsThemeStyler.styleBadgePill(themeVariantBadge, palette, accent = false)
         SettingsThemeStyler.styleBadgePill(hapticThemeBadge, palette, accent = false)
+        clipboardTtlValueText.background = GradientDrawable().apply {
+            cornerRadius = 10f * resources.displayMetrics.density
+            setColor(palette.punctStripFill)
+            setStroke((1f * resources.displayMetrics.density).toInt().coerceAtLeast(1), palette.cardStroke)
+        }
         SettingsThemeStyler.styleBadgePill(
             aboutBuildBadge,
             palette,
@@ -587,6 +693,58 @@ class SettingsActivity : AppCompatActivity() {
         )
         isSyncingHapticUi = false
         refreshHapticSummary()
+        refreshClipboardTtlUi()
+    }
+
+    private fun refreshClipboardTtlUi() {
+        val days = preferences.current().clipboardTtlDays
+        isSyncingClipboardUi = true
+        clipboardTtlValueText.text = "保留 $days 天（点击自定义）"
+        val matchId = when (days) {
+            1 -> btnTtl1.id
+            3 -> btnTtl3.id
+            7 -> btnTtl7.id
+            30 -> btnTtl30.id
+            else -> View.NO_ID
+        }
+        if (matchId == View.NO_ID) {
+            clipboardTtlGroup.clearChecked()
+        } else {
+            clipboardTtlGroup.check(matchId)
+        }
+        isSyncingClipboardUi = false
+    }
+
+    private fun showCustomClipboardTtlDialog() {
+        val d = resources.displayMetrics.density
+        val pad = (20 * d).toInt()
+        val input = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(preferences.current().clipboardTtlDays.toString())
+            setSelection(text.length)
+            hint = "${ImePreferences.MIN_CLIPBOARD_TTL_DAYS}–${ImePreferences.MAX_CLIPBOARD_TTL_DAYS}"
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (12 * d).toInt(), pad, 0)
+            addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("自定义活动剪贴板保留天数")
+            .setMessage("范围：${ImePreferences.MIN_CLIPBOARD_TTL_DAYS} 至 ${ImePreferences.MAX_CLIPBOARD_TTL_DAYS} 天（默认 ${ImePreferences.DEFAULT_CLIPBOARD_TTL_DAYS} 天）")
+            .setView(container)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("确定") { _, _ ->
+                val parsed = input.text?.toString()?.trim()?.toIntOrNull()
+                if (parsed == null) {
+                    Toast.makeText(this, "请输入有效天数", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val clamped = ImePreferences.clampClipboardTtlDays(parsed)
+                preferences.setClipboardTtlDays(clamped)
+                refreshClipboardTtlUi()
+            }
+            .show()
     }
 
     private fun refreshHapticSummary() {
