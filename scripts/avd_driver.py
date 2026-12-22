@@ -300,6 +300,96 @@ class AvdImeDriver:
         self.shell("am", "start", "-n", SETTINGS_COMPONENT)
         time.sleep(0.7)
 
+    def open_settings_from_launcher(self) -> None:
+        self.shell(
+            "am", "start",
+            "-a", "android.intent.action.MAIN",
+            "-c", "android.intent.category.LAUNCHER",
+            "-n", SETTINGS_COMPONENT,
+            "-f", "0x10200000",
+        )
+        time.sleep(0.8)
+
+    def press_back(self, pause_s: float = 0.75) -> None:
+        self.shell("input", "keyevent", "KEYCODE_BACK")
+        if pause_s > 0:
+            time.sleep(pause_s)
+
+    def press_home(self, pause_s: float = 0.5) -> None:
+        self.shell("input", "keyevent", "KEYCODE_HOME")
+        if pause_s > 0:
+            time.sleep(pause_s)
+
+    def top_resumed_activity(self) -> str:
+        out = self.shell("dumpsys", "activity", "activities", check=False)
+        for line in out.splitlines():
+            s = line.strip()
+            if s.startswith("topResumedActivity="):
+                m = re.search(r"u\d+\s+([^\s}]+)", s)
+                return m.group(1) if m else s
+        return ""
+
+    def task_activity_count(self, affinity_substr: str) -> int:
+        out = self.shell("dumpsys", "activity", "activities", check=False)
+        for line in out.splitlines():
+            s = line.strip()
+            if s.startswith("* Task{") and affinity_substr in s:
+                m = re.search(r"\bsz=(\d+)", s)
+                if m:
+                    return int(m.group(1))
+        return 0
+
+    def ime_input_shown(self) -> bool:
+        out = self.shell("dumpsys", "input_method", check=False)
+        return "mInputShown=true" in out
+
+    def ime_frame_top(self, fallback_top: int = 1419) -> int:
+        out = self.shell("dumpsys", "window", "windows", check=False)
+        in_ime = False
+        for line in out.splitlines():
+            if "Window{" in line and "InputMethod}" in line:
+                in_ime = True
+            elif in_ime and "Window{" in line:
+                break
+            if in_ime:
+                m = re.search(r"frame=\[0,(\d+)\]\[\d+,\d+\]", line)
+                if m:
+                    return int(m.group(1))
+        return fallback_top
+
+    def tap_idle_toolbar_settings(
+        self,
+        state: Optional[HarnessState] = None,
+        pause_s: float = 0.9,
+    ) -> None:
+        """Taps the '⚙' settings button on the IME idle toolbar."""
+        if state is not None:
+            _, t, _, b = self.candidate_bar_bounds(state)
+            gx = int(round(state.screen_w - 71 * state.density))
+            gy = (t + b) // 2
+        else:
+            density = 2.625
+            top = self.ime_frame_top()
+            cand_h = int(58 * density)
+            gx = int(round(1080 - 71 * density))
+            gy = top + cand_h // 2
+        self.tap(gx, gy, pause_s=pause_s)
+
+    def tap_ui_text(self, label: str, pause_s: float = 0.8) -> bool:
+        """Finds a node with exact text=label via uiautomator dump and taps its center."""
+        self.shell("uiautomator", "dump", "/sdcard/yaime_ui.xml", check=False)
+        xml = self.shell("cat", "/sdcard/yaime_ui.xml", check=False)
+        m = re.search(
+            r'text="' + re.escape(label) + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+            xml,
+        )
+        if not m:
+            return False
+        x = (int(m.group(1)) + int(m.group(3))) // 2
+        y = (int(m.group(2)) + int(m.group(4))) // 2
+        self.tap(x, y, pause_s=pause_s)
+        return True
+
     def open_height_preview(self) -> None:
         self.shell("am", "broadcast", "-a", f"{PKG}.debug.ACTION_OPEN_HEIGHT_PREVIEW", "-p", PKG)
         time.sleep(0.8)

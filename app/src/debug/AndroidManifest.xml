@@ -6,6 +6,7 @@
             android:exported="true"
             android:label="YaIME Test Harness"
             android:launchMode="singleTop"
+            android:taskAffinity="info.genzj.yaime.debug.harness"
             android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
     </application>
 </manifest>

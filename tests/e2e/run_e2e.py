@@ -1097,6 +1097,161 @@ def sc_haptic_settings(d: AvdImeDriver) -> None:
     )
 
 
+def sc_settings_single_back(d: AvdImeDriver) -> None:
+    """
+    Regression test for Issue #13:
+    Entering SettingsActivity from the IME idle toolbar must return directly to the
+    host App with a SINGLE system Back press even when a prior SettingsActivity task
+    (or sub-settings page) already exists in the background, while preserving normal
+    launcher and sub-settings back stack navigation.
+    """
+    d.set_night_mode(False)
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, height_portrait_dp=268, theme_id="default")
+
+    def tap_button_scrolling(label: str, screen_w: int, screen_h: int) -> None:
+        for _ in range(5):
+            if d.tap_ui_text(label, pause_s=0.8):
+                return
+            d.drag(
+                screen_w // 2,
+                int(screen_h * 0.78),
+                screen_w // 2,
+                int(screen_h * 0.22),
+                steps=6,
+                pause_after_up_s=0.35,
+            )
+        raise AssertionError(f"Could not find UI button with text {label!r}")
+
+    # 1. Pre-existing launcher SettingsActivity in background -> Harness (separate host task) -> IME gear -> Back x1
+    d.open_settings_from_launcher()
+    assert_true(
+        "SettingsActivity" in d.top_resumed_activity(),
+        f"Expected SettingsActivity from launcher, got {d.top_resumed_activity()}",
+    )
+    d.press_home()
+
+    s = d.open_harness(mode="text", clear=True)
+    assert_true(s.ime_visible, "IME should be visible on host harness before tapping settings gear")
+    d.tap_idle_toolbar_settings(state=s)
+    assert_true(
+        "SettingsActivity" in d.top_resumed_activity(),
+        f"Tapping IME settings gear should open SettingsActivity, got {d.top_resumed_activity()}",
+    )
+    assert_eq(
+        d.task_activity_count("info.genzj.yaime "),
+        1,
+        "SettingsActivity task must contain only 1 instance (no duplicate stacked SettingsActivity)",
+    )
+    d.checkpoint("issue13_settings_from_ime_existing_task")
+
+    # Single Back press must return directly to host harness with interactive IME
+    d.press_back(pause_s=0.9)
+    assert_true(
+        "ImeTestHarnessActivity" in d.top_resumed_activity(),
+        f"Single Back should return directly to host harness, got {d.top_resumed_activity()}",
+    )
+    s_back = d.query_state()
+    assert_true(s_back.ime_visible, "IME should remain visible/restored after returning to host harness")
+    d.tap_keys("luanxu17_uniform", ["m", "w", "space"], state=s_back)
+    assert_true(
+        len(d.query_state().text.strip()) >= 1,
+        "IME input must work normally after returning from SettingsActivity via single Back",
+    )
+    d.checkpoint("issue13_returned_single_back_typed")
+
+    # 2. Pre-existing launcher SettingsActivity + stale sub-page (ThemeSettingsActivity) -> Host -> IME gear -> Back x1
+    d.open_settings_from_launcher()
+    tap_button_scrolling("选择主题并预览", s.screen_w, s.screen_h)
+    assert_true(
+        "ThemeSettingsActivity" in d.top_resumed_activity(),
+        f"Expected ThemeSettingsActivity, got {d.top_resumed_activity()}",
+    )
+    d.press_home()
+
+    s2 = d.open_harness(mode="text", clear=True)
+    d.tap_idle_toolbar_settings(state=s2)
+    assert_true(
+        "SettingsActivity" in d.top_resumed_activity(),
+        f"IME settings gear should clear stale sub-page and show SettingsActivity, got {d.top_resumed_activity()}",
+    )
+    assert_eq(
+        d.task_activity_count("info.genzj.yaime "),
+        1,
+        "Stale sub-settings above SettingsActivity must be cleared so task size is 1",
+    )
+    d.press_back(pause_s=0.9)
+    assert_true(
+        "ImeTestHarnessActivity" in d.top_resumed_activity(),
+        f"Single Back after clearing stale sub-page should return directly to host harness, got {d.top_resumed_activity()}",
+    )
+
+    # 3. External third-party host app (Android Settings Search) with pre-existing SettingsActivity -> IME gear -> Back x1
+    d.open_settings_from_launcher()
+    d.press_home()
+    d.shell("am", "start", "--activity-clear-task", "-a", "android.settings.APP_SEARCH_SETTINGS")
+    time.sleep(1.5)
+    assert_true(
+        "SearchActivity" in d.top_resumed_activity(),
+        f"Expected external SearchActivity, got {d.top_resumed_activity()}",
+    )
+    assert_true(d.ime_input_shown(), "YaIME should be shown on external SearchActivity")
+    d.tap_idle_toolbar_settings(state=None)
+    assert_true(
+        "SettingsActivity" in d.top_resumed_activity(),
+        f"Tapping IME settings gear in external app should open SettingsActivity, got {d.top_resumed_activity()}",
+    )
+    assert_eq(
+        d.task_activity_count("info.genzj.yaime "),
+        1,
+        "SettingsActivity task size must be 1 when opened from external host app",
+    )
+    d.press_back(pause_s=0.9)
+    assert_true(
+        "SearchActivity" in d.top_resumed_activity(),
+        f"Single Back must return directly to external SearchActivity, got {d.top_resumed_activity()}",
+    )
+    assert_true(d.ime_input_shown(), "YaIME should re-appear on external SearchActivity after single Back")
+    d.checkpoint("issue13_external_host_single_back")
+
+    # 4. Normal desktop launcher entry + sub-settings back stack integrity (Theme, Height Preview, Licenses)
+    d.press_home()
+    d.open_settings_from_launcher()
+    assert_true("SettingsActivity" in d.top_resumed_activity(), "Launcher should open SettingsActivity")
+
+    tap_button_scrolling("选择主题并预览", s.screen_w, s.screen_h)
+    assert_true(
+        "ThemeSettingsActivity" in d.top_resumed_activity(),
+        f"Expected ThemeSettingsActivity from Settings, got {d.top_resumed_activity()}",
+    )
+    d.press_back(pause_s=0.75)
+    assert_true(
+        "SettingsActivity" in d.top_resumed_activity(),
+        f"Back from ThemeSettingsActivity should return to SettingsActivity, got {d.top_resumed_activity()}",
+    )
+
+    tap_button_scrolling("拖动调整并实时预览高度", s.screen_w, s.screen_h)
+    assert_true(
+        "HeightPreviewActivity" in d.top_resumed_activity(),
+        f"Expected HeightPreviewActivity from Settings, got {d.top_resumed_activity()}",
+    )
+    d.press_back(pause_s=0.75)
+    assert_true(
+        "SettingsActivity" in d.top_resumed_activity(),
+        f"Back from HeightPreviewActivity should return to SettingsActivity, got {d.top_resumed_activity()}",
+    )
+
+    tap_button_scrolling("开源许可与致谢", s.screen_w, s.screen_h)
+    assert_true(
+        "LicensesActivity" in d.top_resumed_activity(),
+        f"Expected LicensesActivity from Settings, got {d.top_resumed_activity()}",
+    )
+    d.press_back(pause_s=0.75)
+    assert_true(
+        "SettingsActivity" in d.top_resumed_activity(),
+        f"Back from LicensesActivity should return to SettingsActivity, got {d.top_resumed_activity()}",
+    )
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -1118,6 +1273,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "candidate_drag_delete": sc_candidate_drag_delete,
     "theme_palettes": sc_theme_palettes,
     "haptic_settings": sc_haptic_settings,
+    "settings_single_back": sc_settings_single_back,
 }
 
 

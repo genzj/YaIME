@@ -506,6 +506,11 @@ class SettingsActivity : AppCompatActivity() {
         applyCurrentTheme()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     override fun onResume() {
         super.onResume()
         refreshStatus()
