@@ -34,7 +34,7 @@ import info.genzj.yaime.theme.ThemePalette
 
 /**
  * Dual-mode top bar above the keyboard:
- * - Idle: compact toolbar (layout badge, live height resize button, settings button, dismiss button).
+ * - Idle: compact toolbar (brand title, layout badge, status text, dismiss button).
  * - Composing: top row with clickable Pinyin disambiguation pills (when ambiguous, e.g. se/me, ran/nan)
  *   or decoded real-pinyin hint + horizontal scrollable candidate strip + expand button.
  */
@@ -49,8 +49,6 @@ class CandidateBarView @JvmOverloads constructor(
     var onPinyinOptionClick: ((String) -> Unit)? = null
     var onExpandToggle: (() -> Unit)? = null
     var onClearClick: (() -> Unit)? = null
-    var onResizeClick: (() -> Unit)? = null
-    var onSettingsClick: (() -> Unit)? = null
     var onDismissClick: (() -> Unit)? = null
     var onQuickPasteClick: (() -> Unit)? = null
     var onQuickPasteDismissClick: (() -> Unit)? = null
@@ -62,8 +60,6 @@ class CandidateBarView @JvmOverloads constructor(
     private val brandTitleText: TextView
     private val modeBadgeText: TextView
     private val statusText: TextView
-    private val resizeButton: TextView
-    private val settingsButton: TextView
     private val dismissButton: TextView
 
     private val composingContainer: LinearLayout
@@ -130,15 +126,11 @@ class CandidateBarView @JvmOverloads constructor(
             maxLines = 1
         }
 
-        resizeButton = makeToolbarButton("↕ 高度") { onResizeClick?.invoke() }
-        settingsButton = makeToolbarButton("⚙") { onSettingsClick?.invoke() }
         dismissButton = makeToolbarButton("⌄") { onDismissClick?.invoke() }
 
         idleToolbar.addView(brandTitleText, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         idleToolbar.addView(modeBadgeText, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         idleToolbar.addView(statusText, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        idleToolbar.addView(resizeButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
-        idleToolbar.addView(settingsButton, LinearLayout.LayoutParams(dp(42), LayoutParams.MATCH_PARENT))
         idleToolbar.addView(dismissButton, LinearLayout.LayoutParams(dp(42), LayoutParams.MATCH_PARENT))
 
         // --- Composing Bar (Pinyin selector / hint row + Candidates row) ---
@@ -336,8 +328,6 @@ class CandidateBarView @JvmOverloads constructor(
         modeBadgeText.setTextColor(palette.secondaryText)
         modeBadgeText.background = makeModeBadgeBackground()
         statusText.setTextColor(palette.hintText)
-        resizeButton.setTextColor(palette.secondaryText)
-        settingsButton.setTextColor(palette.secondaryText)
         dismissButton.setTextColor(palette.secondaryText)
         confirmedPrefixText.setTextColor(palette.primaryText)
         confirmedPrefixText.background = makeConfirmedPrefixBackground()

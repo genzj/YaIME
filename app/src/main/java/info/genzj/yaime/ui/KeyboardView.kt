@@ -21,9 +21,11 @@ import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.KeySpec
 import info.genzj.yaime.keyboard.model.KeyStyle
 import info.genzj.yaime.keyboard.model.KeyboardLayout
+import info.genzj.yaime.keyboard.model.LanguageIndicatorState
 import info.genzj.yaime.theme.ThemeCatalog
 import info.genzj.yaime.theme.ThemeColorUtils
 import info.genzj.yaime.theme.ThemePalette
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -81,6 +83,9 @@ class KeyboardView @JvmOverloads constructor(
     private val hintTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.SANS_SERIF
+    }
+    private val popupMeasurePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
     }
 
     private val gestureDetector: KeyGestureDetector = KeyGestureDetector(
@@ -162,10 +167,18 @@ class KeyboardView @JvmOverloads constructor(
     fun computeKeyRectForPreview(key: KeySpec): RectF = computeKeyRectCopy(key)
 
     fun computePopupHorizontalBounds(key: KeySpec, optionCount: Int): Pair<Float, Float> {
+        val count = optionCount.coerceAtLeast(1)
         val margin = 8f * density
         val maxAvail = (width - margin * 2f).coerceAtLeast(120f * density)
-        val cellW = min(46f * density, maxAvail / optionCount.coerceAtLeast(1))
-        val totalW = cellW * optionCount
+        val hasWideOption = key.longPressOptions.any { it.label.length > 2 }
+        var desiredCellW = 46f * density
+        if (hasWideOption) {
+            popupMeasurePaint.textSize = 14.5f * density
+            val maxLabelW = key.longPressOptions.maxOfOrNull { popupMeasurePaint.measureText(it.label) } ?: 0f
+            desiredCellW = max(desiredCellW, maxLabelW + 24f * density)
+        }
+        val cellW = min(desiredCellW, maxAvail / count)
+        val totalW = cellW * count
         val rect = computeKeyRectCopy(key)
         val idealLeft = rect.centerX() - totalW * 0.5f
         val clampedLeft = idealLeft.coerceIn(margin, (width - margin - totalW).coerceAtLeast(margin))
@@ -332,27 +345,32 @@ class KeyboardView @JvmOverloads constructor(
         }
 
         // Primary label
-        val basePrimarySp = when {
-            key.style == KeyStyle.SPACE -> 13.5f
-            key.style == KeyStyle.FUNCTION || key.style == KeyStyle.ACCENT ->
-                if (key.primaryLabel.length > 2) 12.5f else 15.5f
-            key.style == KeyStyle.PUNCT_STRIP -> 16f
-            isCompact -> 18f
-            key.primaryLabel.length >= 3 -> 16.5f
-            else -> 18.5f
-        }
-        primaryTextPaint.textSize = (basePrimarySp * density * heightScale)
-            .coerceAtMost(rect.width() * 0.56f)
-        primaryTextPaint.color = if (key.style == KeyStyle.ACCENT) pal.accentText else pal.primaryText
+        val langIndicator = key.languageIndicator
+        if (langIndicator != null) {
+            drawLanguageIndicatorLabel(canvas, langIndicator, rect, pal, heightScale, isCompact, hasFlickUp)
+        } else {
+            val basePrimarySp = when {
+                key.style == KeyStyle.SPACE -> 13.5f
+                key.style == KeyStyle.FUNCTION || key.style == KeyStyle.ACCENT ->
+                    if (key.primaryLabel.length > 2) 12.5f else 15.5f
+                key.style == KeyStyle.PUNCT_STRIP -> 16f
+                isCompact -> 18f
+                key.primaryLabel.length >= 3 -> 16.5f
+                else -> 18.5f
+            }
+            primaryTextPaint.textSize = (basePrimarySp * density * heightScale)
+                .coerceAtMost(rect.width() * 0.56f)
+            primaryTextPaint.color = if (key.style == KeyStyle.ACCENT) pal.accentText else pal.primaryText
 
-        val primaryOffsetY = when {
-            hasSecondary && hasFlickUp -> -1.5f * density * heightScale
-            hasSecondary -> -4.5f * density * heightScale
-            hasFlickUp -> 2.5f * density * heightScale
-            else -> 0f
+            val primaryOffsetY = when {
+                hasSecondary && hasFlickUp -> -1.5f * density * heightScale
+                hasSecondary -> -4.5f * density * heightScale
+                hasFlickUp -> 2.5f * density * heightScale
+                else -> 0f
+            }
+            val primaryBaseline = rect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f + primaryOffsetY
+            canvas.drawText(key.primaryLabel, cx, primaryBaseline, primaryTextPaint)
         }
-        val primaryBaseline = rect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f + primaryOffsetY
-        canvas.drawText(key.primaryLabel, cx, primaryBaseline, primaryTextPaint)
 
         // Secondary label (e.g., Luanxu 17 finals hint like "a ia ua")
         if (hasSecondary) {
@@ -381,5 +399,57 @@ class KeyboardView @JvmOverloads constructor(
             val downY = rect.bottom - 3f * density
             canvas.drawText(key.flickDownLabel!!, downX, downY, hintTextPaint)
         }
+    }
+
+    private fun drawLanguageIndicatorLabel(
+        canvas: Canvas,
+        indicator: LanguageIndicatorState,
+        rect: RectF,
+        pal: ThemePalette,
+        heightScale: Float,
+        isCompact: Boolean,
+        hasFlickUp: Boolean
+    ) {
+        val activeSp = if (isCompact) 14.5f else 15.0f
+        val inactiveSp = if (isCompact) 10.0f else 10.5f
+        var activeSize = activeSp * density * heightScale
+        var inactiveSize = inactiveSp * density * heightScale
+        val slashGap = 0.8f * density * heightScale
+
+        primaryTextPaint.textSize = activeSize
+        primaryTextPaint.color = pal.primaryText
+        secondaryTextPaint.textSize = inactiveSize
+        secondaryTextPaint.color = pal.hintText
+
+        val activeIsChinese = indicator == LanguageIndicatorState.CHINESE
+        val zhPaint = if (activeIsChinese) primaryTextPaint else secondaryTextPaint
+        val enPaint = if (activeIsChinese) secondaryTextPaint else primaryTextPaint
+
+        var zhW = zhPaint.measureText("中")
+        var slashW = secondaryTextPaint.measureText("/")
+        var enW = enPaint.measureText("En")
+        var totalW = zhW + slashGap + slashW + slashGap + enW
+        val maxW = rect.width() * 0.86f
+        if (totalW > maxW && totalW > 0f) {
+            val scale = maxW / totalW
+            activeSize *= scale
+            inactiveSize *= scale
+            primaryTextPaint.textSize = activeSize
+            secondaryTextPaint.textSize = inactiveSize
+            zhW = zhPaint.measureText("中")
+            slashW = secondaryTextPaint.measureText("/")
+            enW = enPaint.measureText("En")
+            totalW = zhW + slashGap + slashW + slashGap + enW
+        }
+
+        val offsetY = if (hasFlickUp) 3.5f * density * heightScale else 0f
+        val baseline = rect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f + offsetY
+        var x = rect.centerX() - totalW * 0.5f
+
+        canvas.drawText("中", x + zhW * 0.5f, baseline, zhPaint)
+        x += zhW + slashGap
+        canvas.drawText("/", x + slashW * 0.5f, baseline, secondaryTextPaint)
+        x += slashW + slashGap
+        canvas.drawText("En", x + enW * 0.5f, baseline, enPaint)
     }
 }

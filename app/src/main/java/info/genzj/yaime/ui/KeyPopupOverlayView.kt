@@ -94,7 +94,10 @@ class KeyPopupOverlayView @JvmOverloads constructor(
             canvas.drawRoundRect(rect, 12f * density, 12f * density, bgPaint)
             canvas.drawRoundRect(rect, 12f * density, 12f * density, strokePaint)
 
-            textPaint.textSize = 16f * density
+            val hasWideOption = state.popupOptions.any { it.label.length > 2 }
+            val baseTextSize = (if (hasWideOption) 14.5f else 16f) * density
+            val maxTextW = (cellW - 10f * density).coerceAtLeast(16f * density)
+
             state.popupOptions.forEachIndexed { idx, opt ->
                 val l = popupLeftPx + idx * cellW
                 cellRect.set(l + 2f * density, topY + 2f * density, l + cellW - 2f * density, bottomY - 2f * density)
@@ -105,6 +108,11 @@ class KeyPopupOverlayView @JvmOverloads constructor(
                     textPaint.color = pal.popupSelectedText
                 } else {
                     textPaint.color = pal.primaryText
+                }
+                textPaint.textSize = baseTextSize
+                val measured = textPaint.measureText(opt.label)
+                if (measured > maxTextW && measured > 0f) {
+                    textPaint.textSize = baseTextSize * (maxTextW / measured)
                 }
                 val baseline = cellRect.centerY() - (textPaint.descent() + textPaint.ascent()) * 0.5f
                 canvas.drawText(opt.label, cellRect.centerX(), baseline, textPaint)

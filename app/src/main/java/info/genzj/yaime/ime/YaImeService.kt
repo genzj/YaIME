@@ -198,7 +198,7 @@ class YaImeService : InputMethodService() {
             insets
         }
 
-        // Inline height resize bar (hidden until user clicks ↕ 高度)
+        // Inline height resize bar (hidden until toggled from the language key long-press menu)
         val resizeBar = HeightResizeBarView(this).apply {
             visibility = View.GONE
             hapticController = this@YaImeService.hapticController
@@ -306,14 +306,6 @@ class YaImeService : InputMethodService() {
             onClearClick = {
                 hapticController.perform(HapticEvent.KEY_MODIFIER)
                 clearRimeComposition()
-            }
-            onResizeClick = {
-                hapticController.perform(HapticEvent.KEY_TAP)
-                setInlineResizeMode(!isResizingInline)
-            }
-            onSettingsClick = {
-                hapticController.perform(HapticEvent.KEY_TAP)
-                openSettingsActivity()
             }
             onDismissClick = {
                 hapticController.perform(HapticEvent.KEY_TAP)
@@ -728,6 +720,8 @@ class YaImeService : InputMethodService() {
                     commitRimeCompositionThen { openClipboardPanel() }
                 }
             }
+            KeyAction.OpenSettings -> openSettingsActivity()
+            KeyAction.ToggleHeightResize -> setInlineResizeMode(!isResizingInline)
             KeyAction.ReturnPreviousMode -> switchToMode(previousMainMode)
             KeyAction.ClearComposition -> clearRimeComposition()
         }
@@ -1384,6 +1378,7 @@ class YaImeService : InputMethodService() {
         if (active && isEmojiSearchActive) {
             exitEmojiSearchMode(returnToEmojiTab = false)
         }
+        val changed = isResizingInline != active
         isResizingInline = active
         val bar = heightResizeBar ?: return
         if (active) {
@@ -1395,6 +1390,9 @@ class YaImeService : InputMethodService() {
             bar.visibility = View.VISIBLE
         } else {
             bar.visibility = View.GONE
+        }
+        if (changed) {
+            refreshKeyboardLayout()
         }
     }
 
@@ -1424,20 +1422,33 @@ class YaImeService : InputMethodService() {
         val layout = when (currentMode) {
             InputMode.LUANXU_17 -> when (settings.luanxu17GridStyle) {
                 Luanxu17GridStyle.UNIFORM_6COL ->
-                    Luanxu17Layouts.buildUniform6Col(settings.showLuanxuFinalsHint, enterLabel)
+                    Luanxu17Layouts.buildUniform6Col(
+                        showFinalsHint = settings.showLuanxuFinalsHint,
+                        enterLabel = enterLabel,
+                        isHeightResizeActive = isResizingInline
+                    )
                 Luanxu17GridStyle.SPLIT_3X3 ->
-                    Luanxu17Layouts.buildSplit3x3(settings.showLuanxuFinalsHint, enterLabel)
+                    Luanxu17Layouts.buildSplit3x3(
+                        showFinalsHint = settings.showLuanxuFinalsHint,
+                        enterLabel = enterLabel,
+                        isHeightResizeActive = isResizingInline
+                    )
             }
             InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, directCommitEnglish)) {
-                EnglishLayouts.buildT9(shiftState, enterLabel)
+                EnglishLayouts.buildT9(
+                    shiftState = shiftState,
+                    enterLabel = enterLabel,
+                    isHeightResizeActive = isResizingInline
+                )
             } else {
                 EnglishLayouts.buildQwerty26(
-                    shiftState,
-                    enterLabel,
+                    shiftState = shiftState,
+                    enterLabel = enterLabel,
                     directCommit = EditorInputPolicy.shouldUseDirectCommitEnglishLayout(
                         directCommitEnglish = directCommitEnglish,
                         isEmojiSearchActive = isEmojiSearchActive
-                    )
+                    ),
+                    isHeightResizeActive = isResizingInline
                 )
             }
             InputMode.NUMPAD_9 -> Numpad9Layout.build(enterLabel)

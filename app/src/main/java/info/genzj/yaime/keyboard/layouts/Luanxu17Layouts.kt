@@ -5,6 +5,7 @@ import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.KeySpec
 import info.genzj.yaime.keyboard.model.KeyStyle
 import info.genzj.yaime.keyboard.model.KeyboardLayout
+import info.genzj.yaime.keyboard.model.LanguageIndicatorState
 import info.genzj.yaime.keyboard.model.PopupOption
 
 /**
@@ -76,7 +77,8 @@ object Luanxu17Layouts {
 
     fun buildUniform6Col(
         showFinalsHint: Boolean,
-        enterLabel: String = "换行"
+        enterLabel: String = "换行",
+        isHeightResizeActive: Boolean = false
     ): KeyboardLayout {
         val keys = mutableListOf<KeySpec>()
         val rowH = 0.25f
@@ -197,12 +199,14 @@ object Luanxu17Layouts {
 
         val (l4, r4) = nextRect(4)
         keys.add(
-            KeySpec(
+            LanguageKeyFactory.build(
                 id = "lx_lang",
-                primaryLabel = "中/En",
-                primaryAction = KeyAction.ToggleLanguage,
-                style = KeyStyle.FUNCTION,
-                left = l4, top = r4Top, right = r4, bottom = r4Bot
+                indicator = LanguageIndicatorState.CHINESE,
+                left = l4,
+                top = r4Top,
+                right = r4,
+                bottom = r4Bot,
+                isHeightResizeActive = isHeightResizeActive
             )
         )
 
@@ -226,7 +230,8 @@ object Luanxu17Layouts {
 
     fun buildSplit3x3(
         showFinalsHint: Boolean,
-        enterLabel: String = "换行"
+        enterLabel: String = "换行",
+        isHeightResizeActive: Boolean = false
     ): KeyboardLayout {
         val keys = mutableListOf<KeySpec>()
         val rowH = 0.25f
@@ -368,12 +373,14 @@ object Luanxu17Layouts {
 
         val (l3, r3) = nextRect(3)
         keys.add(
-            KeySpec(
+            LanguageKeyFactory.build(
                 id = "lx_split_lang",
-                primaryLabel = "中/En",
-                primaryAction = KeyAction.ToggleLanguage,
-                style = KeyStyle.FUNCTION,
-                left = l3, top = r4Top, right = r3, bottom = r4Bot
+                indicator = LanguageIndicatorState.CHINESE,
+                left = l3,
+                top = r4Top,
+                right = r3,
+                bottom = r4Bot,
+                isHeightResizeActive = isHeightResizeActive
             )
         )
 

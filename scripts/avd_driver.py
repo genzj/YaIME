@@ -367,23 +367,32 @@ class AvdImeDriver:
                     return int(m.group(1))
         return fallback_top
 
-    def tap_idle_toolbar_settings(
+    def flick_lang_to_settings(
         self,
+        layout_name: str = "luanxu17_uniform",
         state: Optional[HarnessState] = None,
+        height_dp: int = 268,
         pause_s: float = 0.9,
     ) -> None:
-        """Taps the '⚙' settings button on the IME idle toolbar."""
+        """Flicks UP on the 中/En language key to launch SettingsActivity directly."""
         if state is not None:
-            _, t, _, b = self.candidate_bar_bounds(state)
-            gx = int(round(state.screen_w - 71 * state.density))
-            gy = (t + b) // 2
+            x, y = self.key_center(layout_name, "lang", state)
+            density = state.density
         else:
             density = 2.625
             top = self.ime_frame_top()
             cand_h = int(58 * density)
-            gx = int(round(1080 - 71 * density))
-            gy = top + cand_h // 2
-        self.tap(gx, gy, pause_s=pause_s)
+            deck_top = top + cand_h
+            deck_bottom = deck_top + int(height_dp * density)
+            pad_h = 4.0 * density
+            pad_v = 4.0 * density
+            kl, kt, kr, kb = LAYOUT_MAPS[layout_name]["lang"]
+            x = int(round(pad_h + ((kl + kr) * 0.5) * (1080 - 2 * pad_h)))
+            y = int(round(deck_top + pad_v + ((kt + kb) * 0.5) * (deck_bottom - deck_top - 2 * pad_v)))
+        dy = -int(round(48.0 * density))
+        self.shell("input", "swipe", str(x), str(y), str(x), str(y + dy), "110")
+        if pause_s > 0:
+            time.sleep(pause_s)
 
     def tap_ui_text(self, label: str, pause_s: float = 0.8) -> bool:
         """Finds a node with exact text=label via uiautomator dump and taps its center."""
@@ -537,9 +546,15 @@ class AvdImeDriver:
         cand_h = int(58 * s.density)
         return (0, ime_top, s.screen_w, ime_top + cand_h)
 
-    def key_center(self, layout_name: str, key_name: str, state: Optional[HarnessState] = None) -> Tuple[int, int]:
+    def key_center(
+        self,
+        layout_name: str,
+        key_name: str,
+        state: Optional[HarnessState] = None,
+        resize_bar_visible: bool = False,
+    ) -> Tuple[int, int]:
         s = state or self.query_state()
-        l_px, t_px, r_px, b_px = self.keyboard_deck_bounds(s)
+        l_px, t_px, r_px, b_px = self.keyboard_deck_bounds(s, resize_bar_visible=resize_bar_visible)
         pad_h = 4.0 * s.density
         pad_v = 4.0 * s.density
         avail_w = (r_px - l_px) - 2 * pad_h
@@ -587,13 +602,14 @@ class AvdImeDriver:
         on_popup_open: Optional[Callable[[], None]] = None,
         on_popup_slide: Optional[Callable[[], None]] = None,
         state: Optional[HarnessState] = None,
+        resize_bar_visible: bool = False,
     ) -> None:
         """
         Uses Android API 30+ `input motionevent DOWN|MOVE|UP` so screenshots can be captured
         while the long-press popup is actively open and during horizontal finger sliding.
         """
         s = state or self.query_state()
-        x1, y1 = self.key_center(layout_name, key_name, s)
+        x1, y1 = self.key_center(layout_name, key_name, s, resize_bar_visible=resize_bar_visible)
         x2 = int(round(x1 + slide_dx_dp * s.density))
         y2 = y1 - int(round(4 * s.density))
 
