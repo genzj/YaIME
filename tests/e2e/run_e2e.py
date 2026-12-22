@@ -197,14 +197,22 @@ def sc_height_resize(d: AvdImeDriver) -> None:
     s0 = d.open_harness(mode="text", clear=True)
     orig_inset = s0.ime_inset_px
 
-    # Tap "↕ 高度" in idle toolbar (between statusText and ⚙/⌄ on the right)
-    cl, ct, cr, cb = d.candidate_bar_bounds(s0)
-    resize_btn_x = cr - int(112 * s0.density)
-    resize_btn_y = (ct + cb) // 2
-    d.tap(resize_btn_x, resize_btn_y, pause_s=0.35)
+    # Long-press 中/En key and select "↕ 高度调节" (right option in floating menu)
+    d.long_press_slide_key(
+        "luanxu17_uniform",
+        "lang",
+        slide_dx_dp=20.0,
+        hold_ms=420,
+        state=s0,
+    )
+    time.sleep(0.25)
 
     # Drag resize bar grip UP by 60dp to increase keyboard height
     s_open = d.query_state()
+    assert_true(
+        s_open.ime_inset_px > orig_inset + int(20 * s0.density),
+        f"Long-pressing lang key -> height resize should expand IME inset (orig={orig_inset}, now={s_open.ime_inset_px})",
+    )
     grip_x = s_open.screen_w // 2
     grip_y = s_open.screen_h - s_open.ime_inset_px + int(16 * s_open.density)
     d.drag(grip_x, grip_y, grip_x, grip_y - int(60 * s_open.density))
@@ -1170,11 +1178,11 @@ def sc_settings_single_back(d: AvdImeDriver) -> None:
     d.press_home()
 
     s = d.open_harness(mode="text", clear=True)
-    assert_true(s.ime_visible, "IME should be visible on host harness before tapping settings gear")
-    d.tap_idle_toolbar_settings(state=s)
+    assert_true(s.ime_visible, "IME should be visible on host harness before flicking lang key to Settings")
+    d.flick_lang_to_settings("luanxu17_uniform", state=s)
     assert_true(
         "SettingsActivity" in d.top_resumed_activity(),
-        f"Tapping IME settings gear should open SettingsActivity, got {d.top_resumed_activity()}",
+        f"Flicking up on lang key should open SettingsActivity, got {d.top_resumed_activity()}",
     )
     assert_eq(
         d.task_activity_count("info.genzj.yaime "),
@@ -1208,10 +1216,10 @@ def sc_settings_single_back(d: AvdImeDriver) -> None:
     d.press_home()
 
     s2 = d.open_harness(mode="text", clear=True)
-    d.tap_idle_toolbar_settings(state=s2)
+    d.flick_lang_to_settings("luanxu17_uniform", state=s2)
     assert_true(
         "SettingsActivity" in d.top_resumed_activity(),
-        f"IME settings gear should clear stale sub-page and show SettingsActivity, got {d.top_resumed_activity()}",
+        f"Flicking up on lang key should clear stale sub-page and show SettingsActivity, got {d.top_resumed_activity()}",
     )
     assert_eq(
         d.task_activity_count("info.genzj.yaime "),
@@ -1234,10 +1242,10 @@ def sc_settings_single_back(d: AvdImeDriver) -> None:
         f"Expected external SearchActivity, got {d.top_resumed_activity()}",
     )
     assert_true(d.ime_input_shown(), "YaIME should be shown on external SearchActivity")
-    d.tap_idle_toolbar_settings(state=None)
+    d.flick_lang_to_settings("luanxu17_uniform", state=None)
     assert_true(
         "SettingsActivity" in d.top_resumed_activity(),
-        f"Tapping IME settings gear in external app should open SettingsActivity, got {d.top_resumed_activity()}",
+        f"Flicking up on lang key in external app should open SettingsActivity, got {d.top_resumed_activity()}",
     )
     assert_eq(
         d.task_activity_count("info.genzj.yaime "),
@@ -1499,6 +1507,126 @@ def sc_clipboard(d: AvdImeDriver) -> None:
     d.set_pref(clipboard_ttl_days=7, reset_clipboard=True)
 
 
+def sc_lang_key_shortcuts(d: AvdImeDriver) -> None:
+    """Issue #9: Bold 中/En language indicator, lang-key flick-up Settings & long-press floating menu, and clean idle toolbar."""
+    d.set_night_mode(False)
+    d.set_pref(
+        grid_style="UNIFORM_6COL",
+        finals_hint=True,
+        english_mode="QWERTY_26",
+        height_portrait_dp=268,
+        theme_id="default",
+    )
+    s = d.open_harness(mode="text", clear=True)
+    orig_inset = s.ime_inset_px
+
+    # 1. Idle toolbar must NOT have old height resize or settings buttons; tapping those spots must do nothing
+    _, ct, cr, cb = d.candidate_bar_bounds(s)
+    cy = (ct + cb) // 2
+    d.tap(cr - int(71 * s.density), cy, pause_s=0.35)
+    assert_true(
+        "ImeTestHarnessActivity" in d.top_resumed_activity(),
+        f"Old settings gear spot in idle toolbar must not launch SettingsActivity, got {d.top_resumed_activity()}",
+    )
+    d.tap(cr - int(112 * s.density), cy, pause_s=0.35)
+    assert_true(
+        abs(d.query_state().ime_inset_px - orig_inset) <= 8,
+        "Old height resize spot in idle toolbar must not open resize bar",
+    )
+    d.checkpoint("issue9_01_lx17_uniform_light_zh_bold")
+
+    # 2. Switch to English 26-key -> 中/En highlights bold 'En'
+    d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
+    d.checkpoint("issue9_02_en26_light_en_bold")
+
+    # 3. Flick up on English 26-key lang key -> opens SettingsActivity directly
+    d.flick_lang_to_settings("en_qwerty26", state=s)
+    assert_true(
+        "SettingsActivity" in d.top_resumed_activity(),
+        f"Flicking up on en26 lang key should open SettingsActivity, got {d.top_resumed_activity()}",
+    )
+    d.press_back(pause_s=0.8)
+    assert_true(
+        "ImeTestHarnessActivity" in d.top_resumed_activity(),
+        f"Back from Settings should return to harness, got {d.top_resumed_activity()}",
+    )
+
+    # 4. Switch to English T9 (still in English mode) -> verify bold 'en' on T9 layout
+    d.set_pref(english_mode="T9_9")
+    s_t9 = d.query_state()
+    d.checkpoint("issue9_03_ent9_light_en_bold")
+
+    # Switch back to Chinese & verify Split 3x3 bold '中'
+    d.tap_key("en_t9", "lang", state=s_t9, pause_s=0.3)
+    d.set_pref(grid_style="SPLIT_3X3", english_mode="QWERTY_26")
+    d.checkpoint("issue9_04_lx17_split_light_zh_bold")
+
+    # 5. Back to Uniform 6-col: Long-press 中/En -> slide left to "⚙ 设置" -> launches SettingsActivity
+    d.set_pref(grid_style="UNIFORM_6COL")
+    s_u = d.open_harness(mode="text", clear=True)
+    orig_u_inset = s_u.ime_inset_px
+    d.long_press_slide_key(
+        "luanxu17_uniform",
+        "lang",
+        slide_dx_dp=-65.0,
+        hold_ms=420,
+        on_popup_open=lambda: d.checkpoint("issue9_05_lang_popup_open"),
+        on_popup_slide=lambda: d.checkpoint("issue9_06_lang_popup_slide_settings"),
+        state=s_u,
+    )
+    time.sleep(0.6)
+    assert_true(
+        "SettingsActivity" in d.top_resumed_activity(),
+        f"Long-press lang -> slide to Settings must open SettingsActivity, got {d.top_resumed_activity()}",
+    )
+    d.press_back(pause_s=0.8)
+    assert_true(
+        "ImeTestHarnessActivity" in d.top_resumed_activity(),
+        f"Back from Settings should return to harness, got {d.top_resumed_activity()}",
+    )
+
+    # 6. Long-press 中/En -> select "↕ 高度调节" -> opens inline height resize bar; repeat -> closes it
+    s_u2 = d.query_state()
+    d.long_press_slide_key(
+        "luanxu17_uniform",
+        "lang",
+        slide_dx_dp=20.0,
+        hold_ms=420,
+        state=s_u2,
+    )
+    time.sleep(0.3)
+    s_resizing = d.query_state()
+    assert_true(
+        s_resizing.ime_inset_px > orig_u_inset + int(20 * s_u2.density),
+        f"Selecting height resize from lang popup must show resize bar (orig={orig_u_inset}, now={s_resizing.ime_inset_px})",
+    )
+    d.long_press_slide_key(
+        "luanxu17_uniform",
+        "lang",
+        slide_dx_dp=20.0,
+        hold_ms=420,
+        on_popup_open=lambda: d.checkpoint("issue9_07_lang_popup_height_active"),
+        state=s_resizing,
+        resize_bar_visible=True,
+    )
+    time.sleep(0.3)
+    assert_true(
+        abs(d.query_state().ime_inset_px - orig_u_inset) <= 8,
+        "Selecting active height resize toggle from lang popup must close inline resize bar",
+    )
+
+    # 7. Dark mode visual verification for both Chinese and English bold indicators
+    d.set_night_mode(True)
+    s_dark = d.open_harness(mode="text", clear=True)
+    d.checkpoint("issue9_08_lx17_dark_zh_bold")
+    d.tap_key("luanxu17_uniform", "lang", state=s_dark, pause_s=0.3)
+    d.checkpoint("issue9_09_en26_dark_en_bold")
+
+    # Restore clean Light mode & Chinese main mode
+    d.tap_key("en_qwerty26", "lang", state=s_dark, pause_s=0.3)
+    d.set_night_mode(False)
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -1523,6 +1651,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "haptic_settings": sc_haptic_settings,
     "settings_single_back": sc_settings_single_back,
     "clipboard": sc_clipboard,
+    "lang_key_shortcuts": sc_lang_key_shortcuts,
 }
 
 

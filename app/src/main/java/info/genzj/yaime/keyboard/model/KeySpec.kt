@@ -32,6 +32,11 @@ enum class KeyStyle {
     PUNCT_STRIP
 }
 
+enum class LanguageIndicatorState {
+    CHINESE,
+    ENGLISH
+}
+
 sealed class KeyAction {
     data class RimeKey(val keyCode: Int, val rawChar: Char = keyCode.toChar()) : KeyAction()
     data class CommitText(val text: String) : KeyAction()
@@ -46,6 +51,8 @@ sealed class KeyAction {
     data object OpenSymbols : KeyAction()
     data object OpenEmoji : KeyAction()
     data object OpenClipboard : KeyAction()
+    data object OpenSettings : KeyAction()
+    data object ToggleHeightResize : KeyAction()
     data object ReturnPreviousMode : KeyAction()
     data object ClearComposition : KeyAction()
 }
@@ -61,6 +68,7 @@ data class PopupOption(
 data class KeySpec(
     val id: String,
     val primaryLabel: String,
+    val languageIndicator: LanguageIndicatorState? = null,
     val secondaryLabel: String? = null,
     val flickUpLabel: String? = null,
     val flickUpAction: KeyAction? = null,

@@ -1,5 +1,6 @@
 package info.genzj.yaime.keyboard.gesture
 
+import info.genzj.yaime.keyboard.layouts.Luanxu17Layouts
 import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.KeySpec
 import info.genzj.yaime.keyboard.model.PopupOption
@@ -242,5 +243,56 @@ class KeyGestureDetectorTest {
         det.onLongPressTimeout(cb.scheduledLongPressToken!!)
         det.onPointerUp(0, 200f, 300f)
         assertEquals(listOf(KeyAction.OpenEmoji), cb.actions)
+    }
+
+    @Test
+    fun languageKeySupportsTapFlickUpSettingsAndLongPressPopupMenu() {
+        val cb = FakeCallbacks()
+        val det = KeyGestureDetector(
+            callbacks = cb,
+            flickThresholdPxProvider = { 40f },
+            popupCellWidthPxProvider = { 96f },
+            popupBoundsProvider = { _, _ -> 200f to 96f }
+        )
+        val langKey = Luanxu17Layouts.buildUniform6Col(showFinalsHint = true).keys.first { it.id == "lx_lang" }
+
+        // Tap -> ToggleLanguage
+        det.onPointerDown(0, 320f, 300f, langKey)
+        det.onPointerUp(0, 322f, 298f)
+        assertEquals(listOf(KeyAction.ToggleLanguage), cb.actions)
+
+        // Flick up -> OpenSettings
+        cb.actions.clear()
+        det.onPointerDown(0, 320f, 300f, langKey)
+        det.onPointerMove(0, 320f, 240f)
+        assertEquals(FlickDirection.UP, cb.lastVisual.flickDirection)
+        det.onPointerUp(0, 320f, 240f)
+        assertEquals(listOf(KeyAction.OpenSettings), cb.actions)
+
+        // Long press + release on right cell (index 1, [296..392)) -> ToggleHeightResize
+        cb.actions.clear()
+        det.onPointerDown(0, 320f, 300f, langKey)
+        det.onLongPressTimeout(cb.scheduledLongPressToken!!)
+        assertEquals(1, cb.lastVisual.popupSelectedIndex)
+        det.onPointerUp(0, 320f, 300f)
+        assertEquals(listOf(KeyAction.ToggleHeightResize), cb.actions)
+
+        // Long press + slide left to cell 0 ([200..296)) -> OpenSettings
+        cb.actions.clear()
+        det.onPointerDown(0, 320f, 300f, langKey)
+        det.onLongPressTimeout(cb.scheduledLongPressToken!!)
+        det.onPointerMove(0, 240f, 295f)
+        assertEquals(0, cb.lastVisual.popupSelectedIndex)
+        det.onPointerUp(0, 240f, 295f)
+        assertEquals(listOf(KeyAction.OpenSettings), cb.actions)
+
+        // Long press + drag far down -> cancels without action
+        cb.actions.clear()
+        det.onPointerDown(0, 320f, 300f, langKey)
+        det.onLongPressTimeout(cb.scheduledLongPressToken!!)
+        det.onPointerMove(0, 320f, 600f)
+        assertEquals(-1, cb.lastVisual.popupSelectedIndex)
+        det.onPointerUp(0, 320f, 600f)
+        assertTrue(cb.actions.isEmpty())
     }
 }

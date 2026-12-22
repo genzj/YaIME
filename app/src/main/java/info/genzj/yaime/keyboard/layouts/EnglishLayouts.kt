@@ -5,6 +5,7 @@ import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.KeySpec
 import info.genzj.yaime.keyboard.model.KeyStyle
 import info.genzj.yaime.keyboard.model.KeyboardLayout
+import info.genzj.yaime.keyboard.model.LanguageIndicatorState
 import info.genzj.yaime.keyboard.model.PopupOption
 import info.genzj.yaime.keyboard.model.ShiftState
 
@@ -20,7 +21,8 @@ object EnglishLayouts {
     fun buildQwerty26(
         shiftState: ShiftState,
         enterLabel: String = "Enter",
-        directCommit: Boolean = false
+        directCommit: Boolean = false,
+        isHeightResizeActive: Boolean = false
     ): KeyboardLayout {
         val upper = shiftState != ShiftState.LOWER
         val keys = mutableListOf<KeySpec>()
@@ -235,7 +237,17 @@ object EnglishLayouts {
         )
 
         val (l5, r5) = nextRect(5)
-        keys.add(KeySpec("en26_lang", "中/En", primaryAction = KeyAction.ToggleLanguage, style = KeyStyle.FUNCTION, left = l5, top = r4Top, right = r5, bottom = r4Bot))
+        keys.add(
+            LanguageKeyFactory.build(
+                id = "en26_lang",
+                indicator = LanguageIndicatorState.ENGLISH,
+                left = l5,
+                top = r4Top,
+                right = r5,
+                bottom = r4Bot,
+                isHeightResizeActive = isHeightResizeActive
+            )
+        )
 
         val (l6, r6) = nextRect(6)
         keys.add(KeySpec("en26_enter", enterLabel, primaryAction = KeyAction.Enter, style = KeyStyle.ACCENT, left = l6, top = r4Top, right = r6, bottom = r4Bot))
@@ -252,7 +264,8 @@ object EnglishLayouts {
 
     fun buildT9(
         shiftState: ShiftState,
-        enterLabel: String = "Enter"
+        enterLabel: String = "Enter",
+        isHeightResizeActive: Boolean = false
     ): KeyboardLayout {
         val upper = shiftState != ShiftState.LOWER
         val keys = mutableListOf<KeySpec>()
@@ -419,7 +432,17 @@ object EnglishLayouts {
                 left = 0f, top = r4Top, right = 0.16f, bottom = r4Bot
             )
         )
-        keys.add(KeySpec("ent9_lang", "中/En", primaryAction = KeyAction.ToggleLanguage, style = KeyStyle.FUNCTION, left = 0.16f, top = r4Top, right = 0.32f, bottom = r4Bot))
+        keys.add(
+            LanguageKeyFactory.build(
+                id = "ent9_lang",
+                indicator = LanguageIndicatorState.ENGLISH,
+                left = 0.16f,
+                top = r4Top,
+                right = 0.32f,
+                bottom = r4Bot,
+                isHeightResizeActive = isHeightResizeActive
+            )
+        )
         keys.add(
             KeySpec(
                 id = "ent9_space",

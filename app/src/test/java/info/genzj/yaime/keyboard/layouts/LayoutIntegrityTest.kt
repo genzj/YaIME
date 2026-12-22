@@ -2,6 +2,7 @@ package info.genzj.yaime.keyboard.layouts
 
 import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.KeyboardLayout
+import info.genzj.yaime.keyboard.model.LanguageIndicatorState
 import info.genzj.yaime.keyboard.model.ShiftState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -146,6 +147,54 @@ class LayoutIntegrityTest {
             assertEquals("Layout ${layout.id} 123 flickUp must open Clipboard", KeyAction.OpenClipboard, numKey!!.flickUpAction)
             assertEquals("📋", numKey.flickUpLabel)
         }
+    }
+
+    @Test
+    fun allLanguageKeysExposeIndicatorFlickUpSettingsAndLongPressMenu() {
+        assertEquals("中/En", LanguageKeyFactory.PRIMARY_LABEL)
+        val chineseLayouts = listOf(
+            Luanxu17Layouts.buildUniform6Col(showFinalsHint = true, isHeightResizeActive = false),
+            Luanxu17Layouts.buildSplit3x3(showFinalsHint = true, isHeightResizeActive = false)
+        )
+        val englishLayouts = listOf(
+            EnglishLayouts.buildQwerty26(ShiftState.LOWER, isHeightResizeActive = false),
+            EnglishLayouts.buildT9(ShiftState.LOWER, isHeightResizeActive = false)
+        )
+
+        for (layout in chineseLayouts) {
+            val langKey = layout.keys.firstOrNull { it.primaryAction == KeyAction.ToggleLanguage }
+            assertNotNull("Layout ${layout.id} must have a language toggle key", langKey)
+            assertEquals(LanguageKeyFactory.PRIMARY_LABEL, langKey!!.primaryLabel)
+            assertEquals(LanguageIndicatorState.CHINESE, langKey.languageIndicator)
+            assertEquals(LanguageKeyFactory.FLICK_UP_SETTINGS_LABEL, langKey.flickUpLabel)
+            assertEquals(KeyAction.OpenSettings, langKey.flickUpAction)
+            assertEquals(
+                listOf(KeyAction.OpenSettings, KeyAction.ToggleHeightResize),
+                langKey.longPressOptions.map { it.action }
+            )
+            assertEquals(LanguageKeyFactory.OPTION_HEIGHT_RESIZE_LABEL, langKey.longPressOptions[1].label)
+        }
+
+        for (layout in englishLayouts) {
+            val langKey = layout.keys.firstOrNull { it.primaryAction == KeyAction.ToggleLanguage }
+            assertNotNull("Layout ${layout.id} must have a language toggle key", langKey)
+            assertEquals(LanguageKeyFactory.PRIMARY_LABEL, langKey!!.primaryLabel)
+            assertEquals(LanguageIndicatorState.ENGLISH, langKey.languageIndicator)
+            assertEquals(LanguageKeyFactory.FLICK_UP_SETTINGS_LABEL, langKey.flickUpLabel)
+            assertEquals(KeyAction.OpenSettings, langKey.flickUpAction)
+            assertEquals(
+                listOf(KeyAction.OpenSettings, KeyAction.ToggleHeightResize),
+                langKey.longPressOptions.map { it.action }
+            )
+            assertEquals(LanguageKeyFactory.OPTION_HEIGHT_RESIZE_LABEL, langKey.longPressOptions[1].label)
+        }
+
+        val activeZh = Luanxu17Layouts.buildUniform6Col(showFinalsHint = true, isHeightResizeActive = true)
+            .keys.first { it.id == "lx_lang" }
+        val activeEn = EnglishLayouts.buildQwerty26(ShiftState.LOWER, isHeightResizeActive = true)
+            .keys.first { it.id == "en26_lang" }
+        assertEquals(LanguageKeyFactory.OPTION_HEIGHT_RESIZE_ACTIVE_LABEL, activeZh.longPressOptions[1].label)
+        assertEquals(LanguageKeyFactory.OPTION_HEIGHT_RESIZE_ACTIVE_LABEL, activeEn.longPressOptions[1].label)
     }
 
     private fun assertAll17CodesPresent(layout: KeyboardLayout) {
