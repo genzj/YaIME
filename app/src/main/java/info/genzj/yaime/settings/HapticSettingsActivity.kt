@@ -116,7 +116,12 @@ class HapticSettingsActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
         }
 
-        val initialPalette = ThemeCatalog.resolveForContext(this, preferences.current().themeId)
+        val initialSettings = preferences.current()
+        val initialPalette = ThemeCatalog.resolveForContext(
+            this,
+            initialSettings.themeId,
+            initialSettings.themeAppearanceMode
+        )
         currentPalette = initialPalette
 
         toolbarContainer = LinearLayout(this).apply {
@@ -675,7 +680,7 @@ class HapticSettingsActivity : AppCompatActivity() {
 
     private fun applyCurrentTheme() {
         val settings = preferences.current()
-        val palette = ThemeCatalog.resolveForContext(this, settings.themeId)
+        val palette = ThemeCatalog.resolveForContext(this, settings.themeId, settings.themeAppearanceMode)
         currentPalette = palette
 
         SettingsThemeStyler.applyToWindow(this, rootView, palette)

@@ -37,6 +37,45 @@ class ThemeCatalogTest {
     }
 
     @Test
+    fun appearanceModeResolvesDarkAndLightPalettesCorrectly() {
+        assertEquals(
+            listOf(ThemeAppearanceMode.FOLLOW_SYSTEM, ThemeAppearanceMode.FORCE_DARK),
+            ThemeAppearanceMode.entries
+        )
+        assertEquals("跟随系统", ThemeAppearanceMode.FOLLOW_SYSTEM.displayName)
+        assertEquals("强制深色", ThemeAppearanceMode.FORCE_DARK.displayName)
+
+        assertFalse(ThemeCatalog.isDarkMode(systemIsDark = false, appearanceMode = ThemeAppearanceMode.FOLLOW_SYSTEM))
+        assertTrue(ThemeCatalog.isDarkMode(systemIsDark = true, appearanceMode = ThemeAppearanceMode.FOLLOW_SYSTEM))
+        assertTrue(ThemeCatalog.isDarkMode(systemIsDark = false, appearanceMode = ThemeAppearanceMode.FORCE_DARK))
+        assertTrue(ThemeCatalog.isDarkMode(systemIsDark = true, appearanceMode = ThemeAppearanceMode.FORCE_DARK))
+
+        for (spec in ThemeCatalog.ALL) {
+            assertEquals(
+                spec.light,
+                ThemeCatalog.resolvePalette(spec.id, systemIsDark = false, appearanceMode = ThemeAppearanceMode.FOLLOW_SYSTEM)
+            )
+            assertEquals(
+                spec.dark,
+                ThemeCatalog.resolvePalette(spec.id, systemIsDark = true, appearanceMode = ThemeAppearanceMode.FOLLOW_SYSTEM)
+            )
+            assertEquals(
+                spec.dark,
+                ThemeCatalog.resolvePalette(spec.id, systemIsDark = false, appearanceMode = ThemeAppearanceMode.FORCE_DARK)
+            )
+            assertEquals(
+                spec.dark,
+                ThemeCatalog.resolvePalette(spec.id, systemIsDark = true, appearanceMode = ThemeAppearanceMode.FORCE_DARK)
+            )
+        }
+
+        assertEquals(
+            ThemeCatalog.DEFAULT.dark,
+            ThemeCatalog.resolvePalette("non_existent", systemIsDark = false, appearanceMode = ThemeAppearanceMode.FORCE_DARK)
+        )
+    }
+
+    @Test
     fun everyThemeHasValidMetadataAndLuminancePolarity() {
         for (spec in ThemeCatalog.ALL) {
             assertTrue("id must be lowercase snake_case: ${spec.id}", spec.id.matches(Regex("[a-z0-9_]+")))

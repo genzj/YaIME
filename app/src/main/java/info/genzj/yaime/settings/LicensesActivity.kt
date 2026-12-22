@@ -288,7 +288,7 @@ class LicensesActivity : AppCompatActivity() {
 
     private fun applyCurrentTheme() {
         val settings = preferences.current()
-        val isDark = ThemeCatalog.isNightMode(this)
+        val isDark = ThemeCatalog.isDarkMode(this, settings.themeAppearanceMode)
         val palette: ThemePalette = ThemeCatalog.resolvePalette(settings.themeId, isDark)
 
         SettingsThemeStyler.applyToWindow(this, rootView, palette)

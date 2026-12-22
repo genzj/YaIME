@@ -168,7 +168,12 @@ class YaImeService : InputMethodService() {
 
     override fun onCreateInputView(): View {
         val density = resources.displayMetrics.density
-        val palette = ThemeCatalog.resolveForContext(this, preferences.current().themeId)
+        val initialSettings = preferences.current()
+        val palette = ThemeCatalog.resolveForContext(
+            this,
+            initialSettings.themeId,
+            initialSettings.themeAppearanceMode
+        )
 
         val root = ImeRootContainer(this).apply {
             layoutParams = ViewGroup.LayoutParams(
@@ -611,7 +616,11 @@ class YaImeService : InputMethodService() {
     }
 
     private fun applyThemePalette(settings: ImeSettings = preferences.current()) {
-        val palette = ThemeCatalog.resolveForContext(this, settings.themeId)
+        val palette = ThemeCatalog.resolveForContext(
+            this,
+            settings.themeId,
+            settings.themeAppearanceMode
+        )
         mainColumn?.setBackgroundColor(palette.keyboardBackground)
         keyboardView?.palette = palette
         popupOverlay?.palette = palette

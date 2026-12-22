@@ -10,8 +10,10 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import struct
 import sys
 import time
+import zlib
 from pathlib import Path
 from typing import Callable, Dict, List
 
@@ -29,6 +31,70 @@ def assert_eq(actual, expected, msg: str) -> None:
 def assert_true(cond: bool, msg: str) -> None:
     if not cond:
         raise AssertionError(msg)
+
+
+def _png_region_mean_luma(png_path: Path, x0: int, y0: int, x1: int, y1: int) -> float:
+    """Decode an 8-bit RGB/RGBA PNG using Python stdlib and return mean relative luma [0..255] in [x0:x1, y0:y1]."""
+    data = png_path.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n", f"Invalid PNG header in {png_path}"
+    pos = 8
+    width = height = bit_depth = color_type = 0
+    idat_chunks: List[bytes] = []
+    while pos < len(data):
+        length, ctype = struct.unpack(">I4s", data[pos : pos + 8])
+        chunk = data[pos + 8 : pos + 8 + length]
+        pos += 12 + length
+        if ctype == b"IHDR":
+            width, height, bit_depth, color_type = struct.unpack(">IIBB", chunk[:10])
+        elif ctype == b"IDAT":
+            idat_chunks.append(chunk)
+        elif ctype == b"IEND":
+            break
+    assert bit_depth == 8 and color_type in (2, 6), f"Unsupported PNG format depth={bit_depth} color={color_type}"
+    bpp = 4 if color_type == 6 else 3
+    stride = width * bpp
+    raw = zlib.decompress(b"".join(idat_chunks))
+
+    rx0 = max(0, min(width - 1, x0))
+    rx1 = max(rx0 + 1, min(width, x1))
+    ry0 = max(0, min(height - 1, y0))
+    ry1 = max(ry0 + 1, min(height, y1))
+
+    prev = bytearray(stride)
+    total_luma = 0.0
+    count = 0
+    offset = 0
+    for y in range(ry1):
+        ftype = raw[offset]
+        offset += 1
+        row = bytearray(raw[offset : offset + stride])
+        offset += stride
+        if ftype == 1:
+            for i in range(bpp, stride):
+                row[i] = (row[i] + row[i - bpp]) & 0xFF
+        elif ftype == 2:
+            for i in range(stride):
+                row[i] = (row[i] + prev[i]) & 0xFF
+        elif ftype == 3:
+            for i in range(stride):
+                left = row[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + ((left + prev[i]) >> 1)) & 0xFF
+        elif ftype == 4:
+            for i in range(stride):
+                a = row[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                row[i] = (row[i] + pr) & 0xFF
+        if y >= ry0:
+            for x in range(rx0, rx1, 4):
+                idx = x * bpp
+                total_luma += 0.2126 * row[idx] + 0.7152 * row[idx + 1] + 0.0722 * row[idx + 2]
+                count += 1
+        prev = row
+    return total_luma / max(1, count)
 
 
 # --- Scenarios ---
@@ -1010,7 +1076,13 @@ def sc_candidate_drag_delete(d: AvdImeDriver) -> None:
 def sc_theme_palettes(d: AvdImeDriver) -> None:
     """Verify extended color palettes, themed Settings UI, second-level Theme Preview (Light/Dark + 3 scenes), and live IME theming."""
     d.set_night_mode(False)
-    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, height_portrait_dp=268, theme_id="catppuccin")
+    d.set_pref(
+        grid_style="UNIFORM_6COL",
+        finals_hint=True,
+        height_portrait_dp=268,
+        theme_id="catppuccin",
+        theme_appearance_mode="FOLLOW_SYSTEM",
+    )
     s = d.open_harness(mode="text", clear=True)
     assert_eq(s.theme_id, "catppuccin", "Theme preference should persist 'catppuccin'")
 
@@ -1023,8 +1095,11 @@ def sc_theme_palettes(d: AvdImeDriver) -> None:
     d.open_theme_settings(preview_dark=False, preview_scene=0)
     d.checkpoint("theme_preview_catppuccin_light_composing")
 
-    # Tap the 2nd visible theme card (Solarized) to verify interactive selection from ThemeSettingsActivity
-    d.tap(s.screen_w // 2, int(s.screen_h * 0.69), pause_s=0.45)
+    # Tap the Solarized theme card to verify interactive selection from ThemeSettingsActivity
+    assert_true(
+        d.tap_ui_text("Solarized", pause_s=0.45),
+        "Should find and tap Solarized card in ThemeSettingsActivity",
+    )
     d.checkpoint("theme_preview_solarized_light_selected")
 
     d.open_harness(mode="text", clear=True)
@@ -1067,9 +1142,156 @@ def sc_theme_palettes(d: AvdImeDriver) -> None:
 
     # Restore clean default theme & Light OS mode for subsequent scenarios
     d.set_night_mode(False)
-    d.set_pref(theme_id="default")
+    d.set_pref(theme_id="default", theme_appearance_mode="FOLLOW_SYSTEM")
     s_reset = d.open_harness(mode="text", clear=True)
     assert_eq(s_reset.theme_id, "default", "Theme should cleanly restore to 'default'")
+
+
+def sc_theme_appearance_mode(d: AvdImeDriver) -> None:
+    """Issue #12: Verify Follow System / Force Dark toggle persistence, live IME (keyboard/bar/popup/symbols), and Settings UI."""
+    d.set_night_mode(False)
+    d.set_pref(
+        grid_style="UNIFORM_6COL",
+        finals_hint=True,
+        height_portrait_dp=268,
+        theme_id="catppuccin",
+        theme_appearance_mode="FOLLOW_SYSTEM",
+    )
+    s = d.open_harness(mode="text", clear=True)
+    assert_eq(s.theme_appearance_mode, "FOLLOW_SYSTEM", "Default appearance mode should be FOLLOW_SYSTEM")
+
+    # Helper bands for programmatic dark/light luminance verification
+    kb_top = s.screen_h - s.ime_inset_px + int(56 * s.density)
+    kb_bot = s.screen_h - s.nav_bar_inset_px - int(12 * s.density)
+
+    # 1. Light OS + FOLLOW_SYSTEM: live IME & SettingsActivity render Light
+    shot_ime_light = d.checkpoint("issue12_01_follow_system_light_ime")
+    luma_ime_light = _png_region_mean_luma(shot_ime_light, 40, kb_top, s.screen_w - 40, kb_bot)
+    assert_true(
+        luma_ime_light > 165.0,
+        f"FOLLOW_SYSTEM under Light OS should render light IME keyboard, got luma={luma_ime_light:.1f}",
+    )
+
+    d.open_settings()
+    shot_settings_light = d.checkpoint("issue12_02_settings_follow_system_light")
+    luma_settings_light = _png_region_mean_luma(shot_settings_light, 40, int(s.screen_h * 0.25), s.screen_w - 40, int(s.screen_h * 0.70))
+    assert_true(
+        luma_settings_light > 165.0,
+        f"SettingsActivity in FOLLOW_SYSTEM under Light OS should be light, got luma={luma_settings_light:.1f}",
+    )
+
+    # 2. Tap "强制深色" in SettingsActivity -> Settings immediately switches to Dark while OS stays Light
+    assert_true(
+        d.tap_ui_text("强制深色", pause_s=0.5),
+        "Should find and tap '强制深色' toggle in SettingsActivity",
+    )
+    shot_settings_force_dark = d.checkpoint("issue12_03_settings_force_dark_under_light_os")
+    luma_settings_dark = _png_region_mean_luma(
+        shot_settings_force_dark, 40, int(s.screen_h * 0.25), s.screen_w - 40, int(s.screen_h * 0.70)
+    )
+    assert_true(
+        luma_settings_dark < 85.0,
+        f"SettingsActivity after tapping '强制深色' under Light OS must turn dark, got luma={luma_settings_dark:.1f}",
+    )
+
+    # 3. Return to harness -> preference persisted & live IME (composing, popup, symbol panel) renders Dark under Light OS
+    s_fd = d.open_harness(mode="text", clear=True)
+    assert_eq(s_fd.theme_appearance_mode, "FORCE_DARK", "Tapping '强制深色' in Settings must persist FORCE_DARK")
+
+    d.tap_keys("luanxu17_uniform", ["m", "w"], state=s_fd)
+    time.sleep(0.25)
+    shot_ime_fd_composing = d.checkpoint("issue12_04_force_dark_live_ime_composing")
+    luma_ime_fd = _png_region_mean_luma(shot_ime_fd_composing, 40, kb_top, s_fd.screen_w - 40, kb_bot)
+    assert_true(
+        luma_ime_fd < 85.0,
+        f"FORCE_DARK under Light OS must render dark IME keyboard & candidate bar, got luma={luma_ime_fd:.1f}",
+    )
+
+    # Clear composing, then capture long-press popup in Force Dark
+    d.tap_key("luanxu17_uniform", "space", state=s_fd)
+    d.clear_text()
+    d.long_press_slide_key(
+        "luanxu17_uniform",
+        "m",
+        slide_dx_dp=0.0,
+        hold_ms=420,
+        on_popup_open=lambda: d.checkpoint("issue12_05_force_dark_live_ime_popup"),
+        state=s_fd,
+    )
+
+    # Open symbol panel in Force Dark under Light OS
+    d.tap_key("luanxu17_uniform", "sym", state=s_fd, pause_s=0.3)
+    shot_sym_fd = d.checkpoint("issue12_06_force_dark_live_ime_symbols")
+    luma_sym_fd = _png_region_mean_luma(shot_sym_fd, 40, kb_top, s_fd.screen_w - 40, kb_bot)
+    assert_true(
+        luma_sym_fd < 85.0,
+        f"FORCE_DARK under Light OS must render dark symbol panel, got luma={luma_sym_fd:.1f}",
+    )
+
+    # Return to main keyboard before navigating to sub-activities
+    d.open_harness(mode="text", clear=True)
+
+    # 4. HeightPreviewActivity also follows Force Dark under Light OS
+    d.open_height_preview()
+    shot_height_fd = d.checkpoint("issue12_07_height_preview_force_dark")
+    luma_height_fd = _png_region_mean_luma(
+        shot_height_fd, 40, int(s.screen_h * 0.25), s.screen_w - 40, int(s.screen_h * 0.60)
+    )
+    assert_true(
+        luma_height_fd < 85.0,
+        f"HeightPreviewActivity in FORCE_DARK under Light OS must be dark, got luma={luma_height_fd:.1f}",
+    )
+
+    # 5. ThemeSettingsActivity opens in Force Dark under Light OS, and tapping "跟随系统" switches back to Light live
+    d.open_harness(mode="text", clear=True)
+    d.open_theme_settings()
+    shot_theme_fd = d.checkpoint("issue12_08_theme_settings_force_dark")
+    luma_theme_fd = _png_region_mean_luma(
+        shot_theme_fd, 40, int(s.screen_h * 0.20), s.screen_w - 40, int(s.screen_h * 0.85)
+    )
+    assert_true(
+        luma_theme_fd < 95.0,
+        f"ThemeSettingsActivity in FORCE_DARK under Light OS must be dark, got luma={luma_theme_fd:.1f}",
+    )
+
+    assert_true(
+        d.tap_ui_text("跟随系统", pause_s=0.5),
+        "Should find and tap '跟随系统' toggle in ThemeSettingsActivity",
+    )
+    shot_theme_follow = d.checkpoint("issue12_09_theme_settings_follow_system_light")
+    luma_theme_follow = _png_region_mean_luma(
+        shot_theme_follow, 40, int(s.screen_h * 0.20), s.screen_w - 40, int(s.screen_h * 0.85)
+    )
+    assert_true(
+        luma_theme_follow > 155.0,
+        f"ThemeSettingsActivity after tapping '跟随系统' under Light OS must turn light, got luma={luma_theme_follow:.1f}",
+    )
+
+    # 6. Verify FOLLOW_SYSTEM persisted and follows OS Light -> Dark -> Light transitions
+    s_fs = d.open_harness(mode="text", clear=True)
+    assert_eq(s_fs.theme_appearance_mode, "FOLLOW_SYSTEM", "Tapping '跟随系统' in ThemeSettings must persist FOLLOW_SYSTEM")
+    shot_ime_back_light = d.checkpoint("issue12_10_follow_system_back_to_light_ime")
+    luma_ime_back_light = _png_region_mean_luma(shot_ime_back_light, 40, kb_top, s_fs.screen_w - 40, kb_bot)
+    assert_true(
+        luma_ime_back_light > 165.0,
+        f"Live IME after returning to FOLLOW_SYSTEM under Light OS should be light, got luma={luma_ime_back_light:.1f}",
+    )
+
+    d.set_night_mode(True)
+    s_os_dark = d.open_harness(mode="text", clear=True)
+    shot_ime_os_dark = d.checkpoint("issue12_11_follow_system_os_dark_ime")
+    luma_ime_os_dark = _png_region_mean_luma(shot_ime_os_dark, 40, kb_top, s_os_dark.screen_w - 40, kb_bot)
+    assert_true(
+        luma_ime_os_dark < 85.0,
+        f"FOLLOW_SYSTEM under Dark OS must automatically render dark IME, got luma={luma_ime_os_dark:.1f}",
+    )
+
+    # Restore clean defaults
+    d.set_night_mode(False)
+    d.set_pref(theme_id="default", theme_appearance_mode="FOLLOW_SYSTEM")
+    s_done = d.open_harness(mode="text", clear=True)
+    assert_eq(s_done.theme_id, "default", "Theme should cleanly restore to 'default'")
+    assert_eq(s_done.theme_appearance_mode, "FOLLOW_SYSTEM", "Appearance mode should cleanly restore to FOLLOW_SYSTEM")
 
 
 def sc_haptic_settings(d: AvdImeDriver) -> None:
@@ -1770,6 +1992,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "lx17_composing_ui_feedback": sc_lx17_composing_ui_feedback,
     "candidate_drag_delete": sc_candidate_drag_delete,
     "theme_palettes": sc_theme_palettes,
+    "theme_appearance_mode": sc_theme_appearance_mode,
     "haptic_settings": sc_haptic_settings,
     "settings_single_back": sc_settings_single_back,
     "clipboard": sc_clipboard,

@@ -3,6 +3,7 @@ package info.genzj.yaime.prefs
 import info.genzj.yaime.haptics.ClassicHapticDuration
 import info.genzj.yaime.haptics.HapticStrength
 import info.genzj.yaime.haptics.HapticTheme
+import info.genzj.yaime.theme.ThemeAppearanceMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,5 +52,22 @@ class ImePreferencesTest {
         assertEquals(ImePreferences.MIN_CLIPBOARD_TTL_DAYS, ImePreferences.clampClipboardTtlDays(-5))
         assertEquals(ImePreferences.MAX_CLIPBOARD_TTL_DAYS, ImePreferences.clampClipboardTtlDays(999))
         assertEquals(14, ImePreferences.clampClipboardTtlDays(14))
+    }
+
+    @Test
+    fun themeAppearanceModeDefaultsAndParsesSafely() {
+        assertEquals(ThemeAppearanceMode.FOLLOW_SYSTEM, ThemeAppearanceMode.DEFAULT)
+        assertEquals(ThemeAppearanceMode.FOLLOW_SYSTEM, ImeSettings().themeAppearanceMode)
+        assertEquals(
+            listOf(ThemeAppearanceMode.FOLLOW_SYSTEM, ThemeAppearanceMode.FORCE_DARK),
+            ThemeAppearanceMode.entries
+        )
+
+        assertEquals(ThemeAppearanceMode.FOLLOW_SYSTEM, ThemeAppearanceMode.fromName(null))
+        assertEquals(ThemeAppearanceMode.FOLLOW_SYSTEM, ThemeAppearanceMode.fromName(""))
+        assertEquals(ThemeAppearanceMode.FOLLOW_SYSTEM, ThemeAppearanceMode.fromName("FORCE_LIGHT"))
+        assertEquals(ThemeAppearanceMode.FOLLOW_SYSTEM, ThemeAppearanceMode.fromName("UNKNOWN"))
+        assertEquals(ThemeAppearanceMode.FOLLOW_SYSTEM, ThemeAppearanceMode.fromName("FOLLOW_SYSTEM"))
+        assertEquals(ThemeAppearanceMode.FORCE_DARK, ThemeAppearanceMode.fromName("FORCE_DARK"))
     }
 }

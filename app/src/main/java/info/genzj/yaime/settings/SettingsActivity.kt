@@ -34,7 +34,9 @@ import info.genzj.yaime.prefs.ImePreferences
 import info.genzj.yaime.rime.RimeAssetManager
 import info.genzj.yaime.rime.RimeEngine
 import info.genzj.yaime.theme.SettingsThemeStyler
+import info.genzj.yaime.theme.ThemeAppearanceMode
 import info.genzj.yaime.theme.ThemeCatalog
+import info.genzj.yaime.theme.ThemePalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -59,7 +61,12 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var setupStatusText: TextView
     private lateinit var themeSummaryText: TextView
     private lateinit var themeVariantBadge: TextView
+    private lateinit var themeSubHintText: TextView
     private lateinit var themeSwatchStrip: LinearLayout
+    private lateinit var themeAppearanceGroup: MaterialButtonToggleGroup
+    private lateinit var btnThemeFollowSystem: MaterialButton
+    private lateinit var btnThemeForceDark: MaterialButton
+    private var isSyncingThemeAppearanceUi: Boolean = false
     private lateinit var heightSummaryText: TextView
     private lateinit var hapticSwitch: MaterialSwitch
     private lateinit var hapticThemeSummaryText: TextView
@@ -186,15 +193,14 @@ class SettingsActivity : AppCompatActivity() {
         })
         themeHeadline.addView(themeVariantBadge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        val themeSubHint = TextView(this).apply {
-            text = "随系统深浅色切换，键盘与设置统一配色"
+        themeSubHintText = TextView(this).apply {
             textSize = 12.5f
             setPadding(0, dp(3), 0, 0)
         }
-        secondaryTexts.add(themeSubHint)
+        secondaryTexts.add(themeSubHintText)
 
         themeInfoCol.addView(themeHeadline)
-        themeInfoCol.addView(themeSubHint)
+        themeInfoCol.addView(themeSubHintText)
 
         themeSwatchStrip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -204,6 +210,48 @@ class SettingsActivity : AppCompatActivity() {
         themeRow.addView(themeInfoCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         themeRow.addView(themeSwatchStrip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         themeCard.addView(themeRow)
+
+        themeAppearanceGroup = MaterialButtonToggleGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+        }
+        btnThemeFollowSystem = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            id = View.generateViewId()
+            text = ThemeAppearanceMode.FOLLOW_SYSTEM.displayName
+        }
+        btnThemeForceDark = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            id = View.generateViewId()
+            text = ThemeAppearanceMode.FORCE_DARK.displayName
+        }
+        themeAppearanceGroup.addView(btnThemeFollowSystem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        themeAppearanceGroup.addView(btnThemeForceDark, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        themeAppearanceGroup.check(
+            if (current.themeAppearanceMode == ThemeAppearanceMode.FORCE_DARK) {
+                btnThemeForceDark.id
+            } else {
+                btnThemeFollowSystem.id
+            }
+        )
+        themeAppearanceGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked || isSyncingThemeAppearanceUi) return@addOnButtonCheckedListener
+            val mode = if (checkedId == btnThemeForceDark.id) {
+                ThemeAppearanceMode.FORCE_DARK
+            } else {
+                ThemeAppearanceMode.FOLLOW_SYSTEM
+            }
+            if (preferences.current().themeAppearanceMode != mode) {
+                preferences.setThemeAppearanceMode(mode)
+                hapticController.perform(HapticEvent.KEY_TAP)
+                applyCurrentTheme()
+            }
+        }
+        toggleGroups.add(themeAppearanceGroup)
+        themeCard.addView(
+            themeAppearanceGroup,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            }
+        )
 
         val openThemeBtn = MaterialButton(this).apply {
             text = "选择主题并预览"
@@ -624,9 +672,15 @@ class SettingsActivity : AppCompatActivity() {
         uiScope.cancel()
     }
 
+    private fun resolveCurrentPalette(): ThemePalette {
+        val settings = preferences.current()
+        return ThemeCatalog.resolveForContext(this, settings.themeId, settings.themeAppearanceMode)
+    }
+
     private fun applyCurrentTheme() {
         val settings = preferences.current()
-        val isDark = ThemeCatalog.isNightMode(this)
+        val appearanceMode = settings.themeAppearanceMode
+        val isDark = ThemeCatalog.isDarkMode(this, appearanceMode)
         val spec = ThemeCatalog.findById(settings.themeId)
         val palette = spec.palette(isDark)
 
@@ -645,7 +699,14 @@ class SettingsActivity : AppCompatActivity() {
         switches.forEach { SettingsThemeStyler.styleSwitch(it, palette) }
 
         themeSummaryText.text = spec.displayName
-        themeVariantBadge.text = "${spec.variantLabel(isDark)} · ${if (isDark) "深色" else "浅色"}"
+        themeVariantBadge.text = when (appearanceMode) {
+            ThemeAppearanceMode.FORCE_DARK -> "${spec.variantLabel(true)} · 强制深色"
+            ThemeAppearanceMode.FOLLOW_SYSTEM -> "${spec.variantLabel(isDark)} · ${if (isDark) "深色" else "浅色"}"
+        }
+        themeSubHintText.text = when (appearanceMode) {
+            ThemeAppearanceMode.FORCE_DARK -> "已强制深色，键盘与设置均使用深色配色"
+            ThemeAppearanceMode.FOLLOW_SYSTEM -> "随系统深浅色切换，键盘与设置统一配色"
+        }
         SettingsThemeStyler.styleBadgePill(themeVariantBadge, palette, accent = false)
         SettingsThemeStyler.styleBadgePill(hapticThemeBadge, palette, accent = false)
         clipboardTtlValueText.background = GradientDrawable().apply {
@@ -680,6 +741,15 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         val s = preferences.current()
+        isSyncingThemeAppearanceUi = true
+        themeAppearanceGroup.check(
+            if (s.themeAppearanceMode == ThemeAppearanceMode.FORCE_DARK) {
+                btnThemeForceDark.id
+            } else {
+                btnThemeFollowSystem.id
+            }
+        )
+        isSyncingThemeAppearanceUi = false
         heightSummaryText.text = "竖屏：${s.keyboardHeightPortraitDp} dp · 横屏：${s.keyboardHeightLandscapeDp} dp"
         hapticController.applySettings(s)
         isSyncingHapticUi = true
@@ -718,18 +788,21 @@ class SettingsActivity : AppCompatActivity() {
     private fun showCustomClipboardTtlDialog() {
         val d = resources.displayMetrics.density
         val pad = (20 * d).toInt()
+        val palette = resolveCurrentPalette()
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER
             setText(preferences.current().clipboardTtlDays.toString())
             setSelection(text.length)
             hint = "${ImePreferences.MIN_CLIPBOARD_TTL_DAYS}–${ImePreferences.MAX_CLIPBOARD_TTL_DAYS}"
+            setTextColor(palette.primaryText)
+            setHintTextColor(palette.hintText)
         }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, (12 * d).toInt(), pad, 0)
             addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("自定义活动剪贴板保留天数")
             .setMessage("范围：${ImePreferences.MIN_CLIPBOARD_TTL_DAYS} 至 ${ImePreferences.MAX_CLIPBOARD_TTL_DAYS} 天（默认 ${ImePreferences.DEFAULT_CLIPBOARD_TTL_DAYS} 天）")
             .setView(container)
@@ -744,7 +817,19 @@ class SettingsActivity : AppCompatActivity() {
                 preferences.setClipboardTtlDays(clamped)
                 refreshClipboardTtlUi()
             }
-            .show()
+            .create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
+                cornerRadius = 20f * d
+                setColor(palette.cardBackground)
+                setStroke((1f * d).toInt().coerceAtLeast(1), palette.cardStroke)
+            })
+            dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.setTextColor(palette.primaryText)
+            dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(palette.secondaryText)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(palette.accentReadable)
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(palette.secondaryText)
+        }
+        dialog.show()
     }
 
     private fun refreshHapticSummary() {
