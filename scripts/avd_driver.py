@@ -186,6 +186,7 @@ class HarnessState:
     english_mode: str
     height_portrait_dp: int
     theme_id: str = "default"
+    theme_appearance_mode: str = "FOLLOW_SYSTEM"
     haptic_enabled: bool = True
     haptic_strength: str = "MEDIUM"
     haptic_theme: str = "CRISP"
@@ -215,6 +216,7 @@ class HarnessState:
             english_mode=data.get("englishMode", "QWERTY_26"),
             height_portrait_dp=int(data.get("heightPortraitDp", 268)),
             theme_id=data.get("themeId", "default"),
+            theme_appearance_mode=data.get("themeAppearanceMode", "FOLLOW_SYSTEM"),
             haptic_enabled=bool(data.get("hapticEnabled", True)),
             haptic_strength=data.get("hapticStrength", "MEDIUM"),
             haptic_theme=data.get("hapticTheme", "CRISP"),
@@ -454,6 +456,7 @@ class AvdImeDriver:
         haptic_classic_duration: Optional[str] = None,
         reset_emoji_freq: Optional[bool] = None,
         theme_id: Optional[str] = None,
+        theme_appearance_mode: Optional[str] = None,
         clipboard_ttl_days: Optional[int] = None,
         reset_clipboard: Optional[bool] = None,
         seed_clipboard_active: Optional[str] = None,
@@ -481,6 +484,8 @@ class AvdImeDriver:
             args += ["--ez", "reset_emoji_freq", "true" if reset_emoji_freq else "false"]
         if theme_id is not None:
             args += ["--es", "theme_id", theme_id]
+        if theme_appearance_mode is not None:
+            args += ["--es", "theme_appearance_mode", theme_appearance_mode]
         if clipboard_ttl_days is not None:
             args += ["--ei", "clipboard_ttl_days", str(clipboard_ttl_days)]
         if reset_clipboard is not None:

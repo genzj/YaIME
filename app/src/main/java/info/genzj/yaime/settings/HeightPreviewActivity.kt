@@ -43,7 +43,7 @@ class HeightPreviewActivity : AppCompatActivity() {
 
         val density = resources.displayMetrics.density
         val settings = preferences.current()
-        val palette = ThemeCatalog.resolveForContext(this, settings.themeId)
+        val palette = ThemeCatalog.resolveForContext(this, settings.themeId, settings.themeAppearanceMode)
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val initialHeightDp = if (landscape) settings.keyboardHeightLandscapeDp else settings.keyboardHeightPortraitDp
 
@@ -131,7 +131,8 @@ class HeightPreviewActivity : AppCompatActivity() {
     }
 
     private fun applyCurrentTheme() {
-        val palette = ThemeCatalog.resolveForContext(this, preferences.current().themeId)
+        val settings = preferences.current()
+        val palette = ThemeCatalog.resolveForContext(this, settings.themeId, settings.themeAppearanceMode)
         SettingsThemeStyler.applyToWindow(this, rootView, palette)
         toolbarContainer.setBackgroundColor(palette.toolbarBackground)
         SettingsThemeStyler.styleToolbar(toolbar, palette)

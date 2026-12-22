@@ -39,6 +39,7 @@ import info.genzj.yaime.prefs.ImePreferences
 import info.genzj.yaime.settings.HapticSettingsActivity
 import info.genzj.yaime.settings.HeightPreviewActivity
 import info.genzj.yaime.settings.ThemeSettingsActivity
+import info.genzj.yaime.theme.ThemeAppearanceMode
 import org.json.JSONObject
 
 /**
@@ -280,6 +281,9 @@ class ImeTestHarnessActivity : AppCompatActivity() {
         intent.getStringExtra("theme_id")?.let { raw ->
             preferences.setThemeId(raw)
         }
+        intent.getStringExtra("theme_appearance_mode")?.let { raw ->
+            preferences.setThemeAppearanceMode(ThemeAppearanceMode.fromName(raw))
+        }
         if (intent.hasExtra("clipboard_ttl_days")) {
             preferences.setClipboardTtlDays(
                 intent.getIntExtra("clipboard_ttl_days", ImePreferences.DEFAULT_CLIPBOARD_TTL_DAYS)
@@ -329,7 +333,7 @@ class ImeTestHarnessActivity : AppCompatActivity() {
         val txt = editText.text?.toString().orEmpty().replace("\n", "\\n")
         val s = preferences.current()
         hudView.text = "mode=$currentMode | text=\"$txt\" | sel=[${editText.selectionStart}..${editText.selectionEnd}]\n" +
-            "imeVisible=$imeVisible | imeInset=${imeInsetPx}px(${imeDp}dp) | nav=${navBarInsetPx}px(${navDp}dp) | cfgH=${s.keyboardHeightPortraitDp}dp | theme=${s.themeId}"
+            "imeVisible=$imeVisible | imeInset=${imeInsetPx}px(${imeDp}dp) | nav=${navBarInsetPx}px(${navDp}dp) | cfgH=${s.keyboardHeightPortraitDp}dp | theme=${s.themeId}(${s.themeAppearanceMode.name})"
     }
 
     private fun buildStateJson(): JSONObject {
@@ -352,6 +356,7 @@ class ImeTestHarnessActivity : AppCompatActivity() {
             put("englishMode", s.englishMode.name)
             put("heightPortraitDp", s.keyboardHeightPortraitDp)
             put("themeId", s.themeId)
+            put("themeAppearanceMode", s.themeAppearanceMode.name)
             put("hapticEnabled", s.hapticEnabled)
             put("hapticStrength", s.hapticStrength.name)
             put("hapticTheme", s.hapticTheme.name)

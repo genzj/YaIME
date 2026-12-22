@@ -43,6 +43,7 @@ import info.genzj.yaime.rime.RimeCandidate
 import info.genzj.yaime.rime.RimeSchema
 import info.genzj.yaime.rime.RimeUiState
 import info.genzj.yaime.theme.SettingsThemeStyler
+import info.genzj.yaime.theme.ThemeAppearanceMode
 import info.genzj.yaime.theme.ThemeCatalog
 import info.genzj.yaime.theme.ThemeColorUtils
 import info.genzj.yaime.theme.ThemePalette
@@ -67,7 +68,9 @@ class ThemeSettingsActivity : AppCompatActivity() {
     private lateinit var hapticController: HapticController
 
     private var selectedThemeId: String = ThemeCatalog.DEFAULT_THEME_ID
+    private var selectedAppearanceMode: ThemeAppearanceMode = ThemeAppearanceMode.DEFAULT
     private var previewDarkMode: Boolean = false
+    private var isSyncingPreviewModeToggle: Boolean = false
     private var activeScene: Int = SCENE_COMPOSING
 
     private lateinit var rootView: LinearLayout
@@ -76,6 +79,10 @@ class ThemeSettingsActivity : AppCompatActivity() {
     private lateinit var toolbarDivider: View
     private lateinit var previewPanel: LinearLayout
     private lateinit var previewPanelDivider: View
+    private lateinit var appearanceModeLabel: TextView
+    private lateinit var appearanceModeGroup: MaterialButtonToggleGroup
+    private lateinit var btnAppearanceFollowSystem: MaterialButton
+    private lateinit var btnAppearanceForceDark: MaterialButton
     private lateinit var modeToggleGroup: MaterialButtonToggleGroup
     private lateinit var btnPreviewLight: MaterialButton
     private lateinit var btnPreviewDark: MaterialButton
@@ -117,13 +124,19 @@ class ThemeSettingsActivity : AppCompatActivity() {
         }
 
         selectedThemeId = settings.themeId
+        selectedAppearanceMode = settings.themeAppearanceMode
         val osIsDark = ThemeCatalog.isNightMode(this)
-        previewDarkMode = savedInstanceState?.getBoolean(STATE_PREVIEW_DARK)
-            ?: if (intent.hasExtra(EXTRA_PREVIEW_DARK)) {
-                intent.getBooleanExtra(EXTRA_PREVIEW_DARK, osIsDark)
-            } else {
-                osIsDark
-            }
+        val effectiveIsDark = ThemeCatalog.isDarkMode(osIsDark, selectedAppearanceMode)
+        previewDarkMode = if (selectedAppearanceMode == ThemeAppearanceMode.FORCE_DARK) {
+            true
+        } else {
+            savedInstanceState?.getBoolean(STATE_PREVIEW_DARK)
+                ?: if (intent.hasExtra(EXTRA_PREVIEW_DARK)) {
+                    intent.getBooleanExtra(EXTRA_PREVIEW_DARK, effectiveIsDark)
+                } else {
+                    effectiveIsDark
+                }
+        }
         activeScene = (savedInstanceState?.getInt(STATE_PREVIEW_SCENE)
             ?: intent.getIntExtra(EXTRA_PREVIEW_SCENE, SCENE_COMPOSING))
             .coerceIn(SCENE_COMPOSING, SCENE_FEEDBACK)
@@ -165,6 +178,61 @@ class ThemeSettingsActivity : AppCompatActivity() {
             clipToPadding = false
         }
 
+        // Control Row 0: Persisted Appearance Mode (Follow System / Force Dark)
+        val appearanceRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        appearanceModeLabel = TextView(this).apply {
+            text = "外观模式"
+            textSize = 12.5f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        appearanceModeGroup = MaterialButtonToggleGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+        }
+        btnAppearanceFollowSystem = makeCompactToggleButton(ThemeAppearanceMode.FOLLOW_SYSTEM.displayName)
+        btnAppearanceForceDark = makeCompactToggleButton(ThemeAppearanceMode.FORCE_DARK.displayName)
+        appearanceModeGroup.addView(btnAppearanceFollowSystem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        appearanceModeGroup.addView(btnAppearanceForceDark, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        appearanceModeGroup.check(
+            if (selectedAppearanceMode == ThemeAppearanceMode.FORCE_DARK) {
+                btnAppearanceForceDark.id
+            } else {
+                btnAppearanceFollowSystem.id
+            }
+        )
+        appearanceModeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked) return@addOnButtonCheckedListener
+            val targetMode = if (checkedId == btnAppearanceForceDark.id) {
+                ThemeAppearanceMode.FORCE_DARK
+            } else {
+                ThemeAppearanceMode.FOLLOW_SYSTEM
+            }
+            if (selectedAppearanceMode != targetMode) {
+                selectedAppearanceMode = targetMode
+                preferences.setThemeAppearanceMode(targetMode)
+                val currentOsDark = ThemeCatalog.isNightMode(this@ThemeSettingsActivity)
+                previewDarkMode = ThemeCatalog.isDarkMode(currentOsDark, targetMode)
+                hapticController.perform(HapticEvent.KEY_TAP)
+                applyPreviewAndChrome()
+            }
+        }
+        appearanceRow.addView(
+            appearanceModeLabel,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(10)
+            }
+        )
+        appearanceRow.addView(appearanceModeGroup, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        previewPanel.addView(
+            appearanceRow,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
+            }
+        )
+
         // Control Row 1: Light / Dark OS Preview Toggle + Caption
         val modeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -174,13 +242,14 @@ class ThemeSettingsActivity : AppCompatActivity() {
             isSingleSelection = true
             isSelectionRequired = true
         }
-        btnPreviewLight = makeCompactToggleButton(if (!osIsDark) "浅色 (系统)" else "浅色")
-        btnPreviewDark = makeCompactToggleButton(if (osIsDark) "深色 (系统)" else "深色")
+        btnPreviewLight = makeCompactToggleButton(if (!osIsDark) "浅色预览 (系统)" else "浅色预览")
+        btnPreviewDark = makeCompactToggleButton(if (osIsDark) "深色预览 (系统)" else "深色预览")
         modeToggleGroup.addView(btnPreviewLight, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         modeToggleGroup.addView(btnPreviewDark, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         modeToggleGroup.check(if (previewDarkMode) btnPreviewDark.id else btnPreviewLight.id)
         modeToggleGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (!isChecked) return@addOnButtonCheckedListener
+            if (!isChecked || isSyncingPreviewModeToggle) return@addOnButtonCheckedListener
+            if (selectedAppearanceMode == ThemeAppearanceMode.FORCE_DARK) return@addOnButtonCheckedListener
             val wantDark = checkedId == btnPreviewDark.id
             if (previewDarkMode != wantDark) {
                 previewDarkMode = wantDark
@@ -496,19 +565,48 @@ class ThemeSettingsActivity : AppCompatActivity() {
     }
 
     private fun applyPreviewAndChrome() {
+        val osIsDark = ThemeCatalog.isNightMode(this)
+        val forceDark = selectedAppearanceMode == ThemeAppearanceMode.FORCE_DARK
+        if (forceDark) {
+            previewDarkMode = true
+        }
         val spec = ThemeCatalog.findById(selectedThemeId)
         val palette = spec.palette(previewDarkMode)
-        val modeWord = if (previewDarkMode) "深色系统外观" else "浅色系统外观"
+        val modeWord = when {
+            forceDark -> "强制深色"
+            previewDarkMode -> "深色系统外观"
+            else -> "浅色系统外观"
+        }
 
         // 1. Settings UI chrome follows the previewed palette live
         SettingsThemeStyler.applyToWindow(this, rootView, palette)
         toolbarContainer.setBackgroundColor(palette.toolbarBackground)
         SettingsThemeStyler.styleToolbar(toolbar, palette)
-        toolbar.subtitle = "${spec.displayName} · ${spec.variantLabel(previewDarkMode)}"
+        toolbar.subtitle = buildString {
+            append(spec.displayName)
+            append(" · ")
+            append(spec.variantLabel(previewDarkMode))
+            if (forceDark) append(" · 强制深色")
+        }
         toolbarDivider.setBackgroundColor(palette.divider)
 
         previewPanel.setBackgroundColor(palette.settingsBackground)
         previewPanelDivider.setBackgroundColor(palette.divider)
+        appearanceModeLabel.setTextColor(palette.secondaryText)
+        SettingsThemeStyler.styleToggleGroup(appearanceModeGroup, palette)
+
+        isSyncingPreviewModeToggle = true
+        btnPreviewLight.text = if (!forceDark && !osIsDark) "浅色预览 (系统)" else "浅色预览"
+        btnPreviewDark.text = when {
+            forceDark -> "深色 (强制)"
+            osIsDark -> "深色预览 (系统)"
+            else -> "深色预览"
+        }
+        btnPreviewLight.isEnabled = !forceDark
+        btnPreviewLight.alpha = if (forceDark) 0.58f else 1f
+        modeToggleGroup.check(if (previewDarkMode) btnPreviewDark.id else btnPreviewLight.id)
+        isSyncingPreviewModeToggle = false
+
         SettingsThemeStyler.styleToggleGroup(modeToggleGroup, palette)
         SettingsThemeStyler.styleToggleGroup(sceneToggleGroup, palette)
         previewCaptionText.text = "$modeWord · ${spec.displayName} (${spec.variantLabel(previewDarkMode)})"

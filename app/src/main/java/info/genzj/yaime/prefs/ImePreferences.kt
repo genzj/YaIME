@@ -7,6 +7,7 @@ import info.genzj.yaime.haptics.HapticStrength
 import info.genzj.yaime.haptics.HapticTheme
 import info.genzj.yaime.keyboard.model.EnglishLayoutMode
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
+import info.genzj.yaime.theme.ThemeAppearanceMode
 import info.genzj.yaime.theme.ThemeCatalog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,7 @@ data class ImeSettings(
     val hapticTheme: HapticTheme = HapticTheme.DEFAULT,
     val hapticClassicDuration: ClassicHapticDuration = ClassicHapticDuration.DEFAULT,
     val themeId: String = ThemeCatalog.DEFAULT_THEME_ID,
+    val themeAppearanceMode: ThemeAppearanceMode = ThemeAppearanceMode.DEFAULT,
     val clipboardTtlDays: Int = ImePreferences.DEFAULT_CLIPBOARD_TTL_DAYS
 )
 
@@ -95,6 +97,10 @@ class ImePreferences(context: Context) {
         prefs.edit().putString(KEY_THEME_ID, ThemeCatalog.normalizeId(themeId)).apply()
     }
 
+    fun setThemeAppearanceMode(mode: ThemeAppearanceMode) {
+        prefs.edit().putString(KEY_THEME_APPEARANCE_MODE, mode.name).apply()
+    }
+
     fun setClipboardTtlDays(days: Int) {
         prefs.edit().putInt(KEY_CLIPBOARD_TTL_DAYS, clampClipboardTtlDays(days)).apply()
     }
@@ -128,6 +134,10 @@ class ImePreferences(context: Context) {
             prefs.getString(KEY_THEME_ID, ThemeCatalog.DEFAULT_THEME_ID)
         )
 
+        val themeAppearanceMode = ThemeAppearanceMode.fromName(
+            prefs.getString(KEY_THEME_APPEARANCE_MODE, ThemeAppearanceMode.DEFAULT.name)
+        )
+
         return ImeSettings(
             luanxu17GridStyle = gridStyle,
             showLuanxuFinalsHint = prefs.getBoolean(KEY_SHOW_FINALS_HINT, true),
@@ -143,6 +153,7 @@ class ImePreferences(context: Context) {
             hapticTheme = hapticTheme,
             hapticClassicDuration = hapticClassicDuration,
             themeId = themeId,
+            themeAppearanceMode = themeAppearanceMode,
             clipboardTtlDays = clampClipboardTtlDays(
                 prefs.getInt(KEY_CLIPBOARD_TTL_DAYS, DEFAULT_CLIPBOARD_TTL_DAYS)
             )
@@ -161,6 +172,7 @@ class ImePreferences(context: Context) {
         private const val KEY_HAPTIC_THEME = "haptic_theme"
         private const val KEY_HAPTIC_CLASSIC_DURATION = "haptic_classic_duration"
         private const val KEY_THEME_ID = "theme_id"
+        private const val KEY_THEME_APPEARANCE_MODE = "theme_appearance_mode"
         private const val KEY_CLIPBOARD_TTL_DAYS = "clipboard_ttl_days"
 
         const val MIN_HEIGHT_PORTRAIT_DP = 180

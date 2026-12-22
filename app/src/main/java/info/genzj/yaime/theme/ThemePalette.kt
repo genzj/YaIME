@@ -159,3 +159,26 @@ data class ThemeSpec(
     fun palette(isDark: Boolean): ThemePalette = if (isDark) dark else light
     fun variantLabel(isDark: Boolean): String = if (isDark) darkVariantLabel else lightVariantLabel
 }
+
+/**
+ * Appearance mode controlling whether YaIME follows the system day/night setting or forces dark mode.
+ *
+ * Deliberately omits a "force light" mode to avoid conflicting with high-priority system dark
+ * policies such as battery saver, bedtime/night mode, or driving mode.
+ */
+enum class ThemeAppearanceMode(val displayName: String) {
+    FOLLOW_SYSTEM("跟随系统"),
+    FORCE_DARK("强制深色");
+
+    fun resolveDark(systemIsDark: Boolean): Boolean = when (this) {
+        FOLLOW_SYSTEM -> systemIsDark
+        FORCE_DARK -> true
+    }
+
+    companion object {
+        val DEFAULT: ThemeAppearanceMode = FOLLOW_SYSTEM
+
+        fun fromName(raw: String?): ThemeAppearanceMode =
+            entries.firstOrNull { it.name == raw } ?: DEFAULT
+    }
+}

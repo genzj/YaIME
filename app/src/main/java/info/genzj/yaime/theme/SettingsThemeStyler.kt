@@ -160,11 +160,13 @@ object SettingsThemeStyler {
         val strokePx = (1f * d).toInt().coerceAtLeast(1)
         val bgTint = ColorStateList(
             arrayOf(
+                intArrayOf(-android.R.attr.state_enabled),
                 intArrayOf(android.R.attr.state_checked),
                 intArrayOf(android.R.attr.state_pressed),
                 intArrayOf()
             ),
             intArrayOf(
+                palette.functionKeyFill,
                 palette.accentKeyFill,
                 palette.functionKeyPressed,
                 palette.functionKeyFill
@@ -172,20 +174,24 @@ object SettingsThemeStyler {
         )
         val textColors = ColorStateList(
             arrayOf(
+                intArrayOf(-android.R.attr.state_enabled),
                 intArrayOf(android.R.attr.state_checked),
                 intArrayOf()
             ),
             intArrayOf(
+                palette.hintText,
                 palette.accentText,
                 palette.primaryText
             )
         )
         val strokeColors = ColorStateList(
             arrayOf(
+                intArrayOf(-android.R.attr.state_enabled),
                 intArrayOf(android.R.attr.state_checked),
                 intArrayOf()
             ),
             intArrayOf(
+                palette.cardStroke,
                 palette.accentKeyFill,
                 palette.cardStroke
             )

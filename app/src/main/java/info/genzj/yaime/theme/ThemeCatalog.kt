@@ -573,11 +573,37 @@ object ThemeCatalog {
         return nightMode == Configuration.UI_MODE_NIGHT_YES
     }
 
+    fun isDarkMode(
+        systemIsDark: Boolean,
+        appearanceMode: ThemeAppearanceMode = ThemeAppearanceMode.DEFAULT
+    ): Boolean {
+        return appearanceMode.resolveDark(systemIsDark)
+    }
+
+    fun isDarkMode(
+        context: Context,
+        appearanceMode: ThemeAppearanceMode = ThemeAppearanceMode.DEFAULT
+    ): Boolean {
+        return isDarkMode(isNightMode(context), appearanceMode)
+    }
+
     fun resolvePalette(themeId: String?, isDark: Boolean): ThemePalette {
         return findById(themeId).palette(isDark)
     }
 
-    fun resolveForContext(context: Context, themeId: String? = DEFAULT_THEME_ID): ThemePalette {
-        return resolvePalette(themeId, isNightMode(context))
+    fun resolvePalette(
+        themeId: String?,
+        systemIsDark: Boolean,
+        appearanceMode: ThemeAppearanceMode
+    ): ThemePalette {
+        return resolvePalette(themeId, isDarkMode(systemIsDark, appearanceMode))
+    }
+
+    fun resolveForContext(
+        context: Context,
+        themeId: String? = DEFAULT_THEME_ID,
+        appearanceMode: ThemeAppearanceMode = ThemeAppearanceMode.DEFAULT
+    ): ThemePalette {
+        return resolvePalette(themeId, isDarkMode(context, appearanceMode))
     }
 }
