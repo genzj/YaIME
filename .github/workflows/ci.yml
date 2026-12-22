@@ -31,7 +31,7 @@ jobs:
       - name: Install host librime for Tier 1 schema verification
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends librime-dev librime-bin g++
+          sudo apt-get install -y --no-install-recommends librime-dev librime-bin librime-plugin-lua g++
 
       - name: Tier 1 — Verify RIME overlay schemas
         run: python3 scripts/verify_rime_schemas.py

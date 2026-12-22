@@ -73,10 +73,19 @@ jobs:
       - name: Install host librime for Tier 1 schema verification
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends librime-dev librime-bin g++
+          sudo apt-get install -y --no-install-recommends librime-dev librime-bin librime-plugin-lua g++
 
       - name: Tier 1 — Verify RIME overlay schemas
         run: python3 scripts/verify_rime_schemas.py
+
+      - name: Cache prebuilt librime (keyed on lockfile)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: third_party/fcitx5-prebuilt
+          key: fcitx5-prebuilt-${{ hashFiles('third_party/fcitx5-prebuilt.lock') }}
+
+      - name: Fetch pinned prebuilt librime
+        run: ./scripts/fetch_librime_prebuilt.sh
 
       - name: Set up JDK 17 for unit tests & lint
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -85,8 +94,15 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      - name: Tier 2 — Run JVM unit tests and release lint
-        run: ./gradlew testDebugUnitTest lintRelease --no-daemon --stacktrace
+      - name: Ensure pinned Android NDK & CMake are installed
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;28.0.13004108" \
+            "cmake;3.22.1"
+
+      - name: Tier 2 — Run JVM unit tests, release compile, and lint
+        run: ./gradlew testDebugUnitTest compileReleaseKotlin lintRelease --no-daemon --stacktrace
 
   build-sign-publish:
     name: Build, Hybrid PQC Sign & Draft Release
