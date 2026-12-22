@@ -254,6 +254,45 @@ def sc_settings_and_editors(d: AvdImeDriver) -> None:
     assert_eq(d.query_state().text, "ab", "Password editor should commit letters directly without RIME composing")
 
 
+def sc_uri_pinyin_switch(d: AvdImeDriver) -> None:
+    """Regression test: URI/URL address bar auto-switches to direct-commit English,
+    and manually switching to Luanxu 17 Pinyin must compose Chinese via RIME."""
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, english_mode="QWERTY_26", height_portrait_dp=268)
+    d.open_harness(mode="text", clear=True)
+
+    # 1. Focus URI editor -> auto-switches to direct-commit English 26-key
+    s_uri = d.open_harness(mode="uri", clear=True)
+    d.checkpoint("uri_01_auto_english")
+    d.tap_keys("en_qwerty26", ["a", "b"], state=s_uri)
+    assert_eq(d.query_state().text, "ab", "URI editor should auto-switch to direct-commit English")
+
+    # 2. Manually switch to Luanxu 17 Pinyin -> must route through RIME (not commit raw 'ztgm')
+    d.tap_key("en_qwerty26", "lang", state=s_uri, pause_s=0.35)
+    d.checkpoint("uri_02_manual_luanxu17")
+    d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s_uri)
+    time.sleep(0.25)
+    d.checkpoint("uri_03_luanxu17_composing")
+    d.tap_key("luanxu17_uniform", "space", state=s_uri, pause_s=0.25)
+    assert_eq(
+        d.query_state().text,
+        "ab中国",
+        "Manual Pinyin switch in URI editor must compose and commit Chinese via RIME",
+    )
+
+    # 3. Switch back to English in the same URI editor -> still direct-commit English
+    d.tap_key("luanxu17_uniform", "lang", state=s_uri, pause_s=0.35)
+    d.tap_keys("en_qwerty26", ["g", "o"], state=s_uri)
+    assert_eq(
+        d.query_state().text,
+        "ab中国go",
+        "Switching back to English in URI editor should keep direct-commit behavior",
+    )
+
+    # Restore Luanxu 17 as main mode for subsequent scenarios
+    d.tap_key("en_qwerty26", "lang", state=s_uri, pause_s=0.3)
+    d.open_harness(mode="text", clear=True)
+
+
 def sc_en_enter_backspace_space(d: AvdImeDriver) -> None:
     """Regression tests for Bugs #2, #3, and #9 (English Enter, Backspace, and out-of-dict Space)."""
     d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", height_portrait_dp=268)
@@ -1470,6 +1509,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "emoji_input": sc_emoji_input,
     "height_resize": sc_height_resize,
     "settings_and_editors": sc_settings_and_editors,
+    "uri_pinyin_switch": sc_uri_pinyin_switch,
     "pinyin_disambiguation": sc_pinyin_disambiguation,
     "en_enter_backspace_space": sc_en_enter_backspace_space,
     "en_oov_candidate_tap": sc_en_oov_candidate_tap,
