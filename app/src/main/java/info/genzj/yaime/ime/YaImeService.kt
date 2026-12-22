@@ -95,8 +95,10 @@ class YaImeService : InputMethodService() {
     private var previousMainMode: InputMode = InputMode.LUANXU_17
     private var shiftState: ShiftState = ShiftState.LOWER
     private var lastShiftTapMs: Long = 0L
-    private var directCommitOnly: Boolean = false
+    private var directCommitEnglish: Boolean = false
     private var wasAutoSwitchedForEditor: Boolean = false
+    private var lastEditorSignature: EditorInputPolicy.EditorSignature? = null
+    private var requestedRimeSchema: RimeSchema = RimeSchema.LUANXU_17
     private var isCandidateExpanded: Boolean = false
     private var isResizingInline: Boolean = false
     private var isEmojiTabActive: Boolean = false
@@ -523,7 +525,7 @@ class YaImeService : InputMethodService() {
         }
 
         if (!isEmojiSearchActive) {
-            configureForEditor(info)
+            configureForEditor(info, restarting)
             selectedPinyinFilter = null
             serviceScope.launch { rimeEngine.clearComposition() }
         }
@@ -545,6 +547,7 @@ class YaImeService : InputMethodService() {
         setCandidateExpanded(false)
         setInlineResizeMode(false)
         selectedPinyinFilter = null
+        lastEditorSignature = null
         serviceScope.launch { rimeEngine.clearComposition() }
     }
 
@@ -561,10 +564,13 @@ class YaImeService : InputMethodService() {
         refreshKeyboardLayout()
     }
 
-    private fun configureForEditor(info: EditorInfo?) {
+    private fun configureForEditor(info: EditorInfo?, restarting: Boolean) {
         val inputType = info?.inputType ?: InputType.TYPE_CLASS_TEXT
-        val inputClass = inputType and InputType.TYPE_MASK_CLASS
-        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        val signature = EditorInputPolicy.EditorSignature(
+            packageName = info?.packageName,
+            fieldId = info?.fieldId ?: 0,
+            inputType = inputType
+        )
 
         currentImeAction = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
         currentEnterLabel = when (currentImeAction) {
@@ -576,44 +582,28 @@ class YaImeService : InputMethodService() {
             else -> if (currentMode == InputMode.ENGLISH) "Enter" else "换行"
         }
 
-        val isPassword = inputClass == InputType.TYPE_CLASS_TEXT && (
-            variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
-            )
-        val isUriOrEmail = inputClass == InputType.TYPE_CLASS_TEXT && (
-            variation == InputType.TYPE_TEXT_VARIATION_URI ||
-                variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
-                variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
-            )
-        val isNumeric = inputClass == InputType.TYPE_CLASS_NUMBER ||
-            inputClass == InputType.TYPE_CLASS_PHONE ||
-            inputClass == InputType.TYPE_CLASS_DATETIME
+        val transition = EditorInputPolicy.resolveEditorTransition(
+            inputType = inputType,
+            restarting = restarting,
+            previousSignature = lastEditorSignature,
+            currentSignature = signature,
+            currentMode = currentMode,
+            previousMainMode = previousMainMode,
+            wasAutoSwitchedForEditor = wasAutoSwitchedForEditor
+        )
+        lastEditorSignature = signature
+        directCommitEnglish = transition.directCommitEnglish
+        wasAutoSwitchedForEditor = transition.wasAutoSwitchedForEditor
 
-        directCommitOnly = isPassword || isUriOrEmail
-        shiftState = ShiftState.LOWER
+        if (!transition.isSameRestartingEditor) {
+            shiftState = ShiftState.LOWER
+        }
 
-        when {
-            isNumeric -> {
-                wasAutoSwitchedForEditor = true
-                switchToMode(InputMode.NUMPAD_9, rememberAsMainMode = false)
-            }
-            directCommitOnly -> {
-                wasAutoSwitchedForEditor = true
-                switchToMode(InputMode.ENGLISH, rememberAsMainMode = false)
-            }
-            else -> {
-                if (wasAutoSwitchedForEditor ||
-                    currentMode == InputMode.NUMPAD_9 ||
-                    currentMode == InputMode.SYMBOLS ||
-                    currentMode == InputMode.CLIPBOARD
-                ) {
-                    wasAutoSwitchedForEditor = false
-                    switchToMode(previousMainMode, rememberAsMainMode = false)
-                } else {
-                    syncRimeSchemaForCurrentMode()
-                }
-            }
+        val targetMode = transition.targetMode
+        if (targetMode != null) {
+            switchToMode(targetMode, rememberAsMainMode = false)
+        } else {
+            syncRimeSchemaForCurrentMode()
         }
     }
 
@@ -669,10 +659,16 @@ class YaImeService : InputMethodService() {
                 if (isEmojiSearchActive) {
                     commitRimeCompositionThen {
                         appendEmojiSearchText(action.text)
+                        if (action.text.length == 1 && action.text[0].isLetter()) {
+                            consumeSingleShift()
+                        }
                     }
                 } else {
                     commitRimeCompositionThen {
                         currentInputConnection?.commitText(action.text, 1)
+                        if (action.text.length == 1 && action.text[0].isLetter()) {
+                            consumeSingleShift()
+                        }
                     }
                 }
             }
@@ -738,7 +734,7 @@ class YaImeService : InputMethodService() {
     }
 
     private fun handleRimeKey(action: KeyAction.RimeKey) {
-        if (directCommitOnly && !isEmojiSearchActive) {
+        if (EditorInputPolicy.shouldBypassRimeForKey(directCommitEnglish, currentMode, isEmojiSearchActive)) {
             currentInputConnection?.commitText(action.rawChar.toString(), 1)
             consumeSingleShift()
             return
@@ -1198,7 +1194,7 @@ class YaImeService : InputMethodService() {
         val settings = preferences.current()
         val targetSchema = when (currentMode) {
             InputMode.LUANXU_17 -> RimeSchema.LUANXU_17
-            InputMode.ENGLISH -> if (settings.englishMode == EnglishLayoutMode.T9_9 && !directCommitOnly) {
+            InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, directCommitEnglish)) {
                 RimeSchema.ENGLISH_T9
             } else {
                 RimeSchema.ENGLISH_QWERTY
@@ -1206,7 +1202,8 @@ class YaImeService : InputMethodService() {
             InputMode.NUMPAD_9, InputMode.SYMBOLS, InputMode.CLIPBOARD -> return
         }
 
-        if (currentRimeState.activeSchema != targetSchema) {
+        if (requestedRimeSchema != targetSchema || currentRimeState.activeSchema != targetSchema) {
+            requestedRimeSchema = targetSchema
             serviceScope.launch {
                 rimeEngine.selectSchema(targetSchema)
             }
@@ -1226,7 +1223,7 @@ class YaImeService : InputMethodService() {
                     appendEmojiSearchText(out)
                 } else {
                     val appendSpace = currentMode == InputMode.ENGLISH &&
-                        !directCommitOnly &&
+                        !directCommitEnglish &&
                         out.lastOrNull()?.isLetter() == true
                     currentInputConnection?.commitText(if (appendSpace) "$out " else out, 1)
                 }
@@ -1314,7 +1311,7 @@ class YaImeService : InputMethodService() {
 
     private fun isEnglishQwertyMode(): Boolean {
         return currentMode == InputMode.ENGLISH &&
-            (directCommitOnly || preferences.current().englishMode == EnglishLayoutMode.QWERTY_26)
+            (directCommitEnglish || preferences.current().englishMode == EnglishLayoutMode.QWERTY_26)
     }
 
     private fun applyEnglishCasingIfNeeded(text: String): String {
@@ -1416,7 +1413,7 @@ class YaImeService : InputMethodService() {
         val badge = when {
             isEmojiSearchActive -> "搜表情"
             currentMode == InputMode.LUANXU_17 -> "拼音"
-            currentMode == InputMode.ENGLISH -> if (settings.englishMode == EnglishLayoutMode.T9_9 && !directCommitOnly) "EN 9键" else "EN 26键"
+            currentMode == InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, directCommitEnglish)) "EN 9键" else "EN 26键"
             currentMode == InputMode.NUMPAD_9 -> "数字"
             currentMode == InputMode.SYMBOLS -> if (isEmojiTabActive) "表情" else "符号"
             currentMode == InputMode.CLIPBOARD -> "剪贴板"
@@ -1431,10 +1428,17 @@ class YaImeService : InputMethodService() {
                 Luanxu17GridStyle.SPLIT_3X3 ->
                     Luanxu17Layouts.buildSplit3x3(settings.showLuanxuFinalsHint, enterLabel)
             }
-            InputMode.ENGLISH -> if (settings.englishMode == EnglishLayoutMode.T9_9 && !directCommitOnly) {
+            InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, directCommitEnglish)) {
                 EnglishLayouts.buildT9(shiftState, enterLabel)
             } else {
-                EnglishLayouts.buildQwerty26(shiftState, enterLabel, directCommit = directCommitOnly && !isEmojiSearchActive)
+                EnglishLayouts.buildQwerty26(
+                    shiftState,
+                    enterLabel,
+                    directCommit = EditorInputPolicy.shouldUseDirectCommitEnglishLayout(
+                        directCommitEnglish = directCommitEnglish,
+                        isEmojiSearchActive = isEmojiSearchActive
+                    )
+                )
             }
             InputMode.NUMPAD_9 -> Numpad9Layout.build(enterLabel)
             InputMode.SYMBOLS, InputMode.CLIPBOARD -> return
