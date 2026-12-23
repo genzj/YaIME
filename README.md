@@ -1,65 +1,432 @@
+<div align="center">
+
 # YaIME (Yet Another IME)
 
-A modern, lightweight, native Android multi-layout input method application powered by **RIME (`librime` + `librime-lua`)** and the **Rime-ICE (`iDvel/rime-ice`)** word library. Ships with **Baidu Luanxu 17 Pinyin (百度乱序17拼音)** as its first Chinese layout alongside English (26-key & 9-key T9), Numpad, and Symbol panels, with a layout-agnostic brand and architecture built to expand to additional layouts.
+**轻量、纯原生、完全离线的 Android 多布局输入法，由 RIME（`librime` + `librime-lua`）与雾凇拼音（Rime-ICE）强力驱动。**  
+**A lightweight, offline-first native Android multi-layout IME powered by RIME and Rime-ICE.**
 
-## Built-In Layouts & Features
+[![Latest Release](https://img.shields.io/github/v/release/genzj/YaIME?style=flat-square&logo=github&label=Release)](https://github.com/genzj/YaIME/releases/latest)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=flat-square)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026%2B)-3DDC84?style=flat-square&logo=android&logoColor=white)](https://github.com/genzj/YaIME/releases/latest)
+[![Offline First](https://img.shields.io/badge/Network-Zero%20Permissions-success?style=flat-square)](#隐私保护与后量子签名验证)
+[![Engine](https://img.shields.io/badge/Engine-RIME%20%2B%20Rime--ICE-orange?style=flat-square)](#致谢与开源来源)
 
-- **Chinese Input — Baidu Luanxu 17 Pinyin (`yaime_luanxu17`)**
-  - Two selectable grid styles in Settings: **6-Column Uniform Grid** and **Split 3+3 Grid with Center Punctuation Column**.
-  - Dual-layer real pinyin hints: toggleable finals hints on keys (e.g. `a ia ua`) and decoded real pinyin in the composing bar (`zhong guo`, `h/p`, `q/~`).
-- **English Input**
-  - **26-Key QWERTY** (`yaime_en_qwerty`) or **9-Key T9 Predictive** (`yaime_en_t9`), configurable in Settings.
-  - Direct-commit bypass for password, URI, and email fields.
-- **9-Key Numpad (`123`) & More Punctuation Panel (`符`)**
-  - Categorized punctuation/symbol sets (`常用`, `中文`, `英文`, `数学`, `括号`, `特殊`) with smart paired-bracket cursor placement.
-- **Gestures & Haptics**
-  - Click/tap to input, slide up/down for quick numbers & punctuation, long-press + slide & release for additional letters/symbols, multi-touch rollover, and natural Android `VibrationEffect` haptic feedback.
-- **Live Drag-and-Drop Keyboard Height**
-  - Adjust portrait/landscape height live with magnetic default detent and a one-tap **Reset** button (both in Settings Preview and inline from the IME toolbar).
+[**简体中文**](#简体中文) · [**English**](#english) · [**界面预览 / Screenshots**](#界面预览--screenshots) · [**下载安装 / Download**](https://github.com/genzj/YaIME/releases/latest)
 
-## Architecture & Reproducible Upstream Dependencies
+</div>
 
-Upstream dependencies are kept strictly separate from YaIME's own code and pinned to exact commits so builds are reproducible:
+---
 
-- `rime-data/upstream-rime-ice/` — Immutable upstream `iDvel/rime-ice` tracked as a **Git submodule** (pinned directly in Git).
-- `rime-data/yaime-overlay/` — YaIME's own schema overlays (`default.custom.yaml`, `yaime_luanxu17.schema.yaml`, `yaime_en_t9.schema.yaml`, `yaime_en_qwerty.schema.yaml`).
-- `third_party/fcitx5-prebuilt/` — Prebuilt Android static `librime` + `librime-lua` + dependencies sparse-fetched via `./scripts/fetch_librime_prebuilt.sh` from the exact commit pinned in `third_party/fcitx5-prebuilt.lock`.
+## 界面预览 / Screenshots
 
-### Building & Testing (Reproducible Setup)
+### 键盘布局、输入与面板 · Layouts, Input & Panels
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/luanxu17-composing-light.png" alt="乱序 17 六列均匀布局（默认浅色）" width="100%" /><br />
+      <sub><b>乱序 17 六列均匀布局 · 实时双层真实拼音提示（默认浅色）</b><br />Luanxu 17 Uniform 6-Col · Default Light</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/luanxu17-split-catppuccin-dark.png" alt="乱序 17 分列 3+3 居中标点布局（Catppuccin Mocha 深色）" width="100%" /><br />
+      <sub><b>乱序 17 分列 3+3 居中标点布局（Catppuccin Mocha 深色）</b><br />Luanxu 17 Split 3+3 · Catppuccin Mocha Dark</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/en-qwerty-nord-light.png" alt="英文 26 键全键盘（Nord 浅色）" width="100%" /><br />
+      <sub><b>英文 26 键全键盘预测与原词保留（Nord 浅色）</b><br />English 26-Key QWERTY · Nord Light</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/en-t9-tokyo-night.png" alt="英文九宫格 T9 智能预测（Tokyo Night 深色）" width="100%" /><br />
+      <sub><b>英文九宫格 T9 智能预测候选（Tokyo Night 深色）</b><br />English 9-Key T9 · Tokyo Night Dark</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/emoji-gruvbox-dark.png" alt="表情面板与中英双语离线搜索（Gruvbox 深色）" width="100%" /><br />
+      <sub><b>表情面板、高频置顶与中英双语离线搜索（Gruvbox 深色）</b><br />Emoji Picker &amp; Bilingual Search · Gruvbox Dark</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/clipboard-rose-pine-light.png" alt="隐私感知离线剪贴板（Rosé Pine 浅色）" width="100%" /><br />
+      <sub><b>隐私感知离线剪贴板、固定与过期清理（Rosé Pine 浅色）</b><br />Offline Clipboard Manager · Rosé Pine Dawn Light</sub>
+    </td>
+  </tr>
+</table>
+
+### 主题预览、触感体验与隐私溯源 · Theme Preview, Haptics & Privacy
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/theme-studio-dark.png" alt="外观主题实时预览（Catppuccin Mocha 强制深色）" width="78%" /><br />
+      <sub><b>外观主题实时预览 · 8 款配色 × 跟随系统/强制深色 × 3 场景预览</b><br />Live Theme Preview · 8 Palettes × 3 Preview Scenes</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/haptic-studio-light.png" alt="触感反馈与即刻试震体验（Solarized 浅色）" width="78%" /><br />
+      <sub><b>触感反馈体验 · 4 种拟真触感主题与即刻连击试震</b><br />Tactile Haptics · 4 Physical Profiles &amp; Live Try-Out Pad</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/app-permissions.png" alt="Android 系统应用权限页：未请求任何权限且零流量" width="78%" /><br />
+      <sub><b>系统应用信息与权限 · 未请求任何权限、零网络流量</b><br />Android App Info · No Permissions Requested &amp; Zero Data Used</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/binary-provenance.png" alt="应用内端侧二进制溯源校验页面（YaIME 设置 → 关于与开源许可）" width="78%" /><br />
+      <sub><b>端侧二进制溯源校验（YaIME 设置 → 关于与开源许可）</b><br />On-Device Binary Provenance (Settings → About &amp; Licenses)</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+<a id="简体中文"></a>
+
+## 简体中文
+
+### 目录
+
+- [项目简介](#项目简介)
+- [特色与创新功能](#特色与创新功能)
+- [布局与手势速查](#布局与手势速查)
+- [下载与安装步骤](#下载与安装步骤)
+- [隐私保护与后量子签名验证](#隐私保护与后量子签名验证)
+- [架构与从源码构建](#架构与从源码构建)
+- [致谢与开源来源](#致谢与开源来源)
+- [参与贡献与开源协议](#参与贡献与开源协议)
+
+---
+
+### 项目简介
+
+**YaIME (Yet Another IME)** 是一款现代、轻量、纯原生的 Android 多布局输入法应用，底层由 **RIME（`librime` + `librime-lua`）** 引擎与 **[雾凇拼音（Rime-ICE）](https://github.com/iDvel/rime-ice)** 词库强力驱动。
+
+当前内置中文方案为 **百度乱序 17 拼音（`yaime_luanxu17`）**，并同时提供 **英文 26 键全键盘 / 英文 9 键 T9**、**九宫格数字键盘**、**分类符号面板**、**双语离线表情搜索** 与 **隐私感知离线剪贴板**。键盘界面完全采用原生 Android `View`/`Canvas` 绘制与纯 Kotlin 手势状态机，追求亚帧级响应速度与零冗余依赖。
+
+---
+
+### 特色与创新功能
+
+- **原生 RIME 引擎驱动的百度乱序 17 拼音（`yaime_luanxu17`）**
+  - 基于完整原生 `librime` + `librime-lua` + 雾凇拼音词库，通过专属拼写运算（`speller/algebra`）实现流畅整句输入与动态词频记忆。
+  - **双网格几何形态**：支持 **6 列均匀网格** 与 **3+3 分列居中标点网格** 自由切换，兼顾单手握持与双手拇指输入习惯。
+  - **双层真实拼音提示**：按键表面可选显示韵母提示（如 `a ia ua`），候选组字栏实时解码显示完整真实拼音（如 `zhong guo`、`h/p`、`q/~`），大幅降低乱序 17 键的学习与纠错门槛。
+- **候选词上滑 / 长按拖拽删词**
+  - 输入法记住了误触错词？在候选栏直接按住向上拖拽（或在展开候选网格中长按上拖）至顶部动态红色删词区，伴随触感刻度提示与防误触滞回区间，松手即可将错词从 RIME 用户词典中即时清除。
+- **4 种物理拟真触感主题与即刻试震体验**
+  - 深度调用 Android `VibrationEffect.Composition` 硬件触感原语（并为 API 26–29 提供平滑降级波形），精心调校 4 套差异化敲击手感：
+    1. **清脆线性** — 轻快干脆的短促点按反馈，适合高速连续打字。
+    2. **机械键盘** — 模拟机械轴清脆触发与触底回弹的双段段落感。
+    3. **模拟木板** — 模拟轻敲实木板与木鱼的温润低频敲击，柔和带余韵。
+    4. **传统单一** — 经典定长单次脉冲震动，支持自定义时长（`10ms` / `22ms` / `38ms`）与强度。
+  - 精细区分 **8 种语义交互事件**（普通键、功能键、滑输触发、长按弹出、浮窗滑选、高度刻度吸附、进入删词区、确认删词），内置 **即刻手感体验区** 与 **连击试震** 演示。
+- **8 款开发者喜爱的配色方案与三场景实时预览**
+  - 内置 **默认（Material）**、**Solarized**、**Selenized**、**Gruvbox**、**Nord**、**Catppuccin（Latte & Mocha）**、**Tokyo Night（Day & Night）** 与 **Rosé Pine（Dawn & Main）**，键盘、浮窗、面板与设置页面全局统一着色。
+  - 支持 **跟随系统** 与 **强制深色** 外观模式切换；主题页提供 **拼音与浮窗**、**符号与表情**、**删词与高度** 三个真实交互场景的实时预览。
+- **中英双语离线表情面板与实时候选联动搜索**
+  - 内置来自雾凇拼音 `emoji-map.txt` 的 1,700+ 表情，顶部动态置顶 **高频常用 10 强**，支持分组浏览与 **中英文双语离线排序搜索**（内置日常英文同义词桥接，如 `coffee`、`lol`、`thanks`、`china`，并实时联动 RIME 组字候选，未按空格即可匹配对应表情）。
+- **隐私感知离线剪贴板管理器**
+  - 复制文本后在候选栏即时呈现一键 **快捷粘贴** 胶囊，面板支持 **活动 / 固定** 双标签页；严格识别并忽略 Android `EXTRA_IS_SENSITIVE` 敏感标记（密码管理器复制的密码、验证码绝不记录）；支持自定义活动剪贴板自动过期清理天数（`1`–`365` 天，默认 `7` 天）。
+- **实时拖拽调节键盘高度与磁吸默认刻度**
+  - 支持在输入法内或设置预览页实时拖拽调整竖屏/横屏键盘高度，滑近默认高度（`268 dp` / `196 dp`）时触发磁吸对齐与触感提示，并可一键 **重置**。
+- **零网络权限与后量子密码学发行验证**
+  - **完全零网络权限**（`AndroidManifest.xml` 仅申请 `VIBRATE` 一项权限，系统应用信息页显示未请求任何权限且零流量）。
+  - 官方 GitHub Release 采用 **APK Signature Scheme v3.2（经典 + 后量子 ML-DSA-65 混合签名）**、**FIPS 204 ML-DSA-87** 独立校验签名、**GitHub SLSA 构建溯源证明**，并在应用内提供 **二进制溯源校验** 页面。
+
+---
+
+### 布局与手势速查
+
+| 手势 / 入口 | 功能说明 |
+|---|---|
+| **点按按键** | 输入主字符 / 拼音编码；成对标点（`“”`、`（）`、`()`）自动将光标置于符号中间 |
+| **上滑 / 下滑按键** | 无需切换面板，快捷输入数字、常用符号与标点 |
+| **长按 + 滑动松手** | 呼出浮窗选择扩展字符——乱序 17 键的每个拼音键均可长按滑选对应的完整 26 个英文字母 |
+| **点按 `中/En`** | 切换中文（乱序 17）与英文（26 键或 T9），当前激活语言高亮显示 |
+| **上滑 `中/En`（`⚙`）** | 一键直达 YaIME 设置页 |
+| **长按 `中/En`** | 弹出快捷菜单，可快速进入 **设置（`⚙ 设置`）** 或开启 **键盘高度调节（`↕ 高度调节`）** |
+| **上滑 / 下滑 / 长按 `符`** | 直达 **表情（Emoji）** 面板（点按 `符` 打开分类符号面板） |
+| **上滑 `123`** | 直达 **离线剪贴板** 面板（点按 `123` 进入九宫格数字键盘） |
+| **候选词向上拖拽** | 从 RIME 用户词典中即时删除不需要的自造词 / 误触词 |
+
+---
+
+### 下载与安装步骤
+
+> **系统要求**：Android 8.0（API 26）及以上版本。
+
+1. **前往官方 [GitHub Releases](https://github.com/genzj/YaIME/releases/latest) 页面下载 APK**：
+   - **`YaIME-vX.Y.Z-arm64-v8a.apk`** — 推荐绝大多数现代 64 位 ARM 安卓手机下载。
+   - **`YaIME-vX.Y.Z-armeabi-v7a.apk`** — 适用于较老的 32 位 ARM 设备。
+   - **`YaIME-vX.Y.Z-x86_64.apk`** — 适用于 x86_64 架构平板或模拟器。
+   - **`YaIME-vX.Y.Z-universal.apk`** — 通用全架构安装包（若不确定设备架构可选此包）。
+2. **安装安装包**：在手机上点击已下载的 `.apk` 文件完成安装（如系统提示，请允许浏览器或文件管理器安装未知来源应用）。
+3. **启用输入法**：从桌面打开 **YaIME** 应用，按顶部引导卡片进入系统 *设置 → 语言和输入法 → 屏幕键盘*，打开 **YaIME** 开关。
+4. **切换至 YaIME**：点击引导卡片中的 *切换输入法*（或在任意输入框点击系统键盘切换图标），选择 **YaIME** 即可开始使用。
+5. **个性化配置**：按个人习惯选择乱序 17 网格形态（6 列均匀 / 3+3 分列）、英文布局（26 键 / 9 键 T9）、外观主题、触感主题与键盘高度。
+
+---
+
+### 隐私保护与后量子签名验证
+
+- **100% 本地离线运行**：YaIME **不申请** `INTERNET` 或 `ACCESS_NETWORK_STATE` 权限，所有 RIME 解码、词库学习、表情检索与剪贴板历史完全保存在设备本地。
+- **多层次可验证发行物**：每个官方 GitHub Release 均附带：
+  - 使用 **APK Signature Scheme v2 / v3 / v3.2（经典 + 后量子 ML-DSA-65 混合签名）** 签名的多架构 APK
+  - `SHA256SUMS` 校验清单及其 **后量子 FIPS 204 ML-DSA-87** 分离签名 `SHA256SUMS.mldsa87.sig`（对应公钥位于 [`docs/release/yaime-release-mldsa87.pub.pem`](docs/release/yaime-release-mldsa87.pub.pem)）
+  - **GitHub Actions SLSA 构建溯源证明**（可通过 `gh attestation verify` 验证）
+  - **端侧二进制溯源**：打开 **YaIME 设置 → 关于与开源许可**，即可直接查看当前版本、Release 标识、YaIME / 雾凇拼音 / `fcitx5-prebuilt` 精确提交哈希，以及设备上 `libyaime_rime.so` 与 `rime-assets` 的实时 SHA-256 摘要。
+- 详细校验命令与官方签名指纹请参阅 [**发行版验证指南（简体中文）**](docs/release/VERIFYING_RELEASES.md#简体中文)。
+
+---
+
+### 架构与从源码构建
+
+项目将上游依赖与 YaIME 自身代码严格解耦，并通过精确提交哈希锁定，确保构建完全可复现：
+
+- `rime-data/upstream-rime-ice/` — 只读上游 `iDvel/rime-ice` 词库（以 **Git Submodule** 锁定精确版本）。
+- `rime-data/yaime-overlay/` — YaIME 专属 RIME 方案叠加层（`default.custom.yaml`、`yaime_luanxu17.schema.yaml`、`yaime_en_t9.schema.yaml`、`yaime_en_qwerty.schema.yaml`）。
+- `third_party/fcitx5-prebuilt.lock` — 唯一锁定文件，固定 `fcitx5-android/prebuilt` 预编译 Android 静态 `librime` + `librime-lua` 及底层依赖的提交版本。
+
+#### 本地构建步骤
 
 ```bash
-git submodule update --init --depth 1   # Checkout exact pinned iDvel/rime-ice submodule
-./scripts/fetch_librime_prebuilt.sh     # Fetch exact locked prebuilt librime (third_party/fcitx5-prebuilt.lock)
-./gradlew testDebugUnitTest             # Run JVM unit tests
-./gradlew assembleDebug                 # Build app/build/outputs/apk/debug/app-debug.apk
+git clone https://github.com/genzj/YaIME.git
+cd YaIME
+
+# 1. 拉取锁定的 iDvel/rime-ice 子模块
+git submodule update --init --depth 1
+
+# 2. 按锁文件拉取预编译 Android librime 静态库与依赖
+./scripts/fetch_librime_prebuilt.sh
+
+# 3. 运行 JVM 单元测试并构建 Debug APK
+./gradlew testDebugUnitTest
+./gradlew assembleDebug
 ```
 
-### Explicitly Bumping Upstream Dependencies
+#### 三层自动化测试
 
 ```bash
-# Bump iDvel/rime-ice submodule to latest upstream and validate YaIME schemas on host:
+# 第一层：宿主机 RIME 方案与拼写运算验证（约 5 秒）
+python3 scripts/verify_rime_schemas.py
+
+# 第二层：纯 Kotlin JVM 单元测试（约 3 秒）
+./gradlew testDebugUnitTest
+
+# 第三层：KVM 加速 Android 15 (API 35) AVD 端到端与视觉回归测试
+./scripts/avd_setup.sh
+python3 scripts/avd_ctl.py start
+python3 tests/e2e/run_e2e.py --scenario all
+python3 scripts/avd_ctl.py stop
+```
+
+---
+
+### 致谢与开源来源
+
+YaIME 的诞生离不开以下优秀开源社区与项目（亦可于应用内 **设置 → 开源许可与致谢** 及 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) 查看完整许可信息）：
+
+- **输入引擎、词库与原生基础库**
+  - [**RIME (`librime`)**](https://github.com/rime/librime) 与 [**`librime-lua`**](https://github.com/hchunweiler/librime-lua) — 核心输入法引擎与 Lua 脚本扩展运行时（BSD-3-Clause）
+  - [**雾凇拼音（Rime-ICE / `iDvel/rime-ice`）**](https://github.com/iDvel/rime-ice) — 内置中英文词库、OpenCC 繁简配置、Lua 滤镜及 Emoji 映射表（GPL-3.0）
+  - [**`fcitx5-android/prebuilt`**](https://github.com/fcitx5-android/prebuilt) — Android 预编译静态原生依赖：[**OpenCC**](https://github.com/BYVoid/OpenCC)、[**marisa-trie**](https://github.com/s-yata/marisa-trie)、[**yaml-cpp**](https://github.com/jbeder/yaml-cpp)、[**LevelDB**](https://github.com/google/leveldb)、[**glog**](https://github.com/google/glog)、[**Boost**](https://www.boost.org/)、[**Lua**](https://www.lua.org/)
+  - [**AndroidX**](https://developer.android.com/jetpack/androidx)、[**Material Components for Android**](https://github.com/material-components/material-components-android)、[**Kotlin**](https://github.com/JetBrains/kotlin) 与 [**`kotlinx.coroutines`**](https://github.com/Kotlin/kotlinx.coroutines)（Apache-2.0）
+- **社区配色方案**（MIT License）
+  - [**Solarized**](https://github.com/altercation/solarized) — Ethan Schoonover
+  - [**Selenized**](https://github.com/jan-warchol/selenized) — Jan Warchoł
+  - [**Gruvbox**](https://github.com/morhetz/gruvbox) — Pavel Pertsev（`morhetz`）
+  - [**Nord**](https://github.com/nordtheme/nord) — Arctic Ice Studio
+  - [**Catppuccin**](https://github.com/catppuccin/catppuccin)（Latte & Mocha）— Catppuccin Org
+  - [**Tokyo Night**](https://github.com/enkia/tokyo-night-vscode-theme) / [**tokyonight.nvim**](https://github.com/folke/tokyonight.nvim) — Enkia & Folke Lemaitre
+  - [**Rosé Pine**](https://github.com/rose-pine/rose-pine-theme)（Dawn & Main）— Rosé Pine Org
+
+---
+
+### 参与贡献与开源协议
+
+- **问题反馈与 PR**：欢迎在 [GitHub Issues](https://github.com/genzj/YaIME/issues) 提交 Bug 反馈、新布局建议或 Pull Request。
+- **发行文档**：[发布流程](docs/release/RELEASE_PROCEDURE.md) · [发行校验指南](docs/release/VERIFYING_RELEASES.md#简体中文) · [本地发行测试](docs/release/LOCAL_RELEASE_TESTING.md)
+- **开源协议**：本项目遵循 **GNU General Public License v3.0 (GPL-3.0)** 开源协议，详见 [LICENSE](LICENSE) 与 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
+
+---
+
+<a id="english"></a>
+
+## English
+
+### Table of Contents
+
+- [Overview](#overview)
+- [Special & Innovative Features](#special--innovative-features)
+- [Layouts & Quick Gesture Guide](#layouts--quick-gesture-guide)
+- [Installation & Setup](#installation--setup)
+- [Privacy & Post-Quantum Release Verification](#privacy--post-quantum-release-verification)
+- [Architecture & Building from Source](#architecture--building-from-source)
+- [Credits & Open-Source Acknowledgements](#credits--open-source-acknowledgements)
+- [Contributing & License](#contributing--license)
+
+---
+
+### Overview
+
+**YaIME (Yet Another IME)** is a modern, minimal, native Android input method built around **RIME (`librime` + `librime-lua`)** and the **[Rime-ICE](https://github.com/iDvel/rime-ice)** word library.
+
+It currently ships with **Baidu Luanxu 17 Pinyin (百度乱序17拼音)** as its built-in Chinese layout alongside **English (26-key QWERTY & 9-key T9)**, **9-key Numpad**, **Categorized Symbols**, **Bilingual Emoji Picker**, and an **Offline Clipboard Manager** — rendered directly with native Android `View`/`Canvas` and pure-Kotlin gesture state machines for sub-frame responsiveness and zero bloat.
+
+---
+
+### Special & Innovative Features
+
+- **Real RIME Engine for Luanxu 17 Pinyin (`yaime_luanxu17`)**
+  - Driven by full native `librime` + `librime-lua` + `Rime-ICE` via custom speller algebra — not a static lookup table.
+  - **Two Ergonomic Grid Geometries**: Switch between **6-Column Uniform Grid** and **Split 3+3 Grid with Center Punctuation Strip** for comfortable one- or two-thumb typing.
+  - **Dual-Layer Real Pinyin Hints**: Optional finals hints printed directly on keys (e.g. `a ia ua`) paired with decoded real pinyin in the composing bar (`zhong guo`, `h/p`, `q/~`) so learning and disambiguating 17-key Pinyin feels effortless.
+- **Press-and-Drag-Up User Dictionary Word Deletion**
+  - Accidentally committed a typo into RIME's user dictionary? Drag any learned candidate straight upward from the candidate bar (or long-press and drag up in the expanded candidate grid) into a dynamic danger drop zone — complete with tactile confirmation detents and anti-slip hysteresis — to prune it on the spot.
+- **4 Physics-Inspired Tactile Haptic Themes & Live Try-Out Pad**
+  - Uses Android `VibrationEffect.Composition` hardware primitives (with smooth API 26–29 fallbacks) to craft 4 distinct physical feels:
+    1. **Crisp Linear** — fast, clean micro-taps for rapid continuous typing.
+    2. **Mechanical Keyboard** — dual-stage actuation click + bottom-out rebound.
+    3. **Wooden Tap** — warm low-frequency solid wood / mokugyo thud with subtle resonance.
+    4. **Classic Single-Pulse** — traditional fixed-pulse vibration with custom duration (`10ms` / `22ms` / `38ms`) and strength.
+  - Differentiates **8 semantic IME events** (regular key, modifier, flick trigger, long-press open, popup slide step, height resize magnetic detent, delete-zone enter, delete confirm) and includes an interactive **Live Try-Out Pad** with a simulated typing cadence demo.
+- **8 Developer-Favorite Color Palettes & 3-Scene Live Theme Preview**
+  - Includes **Default (Material)**, **Solarized**, **Selenized**, **Gruvbox**, **Nord**, **Catppuccin (Latte & Mocha)**, **Tokyo Night (Day & Night)**, and **Rosé Pine (Dawn & Main)** — all applied coherently across the keyboard, popups, panels, and Settings UI.
+  - Supports **Follow System** or **Force Dark** appearance mode independently of OS settings, plus an interactive **Live Theme Preview** spanning Composing/Popups, Symbols/Emoji, and Delete/Height Feedback scenes.
+- **Bilingual Offline Emoji Picker & Live Candidate-Synced Search**
+  - 1,700+ emojis sourced from Rime-ICE's curated `emoji-map.txt`, featuring a dynamic **Top-10 Frequent Bar**, category pills, and **offline Chinese + English ranked search** (with an everyday English synonym bridge like `coffee`, `lol`, `thanks`, `china` and live RIME candidate matching before you even press Space).
+- **Privacy-Aware Offline Clipboard Manager**
+  - One-tap **Quick Paste** chip right on the candidate bar, **Active** & **Pinned** tabs, automatic filtering of Android `EXTRA_IS_SENSITIVE` (passwords / OTPs are never recorded), and configurable auto-expiry TTL cleanup (`1`–`365` days, default `7` days).
+- **Live Drag-and-Drop Keyboard Height with Magnetic Default Detent**
+  - Resize portrait and landscape keyboard height smoothly inline from the IME or in Settings Preview, with a magnetic haptic snap at the default height (`268 dp` / `196 dp`) and one-tap **Reset**.
+- **Zero-Network Privacy & Post-Quantum Release Provenance**
+  - Requests **zero network permissions** (`VIBRATE` is the sole permission in `AndroidManifest.xml`, showing *No permissions requested* and *No data used* in Android App Info).
+  - Official releases ship with **Hybrid Post-Quantum ML-DSA-65 APK Signature Scheme v3.2**, **FIPS 204 ML-DSA-87** detached signatures, **GitHub SLSA Build Provenance**, and an **in-app binary provenance inspector**.
+
+---
+
+### Layouts & Quick Gesture Guide
+
+| Gesture / Entry | Action |
+|---|---|
+| **Tap Key** | Input primary character / Pinyin key; smart paired symbols (`“”`, `（）`, `()`) automatically place the cursor inside |
+| **Flick Up / Down** | Quick numbers, symbols, and punctuation without switching panels |
+| **Long-Press + Slide & Release** | Pick secondary letters/symbols from floating popup — every Luanxu 17 key exposes its exact Latin letters (`a`–`z`) |
+| **Tap `中/En`** | Switch between Chinese (Luanxu 17) and English (26-key QWERTY or 9-key T9); active language is highlighted |
+| **Flick Up `中/En` (`⚙`)** | Open YaIME Settings directly |
+| **Long-Press `中/En`** | Floating quick menu for **Settings** (`⚙ 设置`) and inline **Live Height Resize** (`↕ 高度调节`) |
+| **Flick Up / Down / Long-Press `符`** | Jump straight to the **Emoji** tab (tap `符` for categorized symbols) |
+| **Flick Up `123`** | Open the **Offline Clipboard Manager** directly (tap `123` for 9-key Numpad) |
+| **Drag Candidate Upward** | Delete unwanted learned phrases from RIME's user dictionary |
+
+---
+
+### Installation & Setup
+
+> **Requirements**: Android 8.0 (API 26) or newer.
+
+1. **Download the APK** from the official [**GitHub Releases**](https://github.com/genzj/YaIME/releases/latest) page:
+   - **`YaIME-vX.Y.Z-arm64-v8a.apk`** — Recommended for almost all modern 64-bit ARM Android phones.
+   - **`YaIME-vX.Y.Z-armeabi-v7a.apk`** — For older 32-bit ARM devices.
+   - **`YaIME-vX.Y.Z-x86_64.apk`** — For x86_64 tablets or Android emulators.
+   - **`YaIME-vX.Y.Z-universal.apk`** — Contains all ABIs if you are unsure which architecture your device uses.
+2. **Install the APK**: Open the downloaded `.apk` file on your Android device (enable *Install unknown apps* for your browser/file manager if prompted).
+3. **Enable YaIME**: Launch the **YaIME** app from your launcher and follow the onboarding card to enable **YaIME** in Android *System → Languages & input → On-screen keyboard*.
+4. **Switch to YaIME**: Tap the *Switch Input Method* button in YaIME Settings (or the system keyboard switcher icon in any text field) and select **YaIME**.
+5. **Customize**: Choose your Luanxu 17 grid style (Uniform 6-Col vs Split 3+3), English mode (26-key QWERTY vs 9-key T9), color theme, tactile haptic profile, and keyboard height.
+
+---
+
+### Privacy & Post-Quantum Release Verification
+
+- **100% Offline**: YaIME does **not** request `INTERNET` or `ACCESS_NETWORK_STATE`. All RIME decoding, dictionaries, emoji search, and clipboard history stay strictly on your device.
+- **Cryptographic Release Verification**: Every official GitHub Release includes:
+  - APKs signed with **APK Signature Scheme v2, v3, and v3.2 (Hybrid Classical + Post-Quantum ML-DSA-65)**
+  - `SHA256SUMS` + detached **Post-Quantum FIPS 204 ML-DSA-87** signature (`SHA256SUMS.mldsa87.sig`) verifiable with [`docs/release/yaime-release-mldsa87.pub.pem`](docs/release/yaime-release-mldsa87.pub.pem)
+  - **GitHub Actions SLSA Build Provenance** (`gh attestation verify`)
+  - **On-Device Provenance**: Open **YaIME Settings → 关于与开源许可 (About & Open-Source Licenses)** to inspect the exact build version, release badge, YaIME / Rime-ICE / `fcitx5-prebuilt` commit SHAs, and runtime SHA-256 of `libyaime_rime.so` & `rime-assets`.
+- See [**Verifying Releases (English)**](docs/release/VERIFYING_RELEASES.md#english) for step-by-step verification commands and official signing fingerprints.
+
+---
+
+### Architecture & Building from Source
+
+Upstream dependencies are strictly separated from YaIME's source code and pinned to exact commits for reproducible builds:
+
+- `rime-data/upstream-rime-ice/` — Immutable upstream `iDvel/rime-ice` tracked as a pinned **Git submodule**.
+- `rime-data/yaime-overlay/` — YaIME schema overlays (`default.custom.yaml`, `yaime_luanxu17.schema.yaml`, `yaime_en_t9.schema.yaml`, `yaime_en_qwerty.schema.yaml`).
+- `third_party/fcitx5-prebuilt.lock` — Single source of truth pinning the exact commit of `fcitx5-android/prebuilt` static Android `librime` + `librime-lua` + dependencies.
+
+#### Reproducible Build
+
+```bash
+git clone https://github.com/genzj/YaIME.git
+cd YaIME
+
+# 1. Fetch exact pinned iDvel/rime-ice submodule
+git submodule update --init --depth 1
+
+# 2. Fetch exact locked prebuilt Android librime + deps
+./scripts/fetch_librime_prebuilt.sh
+
+# 3. Run JVM unit tests & build debug APK
+./gradlew testDebugUnitTest
+./gradlew assembleDebug
+```
+
+#### Three-Tier Testing
+
+```bash
+# Tier 1: Host RIME schema & algebra verification (~5s)
+python3 scripts/verify_rime_schemas.py
+
+# Tier 2: Pure-Kotlin JVM unit tests (~3s)
+./gradlew testDebugUnitTest
+
+# Tier 3: KVM Android 15 (API 35) AVD E2E + visual-loopback suite
+./scripts/avd_setup.sh
+python3 scripts/avd_ctl.py start
+python3 tests/e2e/run_e2e.py --scenario all
+python3 scripts/avd_ctl.py stop
+```
+
+#### Bumping Upstream Dependencies
+
+```bash
+# Update iDvel/rime-ice submodule and validate schemas on host
 ./scripts/update_rime_ice.sh
 git add rime-data/upstream-rime-ice && git commit
 
-# Bump prebuilt librime: update ref= in third_party/fcitx5-prebuilt.lock, then:
+# Update prebuilt librime: edit ref= in third_party/fcitx5-prebuilt.lock, then:
 ./scripts/fetch_librime_prebuilt.sh
 ./gradlew assembleDebug assembleRelease
 ```
 
-### AVD Automated E2E & Visual-Loopback Testing
+---
 
-YaIME includes a KVM-accelerated Android 15 (API 35 x86_64) AVD test environment and a project-level agent skill at [.agents/skills/yaime-avd-e2e/SKILL.md](.agents/skills/yaime-avd-e2e/SKILL.md):
+### Credits & Open-Source Acknowledgements
 
-```bash
-./scripts/avd_setup.sh                                # One-time AVD provisioning (yaime_api35)
-./scripts/avd_session.sh start                        # Start headless AVD from clean-base snapshot
-python3 tests/e2e/run_e2e.py --scenario all           # Run E2E scenarios & capture PNG checkpoints
-./scripts/avd_session.sh stop                         # Stop AVD cleanly
-```
+YaIME stands on the shoulders of outstanding open-source projects (also viewable in-app under **Settings → 开源许可与致谢** and in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)):
 
-## Releases, Verification & License
+- **Input Engine, Wordlists & Native Libraries**
+  - [**RIME (`librime`)**](https://github.com/rime/librime) & [**`librime-lua`**](https://github.com/hchunweiler/librime-lua) — Core input method engine & Lua scripting runtime (BSD-3-Clause)
+  - [**Rime-ICE (雾凇拼音 / `iDvel/rime-ice`)**](https://github.com/iDvel/rime-ice) — Built-in Chinese & English dictionaries, OpenCC configs, Lua filters, and emoji mapping table (GPL-3.0)
+  - [**`fcitx5-android/prebuilt`**](https://github.com/fcitx5-android/prebuilt) — Prebuilt static Android native dependencies: [**OpenCC**](https://github.com/BYVoid/OpenCC), [**marisa-trie**](https://github.com/s-yata/marisa-trie), [**yaml-cpp**](https://github.com/jbeder/yaml-cpp), [**LevelDB**](https://github.com/google/leveldb), [**glog**](https://github.com/google/glog), [**Boost**](https://www.boost.org/), and [**Lua**](https://www.lua.org/)
+  - [**AndroidX**](https://developer.android.com/jetpack/androidx), [**Material Components for Android**](https://github.com/material-components/material-components-android), [**Kotlin**](https://github.com/JetBrains/kotlin) & [**`kotlinx.coroutines`**](https://github.com/Kotlin/kotlinx.coroutines) (Apache-2.0)
+- **Color Palette Themes** (MIT License)
+  - [**Solarized**](https://github.com/altercation/solarized) by Ethan Schoonover
+  - [**Selenized**](https://github.com/jan-warchol/selenized) by Jan Warchoł
+  - [**Gruvbox**](https://github.com/morhetz/gruvbox) by Pavel Pertsev (`morhetz`)
+  - [**Nord**](https://github.com/nordtheme/nord) by Arctic Ice Studio
+  - [**Catppuccin**](https://github.com/catppuccin/catppuccin) (Latte & Mocha) by Catppuccin Org
+  - [**Tokyo Night**](https://github.com/enkia/tokyo-night-vscode-theme) / [**tokyonight.nvim**](https://github.com/folke/tokyonight.nvim) by Enkia & Folke Lemaitre
+  - [**Rosé Pine**](https://github.com/rose-pine/rose-pine-theme) (Dawn & Main) by Rosé Pine Org
 
-- **License**: GNU General Public License v3.0 ([LICENSE](LICENSE)) — see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) (also viewable inside **YaIME Settings → 开源许可与致谢**) for bundled libraries, wordlists, and color palette credits.
-- **Release Procedure (Maintainers)**: [docs/release/RELEASE_PROCEDURE.md](docs/release/RELEASE_PROCEDURE.md)
-- **Verifying Official Releases (Post-Quantum ML-DSA & SLSA)**: [docs/release/VERIFYING_RELEASES.md](docs/release/VERIFYING_RELEASES.md)
-- **Local Release Testing (Contributors)**: [docs/release/LOCAL_RELEASE_TESTING.md](docs/release/LOCAL_RELEASE_TESTING.md)
+---
+
+### Contributing & License
+
+- **Issues & PRs**: Bug reports, layout proposals, and pull requests are welcome on [GitHub Issues](https://github.com/genzj/YaIME/issues).
+- **Release Docs**: [Release Procedure](docs/release/RELEASE_PROCEDURE.md) · [Verifying Releases](docs/release/VERIFYING_RELEASES.md#english) · [Local Release Testing](docs/release/LOCAL_RELEASE_TESTING.md)
+- **License**: Distributed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
