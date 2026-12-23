@@ -176,7 +176,7 @@
   - `SHA256SUMS` 校验清单及其 **后量子 FIPS 204 ML-DSA-87** 分离签名 `SHA256SUMS.mldsa87.sig`（对应公钥位于 [`docs/release/yaime-release-mldsa87.pub.pem`](docs/release/yaime-release-mldsa87.pub.pem)）
   - **GitHub Actions SLSA 构建溯源证明**（可通过 `gh attestation verify` 验证）
   - **端侧二进制溯源**：打开 **YaIME 设置 → 关于与开源许可**，即可直接查看当前版本、Release 标识、YaIME / 雾凇拼音 / `fcitx5-prebuilt` 精确提交哈希，以及设备上 `libyaime_rime.so` 与 `rime-assets` 的实时 SHA-256 摘要。
-- 详细校验命令请参阅 [**docs/release/VERIFYING_RELEASES.md**](docs/release/VERIFYING_RELEASES.md)。
+- 详细校验命令与官方签名指纹请参阅 [**发行版验证指南（简体中文）**](docs/release/VERIFYING_RELEASES.md#简体中文)。
 
 ---
 
@@ -246,7 +246,7 @@ YaIME 的诞生离不开以下优秀开源社区与项目（亦可于应用内 *
 ### 参与贡献与开源协议
 
 - **问题反馈与 PR**：欢迎在 [GitHub Issues](https://github.com/genzj/YaIME/issues) 提交 Bug 反馈、新布局建议或 Pull Request。
-- **发行文档**：[发布流程](docs/release/RELEASE_PROCEDURE.md) · [发行校验指南](docs/release/VERIFYING_RELEASES.md) · [本地发行测试](docs/release/LOCAL_RELEASE_TESTING.md)
+- **发行文档**：[发布流程](docs/release/RELEASE_PROCEDURE.md) · [发行校验指南](docs/release/VERIFYING_RELEASES.md#简体中文) · [本地发行测试](docs/release/LOCAL_RELEASE_TESTING.md)
 - **开源协议**：本项目遵循 **GNU General Public License v3.0 (GPL-3.0)** 开源协议，详见 [LICENSE](LICENSE) 与 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。
 
 ---
@@ -346,7 +346,7 @@ It currently ships with **Baidu Luanxu 17 Pinyin (百度乱序17拼音)** as its
   - `SHA256SUMS` + detached **Post-Quantum FIPS 204 ML-DSA-87** signature (`SHA256SUMS.mldsa87.sig`) verifiable with [`docs/release/yaime-release-mldsa87.pub.pem`](docs/release/yaime-release-mldsa87.pub.pem)
   - **GitHub Actions SLSA Build Provenance** (`gh attestation verify`)
   - **On-Device Provenance**: Open **YaIME Settings → 关于与开源许可 (About & Open-Source Licenses)** to inspect the exact build version, release badge, YaIME / Rime-ICE / `fcitx5-prebuilt` commit SHAs, and runtime SHA-256 of `libyaime_rime.so` & `rime-assets`.
-- See [**docs/release/VERIFYING_RELEASES.md**](docs/release/VERIFYING_RELEASES.md) for step-by-step verification commands.
+- See [**Verifying Releases (English)**](docs/release/VERIFYING_RELEASES.md#english) for step-by-step verification commands and official signing fingerprints.
 
 ---
 
@@ -428,5 +428,5 @@ YaIME stands on the shoulders of outstanding open-source projects (also viewable
 ### Contributing & License
 
 - **Issues & PRs**: Bug reports, layout proposals, and pull requests are welcome on [GitHub Issues](https://github.com/genzj/YaIME/issues).
-- **Release Docs**: [Release Procedure](docs/release/RELEASE_PROCEDURE.md) · [Verifying Releases](docs/release/VERIFYING_RELEASES.md) · [Local Release Testing](docs/release/LOCAL_RELEASE_TESTING.md)
+- **Release Docs**: [Release Procedure](docs/release/RELEASE_PROCEDURE.md) · [Verifying Releases](docs/release/VERIFYING_RELEASES.md#english) · [Local Release Testing](docs/release/LOCAL_RELEASE_TESTING.md)
 - **License**: Distributed under the **GNU General Public License v3.0 (GPL-3.0)** — see [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
