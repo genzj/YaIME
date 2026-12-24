@@ -1,5 +1,7 @@
 package info.genzj.yaime.keyboard.layouts
 
+import info.genzj.yaime.keyboard.model.CrossPopupColumn
+import info.genzj.yaime.keyboard.model.CrossPopupSpec
 import info.genzj.yaime.keyboard.model.InputMode
 import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.KeySpec
@@ -17,6 +19,62 @@ object EnglishLayouts {
     private fun opt(text: String) = PopupOption(text, KeyAction.CommitText(text))
     private fun pairOpt(open: String, close: String) =
         PopupOption("$open$close", KeyAction.CommitPair(open, close))
+    private fun col(text: String) = CrossPopupColumn(opt(text))
+    private fun col(option: PopupOption) = CrossPopupColumn(option)
+
+    /**
+     * Accented Latin variants (case-matched to current shift state) and handy extra symbols for
+     * consonants without common diacritics. The key's own default-case letter is intentionally
+     * excluded to save space; the opposite-case letter is placed separately on the opposite wing.
+     */
+    private val EN26_EXTRAS: Map<Char, List<Pair<String, Boolean>>> = mapOf(
+        // Pair(text, adaptCaseToShift)
+        'a' to listOf("à" to true, "á" to true, "â" to true, "ä" to true, "ã" to true, "å" to true, "æ" to true),
+        'b' to listOf("•" to false, "±" to false),
+        'c' to listOf("ç" to true, "ć" to true, "č" to true, "©" to false),
+        'd' to listOf("đ" to true, "ð" to true),
+        'e' to listOf("è" to true, "é" to true, "ê" to true, "ë" to true, "ē" to true, "ė" to true),
+        'f' to listOf("£" to false, "€" to false),
+        'g' to listOf("ğ" to true, "ġ" to true),
+        'h' to listOf("|" to false, "—" to false),
+        'i' to listOf("ì" to true, "í" to true, "î" to true, "ï" to true),
+        'j' to listOf("…" to false, "·" to false),
+        'k' to listOf("«" to false, "»" to false),
+        'l' to listOf("ł" to true, "£" to false, "¥" to false),
+        'm' to listOf("µ" to false, "€" to false),
+        'n' to listOf("ñ" to true, "ń" to true),
+        'o' to listOf("ò" to true, "ó" to true, "ô" to true, "ö" to true, "õ" to true, "ø" to true),
+        'p' to listOf("π" to false, "§" to false, "¶" to false),
+        'q' to listOf("`" to false, "¿" to false, "¡" to false),
+        'r' to listOf("ř" to true, "®" to false),
+        's' to listOf("ß" to true, "ś" to true, "š" to true, "§" to false),
+        't' to listOf("þ" to true, "™" to false),
+        'u' to listOf("ù" to true, "ú" to true, "û" to true, "ü" to true, "ū" to true),
+        'v' to listOf("✓" to false, "°" to false),
+        'w' to listOf("`" to false, "°" to false),
+        'x' to listOf("×" to false, "÷" to false),
+        'y' to listOf("ÿ" to true, "ý" to true, "¥" to false),
+        'z' to listOf("ž" to true, "ź" to true, "ż" to true)
+    )
+
+    private fun buildEn26LetterCrossPopup(ch: Char, upper: Boolean, up: String, down: String): CrossPopupSpec {
+        val oppositeCase = if (upper) ch.lowercase() else ch.uppercase()
+        val extraCols = EN26_EXTRAS[ch].orEmpty().map { (raw, adaptCase) ->
+            val resolved = when {
+                !adaptCase -> raw
+                upper && raw == "ß" -> "ẞ"
+                upper -> raw.uppercase()
+                else -> raw.lowercase()
+            }
+            col(resolved)
+        }
+        return CrossPopupSpec(
+            up = listOf(opt(up)),
+            down = listOf(opt(down)),
+            left = listOf(col(oppositeCase)),
+            right = extraCols
+        )
+    }
 
     fun buildQwerty26(
         shiftState: ShiftState,
@@ -47,6 +105,7 @@ object EnglishLayouts {
         val col10 = 0.10f
         row1.forEachIndexed { idx, (ch, up, down) ->
             val display = if (upper) ch.uppercase() else ch.toString()
+            val popup = buildEn26LetterCrossPopup(ch, upper, up, down)
             keys.add(
                 KeySpec(
                     id = "en26_$ch",
@@ -55,7 +114,8 @@ object EnglishLayouts {
                     flickUpAction = KeyAction.CommitText(up),
                     flickDownLabel = down,
                     flickDownAction = KeyAction.CommitText(down),
-                    longPressOptions = listOf(opt(ch.uppercase()), opt(ch.lowercase()), opt(up), opt(down)),
+                    longPressOptions = popup.allOptions,
+                    crossPopup = popup,
                     primaryAction = charAction(ch),
                     style = KeyStyle.NORMAL,
                     left = idx * col10,
@@ -75,6 +135,7 @@ object EnglishLayouts {
         val r2Offset = 0.05f
         row2.forEachIndexed { idx, (ch, up, down) ->
             val display = if (upper) ch.uppercase() else ch.toString()
+            val popup = buildEn26LetterCrossPopup(ch, upper, up, down)
             keys.add(
                 KeySpec(
                     id = "en26_$ch",
@@ -83,7 +144,8 @@ object EnglishLayouts {
                     flickUpAction = KeyAction.CommitText(up),
                     flickDownLabel = down,
                     flickDownAction = KeyAction.CommitText(down),
-                    longPressOptions = listOf(opt(ch.uppercase()), opt(ch.lowercase()), opt(up), opt(down)),
+                    longPressOptions = popup.allOptions,
+                    crossPopup = popup,
                     primaryAction = charAction(ch),
                     style = KeyStyle.NORMAL,
                     left = r2Offset + idx * col10,
@@ -118,6 +180,7 @@ object EnglishLayouts {
         )
         row3.forEachIndexed { idx, (ch, up, down) ->
             val display = if (upper) ch.uppercase() else ch.toString()
+            val popup = buildEn26LetterCrossPopup(ch, upper, up, down)
             keys.add(
                 KeySpec(
                     id = "en26_$ch",
@@ -126,7 +189,8 @@ object EnglishLayouts {
                     flickUpAction = KeyAction.CommitText(up),
                     flickDownLabel = down,
                     flickDownAction = KeyAction.CommitText(down),
-                    longPressOptions = listOf(opt(ch.uppercase()), opt(ch.lowercase()), opt(up), opt(down)),
+                    longPressOptions = popup.allOptions,
+                    crossPopup = popup,
                     primaryAction = charAction(ch),
                     style = KeyStyle.NORMAL,
                     left = 0.15f + idx * col10,
@@ -190,6 +254,12 @@ object EnglishLayouts {
         )
 
         val (l2, r2) = nextRect(2)
+        val enCommaPopup = CrossPopupSpec(
+            up = listOf(opt("?")),
+            down = listOf(opt("'")),
+            left = listOf(col("!")),
+            right = listOf(col("\""), col(";"))
+        )
         keys.add(
             KeySpec(
                 id = "en26_comma",
@@ -198,7 +268,8 @@ object EnglishLayouts {
                 flickUpAction = KeyAction.CommitText("?"),
                 flickDownLabel = "'",
                 flickDownAction = KeyAction.CommitText("'"),
-                longPressOptions = listOf(opt(","), opt("?"), opt("!"), opt("'"), opt("\"")),
+                longPressOptions = enCommaPopup.allOptions,
+                crossPopup = enCommaPopup,
                 primaryAction = KeyAction.CommitText(","),
                 style = KeyStyle.FUNCTION,
                 left = l2, top = r4Top, right = r2, bottom = r4Bot
@@ -221,6 +292,12 @@ object EnglishLayouts {
         )
 
         val (l4, r4) = nextRect(4)
+        val enPeriodPopup = CrossPopupSpec(
+            up = listOf(opt("!")),
+            down = listOf(opt("/")),
+            left = listOf(col("?"), col("@")),
+            right = listOf(col(".com"))
+        )
         keys.add(
             KeySpec(
                 id = "en26_period",
@@ -229,7 +306,8 @@ object EnglishLayouts {
                 flickUpAction = KeyAction.CommitText("!"),
                 flickDownLabel = "/",
                 flickDownAction = KeyAction.CommitText("/"),
-                longPressOptions = listOf(opt("."), opt("!"), opt("?"), opt("/"), opt("@"), opt(".com")),
+                longPressOptions = enPeriodPopup.allOptions,
+                crossPopup = enPeriodPopup,
                 primaryAction = KeyAction.CommitText("."),
                 style = KeyStyle.FUNCTION,
                 left = l4, top = r4Top, right = r4, bottom = r4Bot
@@ -275,22 +353,27 @@ object EnglishLayouts {
         val rightStripW = 0.18f
         val midColW = (1f - leftStripW - rightStripW) / 3f
 
-        // Left vertical quick punctuation strip (4 stacked keys across rows 0..2)
+        // Left vertical quick punctuation strip (4 stacked keys across rows 0..2; left edge -> right wing)
         val leftPuncts = listOf(
-            Triple(",", "'", listOf(opt(","), opt("'"), opt(";"))),
-            Triple(".", "/", listOf(opt("."), opt("/"), opt("@"), opt(".com"))),
-            Triple("?", "!", listOf(opt("?"), opt("!"), opt(":"))),
-            Triple("-", "_", listOf(opt("-"), opt("_"), pairOpt("(", ")")))
+            Triple(",", "'", listOf(col(";"), col("\""))),
+            Triple(".", "/", listOf(col("@"), col(".com"))),
+            Triple("?", "!", listOf(col(":"), col(";"))),
+            Triple("-", "_", listOf(col(pairOpt("(", ")")), col("—")))
         )
         val pH = (3 * rowH) / leftPuncts.size
-        leftPuncts.forEachIndexed { idx, (mainP, flickP, extras) ->
+        leftPuncts.forEachIndexed { idx, (mainP, flickP, rightCols) ->
+            val popup = CrossPopupSpec(
+                up = listOf(opt(flickP)),
+                right = rightCols
+            )
             keys.add(
                 KeySpec(
                     id = "ent9_p$idx",
                     primaryLabel = mainP,
                     flickUpLabel = flickP,
                     flickUpAction = KeyAction.CommitText(flickP),
-                    longPressOptions = extras,
+                    longPressOptions = popup.allOptions,
+                    crossPopup = popup,
                     primaryAction = KeyAction.CommitText(mainP),
                     style = KeyStyle.PUNCT_STRIP,
                     left = 0f,
@@ -330,6 +413,12 @@ object EnglishLayouts {
             val b = (cell.row + 1) * rowH
 
             if (cell.isPunctKey) {
+                val punctPopup = CrossPopupSpec(
+                    up = listOf(opt("1")),
+                    down = listOf(opt("/")),
+                    left = listOf(col("@"), col(":")),
+                    right = listOf(col("_"), col("."))
+                )
                 keys.add(
                     KeySpec(
                         id = "ent9_1",
@@ -339,7 +428,8 @@ object EnglishLayouts {
                         flickUpAction = KeyAction.CommitText("1"),
                         flickDownLabel = "/",
                         flickDownAction = KeyAction.CommitText("/"),
-                        longPressOptions = listOf(opt("."), opt("@"), opt("/"), opt(":"), opt("_"), opt("1")),
+                        longPressOptions = punctPopup.allOptions,
+                        crossPopup = punctPopup,
                         primaryAction = KeyAction.CommitText("."),
                         style = KeyStyle.NORMAL,
                         left = l, top = t, right = r, bottom = b
@@ -347,13 +437,18 @@ object EnglishLayouts {
                 )
             } else {
                 val displayLetters = if (upper) cell.letters.uppercase() else cell.letters
-                val popupLetters = cell.letters.map { ch ->
-                    val out = if (upper) ch.uppercase() else ch.lowercase()
-                    opt(out)
-                } + cell.letters.map { ch ->
+                val letterCols = cell.letters.map { ch ->
+                    val primary = if (upper) ch.uppercase() else ch.lowercase()
                     val alt = if (upper) ch.lowercase() else ch.uppercase()
-                    opt(alt)
-                } + listOf(opt(cell.digit.toString()))
+                    CrossPopupColumn(opt(primary), opt(alt))
+                }
+                val splitIdx = letterCols.size / 2
+                val t9Popup = CrossPopupSpec(
+                    up = listOf(opt(cell.digit.toString())),
+                    down = listOf(opt(cell.flickDown)),
+                    left = letterCols.subList(0, splitIdx),
+                    right = letterCols.subList(splitIdx, letterCols.size)
+                )
 
                 keys.add(
                     KeySpec(
@@ -364,7 +459,8 @@ object EnglishLayouts {
                         flickUpAction = KeyAction.CommitText(cell.digit.toString()),
                         flickDownLabel = cell.flickDown,
                         flickDownAction = KeyAction.CommitText(cell.flickDown),
-                        longPressOptions = popupLetters,
+                        longPressOptions = t9Popup.allOptions,
+                        crossPopup = t9Popup,
                         primaryAction = KeyAction.RimeKey(cell.digit.code, cell.digit),
                         style = KeyStyle.NORMAL,
                         left = l, top = t, right = r, bottom = b

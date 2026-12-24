@@ -2,6 +2,7 @@ package info.genzj.yaime.keyboard.gesture
 
 import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.KeySpec
+import info.genzj.yaime.keyboard.model.PopupLayoutMode
 import info.genzj.yaime.keyboard.model.PopupOption
 import kotlin.math.abs
 
@@ -15,8 +16,34 @@ data class ActiveKeyVisualState(
     val pressedKey: KeySpec? = null,
     val flickDirection: FlickDirection = FlickDirection.NONE,
     val popupOptions: List<PopupOption> = emptyList(),
-    val popupSelectedIndex: Int = -1
-)
+    val popupSelectedIndex: Int = -1,
+    val popupCrossGeometry: CrossPopupGeometry? = null
+) {
+    val isFloatingPopupActive: Boolean
+        get() = popupCrossGeometry != null || popupOptions.isNotEmpty()
+
+    val crossPreviewOption: PopupOption?
+        get() = if (popupCrossGeometry != null && popupSelectedIndex in popupOptions.indices) {
+            popupOptions[popupSelectedIndex]
+        } else {
+            null
+        }
+
+    /**
+     * Label displayed inside the pressed anchor key as a live preview while a 2D cross popup
+     * is open so the user can always see the exact character/symbol beneath their sliding finger.
+     * Returns null when no 2D cross popup is active or when the selection is cancelled (-1).
+     */
+    val crossPreviewLabel: String?
+        get() = crossPreviewOption?.label
+
+    /**
+     * Optional micro-badge (e.g. "EN" for half-width English symbols in Chinese input mode)
+     * shown alongside [crossPreviewLabel] inside the live center preview key.
+     */
+    val crossPreviewBadge: String?
+        get() = crossPreviewOption?.badge
+}
 
 interface GestureCallbacks {
     fun onKeyAction(action: KeyAction)
@@ -41,6 +68,7 @@ class KeyGestureDetector(
     private val flickThresholdPxProvider: () -> Float,
     private val popupCellWidthPxProvider: () -> Float,
     private val popupBoundsProvider: ((key: KeySpec, optionCount: Int) -> Pair<Float, Float>)? = null,
+    private val crossPopupGeometryProvider: ((key: KeySpec) -> CrossPopupGeometry?)? = null,
     private val longPressTimeoutMs: Long = 290L,
     private val repeatInitialDelayMs: Long = 350L,
     private val repeatIntervalMs: Long = 55L
@@ -53,6 +81,7 @@ class KeyGestureDetector(
     private var popupActive: Boolean = false
     private var popupOptions: List<PopupOption> = emptyList()
     private var popupSelectedIndex: Int = -1
+    private var activeCrossGeometry: CrossPopupGeometry? = null
     private var popupOriginX: Float = 0f
     private var popupOriginY: Float = 0f
     private var repeatActive: Boolean = false
@@ -76,6 +105,7 @@ class KeyGestureDetector(
         popupActive = false
         popupOptions = emptyList()
         popupSelectedIndex = -1
+        activeCrossGeometry = null
         repeatActive = false
         longPressActionFired = false
 
@@ -88,7 +118,7 @@ class KeyGestureDetector(
 
         if (key.repeatable) {
             callbacks.scheduleRepeat(repeatInitialDelayMs, token)
-        } else if (key.longPressOptions.isNotEmpty() || key.longPressAction != null) {
+        } else if (key.hasLongPressPopup || key.longPressAction != null) {
             callbacks.scheduleLongPress(longPressTimeoutMs, token)
         }
 
@@ -161,10 +191,30 @@ class KeyGestureDetector(
             return
         }
 
-        if (key.longPressOptions.isEmpty()) return
+        if (!key.hasLongPressPopup) return
+
+        // Prefer 2D four-way cross layout when configured and geometry provider is attached
+        if (key.popupLayoutMode == PopupLayoutMode.CROSS_2D && key.crossPopup != null && !key.crossPopup.isEmpty) {
+            val crossGeom = crossPopupGeometryProvider?.invoke(key)
+            if (crossGeom != null && crossGeom.cells.isNotEmpty()) {
+                popupActive = true
+                activeCrossGeometry = crossGeom
+                popupOptions = crossGeom.cells.map { it.option }
+                popupOriginX = downX
+                popupOriginY = downY
+                popupSelectedIndex = crossGeom.defaultSelectedIndex
+                callbacks.onHapticLongPressOpen()
+                publishVisualState()
+                return
+            }
+        }
+
+        val fallbackOptions = key.longPressOptions.ifEmpty { key.crossPopup?.allOptions.orEmpty() }
+        if (fallbackOptions.isEmpty()) return
 
         popupActive = true
-        popupOptions = key.longPressOptions
+        activeCrossGeometry = null
+        popupOptions = fallbackOptions
         popupOriginX = downX
         popupOriginY = downY
         popupSelectedIndex = computePopupIndex(key, downX, popupOptions.size)
@@ -201,6 +251,19 @@ class KeyGestureDetector(
         val options = popupOptions
         val key = activeKey ?: return
         if (options.isEmpty()) return
+
+        val crossGeom = activeCrossGeometry
+        if (crossGeom != null) {
+            val hitIndex = crossGeom.hitTest(x, y)
+            if (hitIndex != popupSelectedIndex) {
+                popupSelectedIndex = hitIndex
+                if (hitIndex != -1) {
+                    callbacks.onHapticPopupStep()
+                }
+                publishVisualState()
+            }
+            return
+        }
 
         val cellW = popupCellWidthPxProvider().coerceAtLeast(32f)
         // Cancel selection if user drags far downward away from the popup
@@ -271,6 +334,7 @@ class KeyGestureDetector(
         popupActive = false
         popupOptions = emptyList()
         popupSelectedIndex = -1
+        activeCrossGeometry = null
         repeatActive = false
         longPressActionFired = false
     }
@@ -281,7 +345,8 @@ class KeyGestureDetector(
                 pressedKey = activeKey,
                 flickDirection = currentFlick,
                 popupOptions = if (popupActive) popupOptions else emptyList(),
-                popupSelectedIndex = if (popupActive) popupSelectedIndex else -1
+                popupSelectedIndex = if (popupActive) popupSelectedIndex else -1,
+                popupCrossGeometry = if (popupActive) activeCrossGeometry else null
             )
         )
     }

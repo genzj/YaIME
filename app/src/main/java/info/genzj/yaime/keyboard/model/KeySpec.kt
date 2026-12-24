@@ -59,8 +59,45 @@ sealed class KeyAction {
 
 data class PopupOption(
     val label: String,
-    val action: KeyAction
+    val action: KeyAction,
+    val badge: String? = null
 )
+
+enum class PopupLayoutMode {
+    CROSS_2D,
+    LINEAR_MENU
+}
+
+/**
+ * One vertical column unit inside a Left or Right wing of a 2D cross popup.
+ * Keeping an uppercase/lowercase letter pair in a single column guarantees both cases stay
+ * aligned on the same side even when wings wrap or flip across screen edges.
+ */
+data class CrossPopupColumn(
+    val primary: PopupOption,
+    val secondary: PopupOption? = null
+) {
+    val options: List<PopupOption>
+        get() = if (secondary != null) listOf(primary, secondary) else listOf(primary)
+}
+
+/**
+ * Structured four-way long-press popup options centered on a pressed key.
+ * [up] and [down] align with the key's flick-up / flick-down symbols; [left] and [right] hold
+ * side candidates (English letter pairs, accented variants, or extra symbols).
+ */
+data class CrossPopupSpec(
+    val up: List<PopupOption> = emptyList(),
+    val down: List<PopupOption> = emptyList(),
+    val left: List<CrossPopupColumn> = emptyList(),
+    val right: List<CrossPopupColumn> = emptyList()
+) {
+    val allOptions: List<PopupOption>
+        get() = up + down + left.flatMap { it.options } + right.flatMap { it.options }
+
+    val isEmpty: Boolean
+        get() = up.isEmpty() && down.isEmpty() && left.isEmpty() && right.isEmpty()
+}
 
 /**
  * A single key positioned in normalized [0f..1f] layout coordinates.
@@ -75,6 +112,8 @@ data class KeySpec(
     val flickDownLabel: String? = null,
     val flickDownAction: KeyAction? = null,
     val longPressOptions: List<PopupOption> = emptyList(),
+    val crossPopup: CrossPopupSpec? = null,
+    val popupLayoutMode: PopupLayoutMode = PopupLayoutMode.CROSS_2D,
     val longPressAction: KeyAction? = null,
     val primaryAction: KeyAction,
     val style: KeyStyle = KeyStyle.NORMAL,
@@ -84,6 +123,9 @@ data class KeySpec(
     val right: Float,
     val bottom: Float
 ) {
+    val hasLongPressPopup: Boolean
+        get() = (crossPopup != null && !crossPopup.isEmpty) || longPressOptions.isNotEmpty()
+
     fun containsNormalized(nx: Float, ny: Float): Boolean {
         return nx >= left && nx <= right && ny >= top && ny <= bottom
     }

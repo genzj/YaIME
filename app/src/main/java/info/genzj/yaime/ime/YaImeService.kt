@@ -337,6 +337,9 @@ class YaImeService : InputMethodService() {
             onVisualStateListener = { state, keyRect ->
                 updatePopupOverlay(state, keyRect)
             }
+            popupTopHeadroomPxProvider = {
+                (deck.top + this.top).toFloat()
+            }
         }
 
         val expView = ExpandedCandidateView(this).apply {
@@ -1502,12 +1505,19 @@ class YaImeService : InputMethodService() {
 
         var popupLeft = 0f
         var popupCellW = 0f
-        if (state.popupOptions.isNotEmpty()) {
+        if (state.popupCrossGeometry == null && state.popupOptions.isNotEmpty()) {
             val (l, w) = kb.computePopupHorizontalBounds(state.pressedKey, state.popupOptions.size)
             popupLeft = l + offsetX
             popupCellW = w
         }
-        overlay.updateState(state, translated, popupLeft, popupCellW)
+        overlay.updateState(
+            visualState = state,
+            keyRectInOverlay = translated,
+            popupLeft = popupLeft,
+            popupCellWidth = popupCellW,
+            crossOffsetX = offsetX.toFloat(),
+            crossOffsetY = offsetY.toFloat()
+        )
     }
 
     private fun openSettingsActivity() {

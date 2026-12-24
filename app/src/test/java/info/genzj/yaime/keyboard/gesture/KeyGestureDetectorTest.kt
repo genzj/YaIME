@@ -295,4 +295,67 @@ class KeyGestureDetectorTest {
         det.onPointerUp(0, 320f, 600f)
         assertTrue(cb.actions.isEmpty())
     }
+
+    @Test
+    fun cross2dPopupDefaultsToUpSymbolAndSupportsFourWaySlideAndFarCancel() {
+        val cb = FakeCallbacks()
+        val wzKey = Luanxu17Layouts.buildUniform6Col(showFinalsHint = true).keys.first { it.id == "lx_wz" }
+        val metrics = CrossPopupMetrics.fromDensity(1f)
+        val anchor = PopupRect(206f, 68f, 272f, 128f)
+        val usable = PopupRect(0f, -58f, 412f, 256f)
+        val solvedGeom = CrossPopupLayoutSolver.solve(wzKey.crossPopup!!, anchor, usable, metrics)
+
+        val det = KeyGestureDetector(
+            callbacks = cb,
+            flickThresholdPxProvider = { 40f },
+            popupCellWidthPxProvider = { 44f },
+            crossPopupGeometryProvider = { solvedGeom }
+        )
+
+        // 1. Long-press & release without sliding -> commits UP symbol ("9") by default
+        det.onPointerDown(0, anchor.centerX, anchor.centerY, wzKey)
+        det.onLongPressTimeout(cb.scheduledLongPressToken!!)
+        assertEquals(solvedGeom.defaultSelectedIndex, cb.lastVisual.popupSelectedIndex)
+        assertEquals(solvedGeom, cb.lastVisual.popupCrossGeometry)
+        assertTrue(cb.lastVisual.isFloatingPopupActive)
+        assertEquals("9", cb.lastVisual.crossPreviewLabel)
+        assertEquals(null, cb.lastVisual.crossPreviewBadge)
+        det.onPointerUp(0, anchor.centerX, anchor.centerY)
+        assertEquals(listOf(KeyAction.CommitText("9")), cb.actions)
+
+        // 2. Long-press -> slide DOWN -> commits "=" (ASCII symbol carries "EN" badge in Chinese mode)
+        cb.actions.clear()
+        val downCell = solvedGeom.cells.first { it.arm == CrossArmDirection.DOWN }
+        det.onPointerDown(0, anchor.centerX, anchor.centerY, wzKey)
+        det.onLongPressTimeout(cb.scheduledLongPressToken!!)
+        det.onPointerMove(0, downCell.rect.centerX, downCell.rect.centerY)
+        assertEquals(downCell.index, cb.lastVisual.popupSelectedIndex)
+        assertEquals("=", cb.lastVisual.crossPreviewLabel)
+        assertEquals("EN", cb.lastVisual.crossPreviewBadge)
+        det.onPointerUp(0, downCell.rect.centerX, downCell.rect.centerY)
+        assertEquals(listOf(KeyAction.CommitText("=")), cb.actions)
+
+        // 3. Long-press -> slide RIGHT bottom row -> commits uppercase "E" (letters have no EN badge)
+        cb.actions.clear()
+        val eUpper = solvedGeom.cells.first { it.option.label == "E" }
+        det.onPointerDown(0, anchor.centerX, anchor.centerY, wzKey)
+        det.onLongPressTimeout(cb.scheduledLongPressToken!!)
+        det.onPointerMove(0, eUpper.rect.centerX, eUpper.rect.centerY)
+        assertEquals(eUpper.index, cb.lastVisual.popupSelectedIndex)
+        assertEquals("E", cb.lastVisual.crossPreviewLabel)
+        assertEquals(null, cb.lastVisual.crossPreviewBadge)
+        det.onPointerUp(0, eUpper.rect.centerX, eUpper.rect.centerY)
+        assertEquals(listOf(KeyAction.CommitText("E")), cb.actions)
+
+        // 4. Long-press -> drag far outside popup -> cancels without committing
+        cb.actions.clear()
+        val farY = solvedGeom.outerBounds.bottom + metrics.cancelDistancePx + 30f
+        det.onPointerDown(0, anchor.centerX, anchor.centerY, wzKey)
+        det.onLongPressTimeout(cb.scheduledLongPressToken!!)
+        det.onPointerMove(0, anchor.centerX, farY)
+        assertEquals(-1, cb.lastVisual.popupSelectedIndex)
+        assertEquals(null, cb.lastVisual.crossPreviewLabel)
+        det.onPointerUp(0, anchor.centerX, farY)
+        assertTrue(cb.actions.isEmpty())
+    }
 }

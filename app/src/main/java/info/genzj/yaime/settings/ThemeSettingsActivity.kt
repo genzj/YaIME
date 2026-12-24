@@ -428,39 +428,61 @@ class ThemeSettingsActivity : AppCompatActivity() {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, barHeightPx + kbHeightPx)
         )
 
-        // Position a realistic pressed key near horizontal center of Row 3 so the floating
-        // long-press option popup is horizontally centered and leaves Row 1 hints unobstructed.
+        // Position a realistic pressed key near horizontal center of Row 2 so the floating
+        // 2D four-way cross popup showcases all four arms cleanly inside the preview bounds.
         val sampleKey = layout.keys.firstOrNull {
-            it.top >= 0.45f && it.top < 0.72f && it.left >= 0.30f && it.right <= 0.72f && it.longPressOptions.size >= 2
-        } ?: layout.keys.firstOrNull { it.top >= 0.45f && it.top < 0.72f && it.longPressOptions.size >= 2 }
-            ?: layout.keys.firstOrNull { it.longPressOptions.size >= 2 }
+            it.top >= 0.20f && it.top < 0.45f && it.left >= 0.30f && it.right <= 0.72f && it.crossPopup != null
+        } ?: layout.keys.firstOrNull {
+            it.top >= 0.45f && it.top < 0.72f && it.left >= 0.30f && it.right <= 0.72f && it.hasLongPressPopup
+        } ?: layout.keys.firstOrNull { it.hasLongPressPopup }
         if (sampleKey != null) {
-            val popupOpts = sampleKey.longPressOptions.ifEmpty {
-                listOf(
-                    PopupOption("a", KeyAction.CommitText("a")),
-                    PopupOption("b", KeyAction.CommitText("b")),
-                    PopupOption("c", KeyAction.CommitText("c"))
-                )
-            }
-            val selectedIdx = (popupOpts.size / 2).coerceIn(0, popupOpts.lastIndex)
-            val visualState = ActiveKeyVisualState(
-                pressedKey = sampleKey,
-                flickDirection = FlickDirection.NONE,
-                popupOptions = popupOpts,
-                popupSelectedIndex = selectedIdx
-            )
-            previewLuanxuKeyboard.setPreviewVisualState(visualState)
             previewLuanxuKeyboard.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 if (previewLuanxuKeyboard.width <= 0 || previewLuanxuKeyboard.height <= 0) return@addOnLayoutChangeListener
                 val keyRect = previewLuanxuKeyboard.computeKeyRectForPreview(sampleKey)
-                val (popupLeft, cellW) = previewLuanxuKeyboard.computePopupHorizontalBounds(sampleKey, popupOpts.size)
                 val shiftedRect = RectF(
                     keyRect.left,
                     keyRect.top + barHeightPx,
                     keyRect.right,
                     keyRect.bottom + barHeightPx
                 )
-                previewPopupOverlay.updateState(visualState, shiftedRect, popupLeft, cellW)
+                val crossGeom = previewLuanxuKeyboard.computeCrossPopupGeometry(
+                    key = sampleKey,
+                    topHeadroomPx = barHeightPx.toFloat()
+                )
+                if (crossGeom != null && crossGeom.cells.isNotEmpty()) {
+                    val visualState = ActiveKeyVisualState(
+                        pressedKey = sampleKey,
+                        flickDirection = FlickDirection.NONE,
+                        popupOptions = crossGeom.cells.map { it.option },
+                        popupSelectedIndex = crossGeom.defaultSelectedIndex,
+                        popupCrossGeometry = crossGeom
+                    )
+                    previewLuanxuKeyboard.setPreviewVisualState(visualState)
+                    previewPopupOverlay.updateState(
+                        visualState = visualState,
+                        keyRectInOverlay = shiftedRect,
+                        crossOffsetX = 0f,
+                        crossOffsetY = barHeightPx.toFloat()
+                    )
+                } else {
+                    val popupOpts = sampleKey.longPressOptions.ifEmpty {
+                        listOf(
+                            PopupOption("a", KeyAction.CommitText("a")),
+                            PopupOption("b", KeyAction.CommitText("b")),
+                            PopupOption("c", KeyAction.CommitText("c"))
+                        )
+                    }
+                    val selectedIdx = (popupOpts.size / 2).coerceIn(0, popupOpts.lastIndex)
+                    val visualState = ActiveKeyVisualState(
+                        pressedKey = sampleKey,
+                        flickDirection = FlickDirection.NONE,
+                        popupOptions = popupOpts,
+                        popupSelectedIndex = selectedIdx
+                    )
+                    previewLuanxuKeyboard.setPreviewVisualState(visualState)
+                    val (popupLeft, cellW) = previewLuanxuKeyboard.computePopupHorizontalBounds(sampleKey, popupOpts.size)
+                    previewPopupOverlay.updateState(visualState, shiftedRect, popupLeft, cellW)
+                }
             }
         }
     }
