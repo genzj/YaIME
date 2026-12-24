@@ -4,6 +4,7 @@ import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.KeySpec
 import info.genzj.yaime.keyboard.model.KeyStyle
 import info.genzj.yaime.keyboard.model.LanguageIndicatorState
+import info.genzj.yaime.keyboard.model.PopupLayoutMode
 import info.genzj.yaime.keyboard.model.PopupOption
 
 /**
@@ -40,6 +41,7 @@ internal object LanguageKeyFactory {
                 action = KeyAction.ToggleHeightResize
             )
         ),
+        popupLayoutMode = PopupLayoutMode.LINEAR_MENU,
         primaryAction = KeyAction.ToggleLanguage,
         style = KeyStyle.FUNCTION,
         left = left,

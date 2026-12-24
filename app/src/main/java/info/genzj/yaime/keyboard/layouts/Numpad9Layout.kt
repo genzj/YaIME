@@ -1,5 +1,7 @@
 package info.genzj.yaime.keyboard.layouts
 
+import info.genzj.yaime.keyboard.model.CrossPopupColumn
+import info.genzj.yaime.keyboard.model.CrossPopupSpec
 import info.genzj.yaime.keyboard.model.InputMode
 import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.KeySpec
@@ -13,6 +15,7 @@ import info.genzj.yaime.keyboard.model.PopupOption
 object Numpad9Layout {
 
     private fun opt(text: String) = PopupOption(text, KeyAction.CommitText(text))
+    private fun col(text: String) = CrossPopupColumn(opt(text))
 
     fun build(enterLabel: String = "换行"): KeyboardLayout {
         val keys = mutableListOf<KeySpec>()
@@ -21,21 +24,26 @@ object Numpad9Layout {
         val rightW = 0.20f
         val colW = (1f - leftW - rightW) / 3f
 
-        // Left column: +, -, *, /
+        // Left column: +, -, *, / (left edge -> side items sit cleanly on right)
         val leftOps = listOf(
-            Triple("+", "±", listOf(opt("+"), opt("±"), opt("="))),
-            Triple("-", "_", listOf(opt("-"), opt("_"), opt("—"))),
-            Triple("*", "×", listOf(opt("*"), opt("×"), opt("#"))),
-            Triple("/", "÷", listOf(opt("/"), opt("÷"), opt("%"), opt(":")))
+            Triple("+", "±", listOf("=", "≈")),
+            Triple("-", "_", listOf("—", "~")),
+            Triple("*", "×", listOf("#", "·")),
+            Triple("/", "÷", listOf("%", ":"))
         )
-        leftOps.forEachIndexed { row, (sym, up, extras) ->
+        leftOps.forEachIndexed { row, (sym, up, rightExtras) ->
+            val popup = CrossPopupSpec(
+                up = listOf(opt(up)),
+                right = rightExtras.map { col(it) }
+            )
             keys.add(
                 KeySpec(
                     id = "num_op_$row",
                     primaryLabel = sym,
                     flickUpLabel = up,
                     flickUpAction = KeyAction.CommitText(up),
-                    longPressOptions = extras,
+                    longPressOptions = popup.allOptions,
+                    crossPopup = popup,
                     primaryAction = KeyAction.CommitText(sym),
                     style = KeyStyle.PUNCT_STRIP,
                     left = 0f,
@@ -47,30 +55,37 @@ object Numpad9Layout {
         }
 
         // Center 3x3 digits 1..9
+        data class DigitDef(val digit: String, val up: String, val left: List<String>, val right: List<String>)
         val digits = listOf(
-            Triple("1", "!", listOf(opt("1"), opt("①"), opt("一"))),
-            Triple("2", "@", listOf(opt("2"), opt("②"), opt("二"))),
-            Triple("3", "#", listOf(opt("3"), opt("③"), opt("三"))),
-            Triple("4", "￥", listOf(opt("4"), opt("￥"), opt("$"), opt("€"))),
-            Triple("5", "%", listOf(opt("5"), opt("%"), opt("‰"))),
-            Triple("6", "^", listOf(opt("6"), opt("^"), opt("°"))),
-            Triple("7", "&", listOf(opt("7"), opt("&"), opt("§"))),
-            Triple("8", "(", listOf(opt("8"), opt("("), opt(")"))),
-            Triple("9", ")", listOf(opt("9"), opt("["), opt("]")))
+            DigitDef("1", "!", listOf("①"), listOf("一")),
+            DigitDef("2", "@", listOf("②"), listOf("二")),
+            DigitDef("3", "#", listOf("③"), listOf("三")),
+            DigitDef("4", "￥", listOf("$"), listOf("€")),
+            DigitDef("5", "%", listOf("‰"), listOf("⑤")),
+            DigitDef("6", "^", listOf("°"), listOf("⑥")),
+            DigitDef("7", "&", listOf("§"), listOf("⑦")),
+            DigitDef("8", "(", listOf(")"), listOf("⑧")),
+            DigitDef("9", ")", listOf("["), listOf("]"))
         )
 
-        digits.forEachIndexed { index, (d, up, extras) ->
+        digits.forEachIndexed { index, def ->
             val r = index / 3
             val c = index % 3
             val l = leftW + c * colW
+            val popup = CrossPopupSpec(
+                up = listOf(opt(def.up)),
+                left = def.left.map { col(it) },
+                right = def.right.map { col(it) }
+            )
             keys.add(
                 KeySpec(
-                    id = "num_$d",
-                    primaryLabel = d,
-                    flickUpLabel = up,
-                    flickUpAction = KeyAction.CommitText(up),
-                    longPressOptions = extras,
-                    primaryAction = KeyAction.CommitText(d),
+                    id = "num_${def.digit}",
+                    primaryLabel = def.digit,
+                    flickUpLabel = def.up,
+                    flickUpAction = KeyAction.CommitText(def.up),
+                    longPressOptions = popup.allOptions,
+                    crossPopup = popup,
+                    primaryAction = KeyAction.CommitText(def.digit),
                     style = KeyStyle.NORMAL,
                     left = l,
                     top = r * rowH,
@@ -83,6 +98,12 @@ object Numpad9Layout {
         // Center Row 4: . | 0 | Space
         val r4Top = 3 * rowH
         val r4Bot = 1f
+        val dotPopup = CrossPopupSpec(
+            up = listOf(opt(",")),
+            down = listOf(opt(":")),
+            left = listOf(col(";")),
+            right = listOf(col("…"))
+        )
         keys.add(
             KeySpec(
                 id = "num_dot",
@@ -91,11 +112,17 @@ object Numpad9Layout {
                 flickUpAction = KeyAction.CommitText(","),
                 flickDownLabel = ":",
                 flickDownAction = KeyAction.CommitText(":"),
-                longPressOptions = listOf(opt("."), opt(","), opt(":"), opt(";")),
+                longPressOptions = dotPopup.allOptions,
+                crossPopup = dotPopup,
                 primaryAction = KeyAction.CommitText("."),
                 style = KeyStyle.NORMAL,
                 left = leftW, top = r4Top, right = leftW + colW, bottom = r4Bot
             )
+        )
+        val zeroPopup = CrossPopupSpec(
+            up = listOf(opt("00")),
+            left = listOf(col("°")),
+            right = listOf(col("○"))
         )
         keys.add(
             KeySpec(
@@ -103,7 +130,8 @@ object Numpad9Layout {
                 primaryLabel = "0",
                 flickUpLabel = "00",
                 flickUpAction = KeyAction.CommitText("00"),
-                longPressOptions = listOf(opt("0"), opt("00"), opt("°"), opt("○")),
+                longPressOptions = zeroPopup.allOptions,
+                crossPopup = zeroPopup,
                 primaryAction = KeyAction.CommitText("0"),
                 style = KeyStyle.NORMAL,
                 left = leftW + colW, top = r4Top, right = leftW + 2 * colW, bottom = r4Bot

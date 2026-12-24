@@ -171,19 +171,20 @@ def sc_gestures_flick_longpress(d: AvdImeDriver) -> None:
     assert_eq(st.text, "“”", "Flick up MS should commit paired quotes")
     assert_eq((st.sel_start, st.sel_end), (1, 1), "Cursor should sit between paired quotes")
 
-    # Long-press HP ("h", "p", "1", "+", "±") -> slide right across popup -> release
+    # Long-press HP (2D cross: UP='1', DOWN='+', RIGHT 2x3=[h p a]/[H P A]) -> slide right to 'p'
     d.clear_text()
     d.long_press_slide_key(
         layout_name="luanxu17_uniform",
         key_name="h",
-        slide_dx_dp=92.0,
+        slide_dx_dp=104.0,
+        slide_dy_dp=-18.0,
         hold_ms=420,
         on_popup_open=lambda: d.checkpoint("longpress_popup_open"),
         on_popup_slide=lambda: d.checkpoint("longpress_popup_slide"),
         state=s,
     )
     st = d.query_state()
-    assert_true(st.text in ("p", "a", "H", "P", "A", "1", "+"), f"Long-press slide on HP should commit a popup option, got {st.text!r}")
+    assert_true(st.text in ("h", "p", "a", "H", "P", "A", "1", "+"), f"Long-press slide on HP should commit a popup option, got {st.text!r}")
 
 
 def sc_luanxu17_split(d: AvdImeDriver) -> None:
@@ -490,27 +491,29 @@ def sc_en_shift_capslock_led(d: AvdImeDriver) -> None:
 
 
 def sc_lx17_longpress_26_letters(d: AvdImeDriver) -> None:
-    """Regression test for Bug #5 (long-press a, A, e, i, v in Luanxu 17 mode)."""
+    """Regression test for Bug #5 (long-press a, A, e, i, v in Luanxu 17 mode) using 2D cross popup."""
     d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, height_portrait_dp=268)
     s = d.open_harness(mode="text", clear=True)
 
-    # Long-press HP: popup options [h, p, a, H, P, A, 1, +] (cell ~46dp, starts near left margin 8dp)
-    # Key HP center is at ~34dp -> cell 0(h)=8..54, 1(p)=54..100, 2(a)=100..146, 3(H)=146..192, 4(P)=192..238, 5(A)=238..284
+    # Long-press HP (left edge -> RIGHT 2x3 wing: top [h, p, a], bottom [H, P, A])
+    # Col 2 ('a'/'A') sits around dx=+150dp, top row dy=-20dp ('a'), bottom row dy=+20dp ('A')
     d.long_press_slide_key(
         layout_name="luanxu17_uniform",
         key_name="h",
-        slide_dx_dp=90.0,  # lands around 124dp -> cell 2 ('a')
+        slide_dx_dp=150.0,
+        slide_dy_dp=-20.0,
         hold_ms=420,
         on_popup_open=lambda: d.checkpoint("lx17_hp_longpress_letters"),
         state=s,
     )
     assert_eq(d.query_state().text, "a", "Bug #5: Long-press HP should allow selecting 'a'")
 
-    # Slide further right on HP to select uppercase 'A' (cell 5, ~261dp -> dx ~227dp from 34dp)
+    # Slide right-down to bottom row col 2 ('A') — much shorter than old 1D 226dp slide!
     d.long_press_slide_key(
         layout_name="luanxu17_uniform",
         key_name="h",
-        slide_dx_dp=226.0,
+        slide_dx_dp=150.0,
+        slide_dy_dp=20.0,
         hold_ms=420,
         state=s,
     )
@@ -1971,6 +1974,166 @@ def sc_key_hint_alignment(d: AvdImeDriver) -> None:
     d.set_night_mode(False)
 
 
+def sc_cross_popup_2d(d: AvdImeDriver) -> None:
+    """Issue #24: Verify 2D 4-way cross long-press layout, default UP commit, edge flipping, and EN accents."""
+    d.set_night_mode(False)
+    d.set_pref(
+        grid_style="UNIFORM_6COL",
+        finals_hint=True,
+        english_mode="QWERTY_26",
+        height_portrait_dp=268,
+        theme_id="default",
+        theme_appearance_mode="FOLLOW_SYSTEM",
+    )
+    s = d.open_harness(mode="text", clear=True)
+
+    # 1. Luanxu 17 center key WZ (UP='9', DOWN='=', LEFT=[w, W], RIGHT 2x2=[z e]/[Z E])
+    # 1a. Hold & release in place -> commits UP default '9'
+    d.long_press_key(
+        "luanxu17_uniform",
+        "w",
+        hold_ms=420,
+        on_hold=lambda: d.checkpoint("issue24_01_lx_wz_cross_open"),
+        state=s,
+    )
+    assert_eq(d.query_state().text, "9", "Issue #24: Release without sliding on WZ must commit UP symbol '9'")
+
+    # 1b. Slide DOWN on WZ -> commits '='
+    d.long_press_slide_key(
+        "luanxu17_uniform",
+        "w",
+        slide_dx_dp=0.0,
+        slide_dy_dp=56.0,
+        hold_ms=420,
+        on_popup_slide=lambda: d.checkpoint("issue24_02_lx_wz_slide_down"),
+        state=s,
+    )
+    assert_eq(d.query_state().text, "9=", "Issue #24: Slide down on WZ must commit '='")
+
+    # 1c. Slide RIGHT bottom row on WZ -> commits 'E'
+    d.long_press_slide_key(
+        "luanxu17_uniform",
+        "w",
+        slide_dx_dp=104.0,
+        slide_dy_dp=20.0,
+        hold_ms=420,
+        on_popup_slide=lambda: d.checkpoint("issue24_03_lx_wz_slide_right_upper"),
+        state=s,
+    )
+    assert_eq(d.query_state().text, "9=E", "Issue #24: Slide right-bottom on WZ must commit 'E'")
+
+    # 2. Edge keys in Luanxu 17: left edge 'L' flips to RIGHT; right edge 'MS' flips to LEFT; Row 4 comma flips DOWN->UP
+    d.clear_text()
+    d.long_press_key(
+        "luanxu17_uniform",
+        "l",
+        hold_ms=420,
+        on_hold=lambda: d.checkpoint("issue24_04_lx_l_left_edge"),
+        state=s,
+    )
+    assert_eq(d.query_state().text, "6", "Issue #24: Hold-release on left-edge L commits UP '6'")
+
+    d.clear_text()
+    d.long_press_key(
+        "luanxu17_uniform",
+        "m",
+        hold_ms=420,
+        on_hold=lambda: d.checkpoint("issue24_05_lx_ms_right_edge"),
+        state=s,
+    )
+    assert_eq(d.query_state().text, "“”", "Issue #24: Hold-release on right-edge MS commits UP '“”'")
+
+    d.clear_text()
+    d.long_press_key(
+        "luanxu17_uniform",
+        "comma",
+        hold_ms=420,
+        on_hold=lambda: d.checkpoint("issue24_06_lx_row4_comma_flip"),
+        state=s,
+    )
+    assert_eq(d.query_state().text, "。", "Issue #24: Hold-release on Row 4 comma commits UP '。'")
+
+    # 3. Switch to English 26-key QWERTY -> verify opposite-case, accents, and left-edge 'q' & 'a' flip
+    d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
+    d.clear_text()
+
+    # 3a. Key 'e' (UP='3', DOWN='#', LEFT='E', RIGHT=2x3 accents)
+    d.long_press_slide_key(
+        "en_qwerty26",
+        "e",
+        slide_dx_dp=-48.0,
+        slide_dy_dp=0.0,
+        hold_ms=420,
+        on_popup_open=lambda: d.checkpoint("issue24_07_en_e_cross_open"),
+        on_popup_slide=lambda: d.checkpoint("issue24_08_en_e_slide_left_upper"),
+        state=s,
+    )
+    assert_eq(d.query_state().text, "E", "Issue #24: Slide left on lowercase 'e' must commit opposite-case 'E'")
+
+    # 3b. Slide right on 'e' -> commits accented vowel
+    d.long_press_slide_key(
+        "en_qwerty26",
+        "e",
+        slide_dx_dp=50.0,
+        slide_dy_dp=-18.0,
+        hold_ms=420,
+        state=s,
+    )
+    assert_true(
+        d.query_state().text in ("Eè", "Eé", "Eê", "Eë", "Eē", "Eė"),
+        f"Issue #24: Slide right on 'e' should commit accented e, got {d.query_state().text!r}",
+    )
+
+    # 3c. Left-edge 'q' and near-left 'a' flip all candidates to RIGHT
+    d.clear_text()
+    d.long_press_key(
+        "en_qwerty26",
+        "q",
+        hold_ms=420,
+        on_hold=lambda: d.checkpoint("issue24_09_en_q_left_edge"),
+        state=s,
+    )
+    assert_eq(d.query_state().text, "1", "Issue #24: Hold-release on EN 'q' commits UP '1'")
+
+    d.clear_text()
+    d.long_press_key(
+        "en_qwerty26",
+        "a",
+        hold_ms=420,
+        on_hold=lambda: d.checkpoint("issue24_10_en_a_near_left_edge"),
+        state=s,
+    )
+    assert_eq(d.query_state().text, "@", "Issue #24: Hold-release on EN 'a' commits UP '@'")
+
+    # 4. Switch back to Chinese and verify Split 3x3 center punctuation strip ('，' -> slide left -> English ',')
+    d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.3)
+    d.set_pref(grid_style="SPLIT_3X3")
+    s_split = d.open_harness(mode="text", clear=True)
+    d.long_press_slide_key(
+        "luanxu17_split",
+        "p0",
+        slide_dx_dp=-44.0,
+        slide_dy_dp=0.0,
+        hold_ms=420,
+        on_popup_slide=lambda: d.checkpoint("issue24_11_split_p0_en_comma_badge"),
+        state=s_split,
+    )
+    assert_eq(d.query_state().text, ",", "Issue #24: Split 3x3 p0 slide left must commit half-width English ','")
+    d.set_pref(grid_style="UNIFORM_6COL")
+
+    # 5. Dark theme visual check on Luanxu 17 WZ cross popup
+    d.set_night_mode(True)
+    s_dark = d.open_harness(mode="text", clear=True)
+    d.long_press_key(
+        "luanxu17_uniform",
+        "w",
+        hold_ms=420,
+        on_hold=lambda: d.checkpoint("issue24_12_dark_lx_wz_cross"),
+        state=s_dark,
+    )
+    d.set_night_mode(False)
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -1999,6 +2162,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "lang_key_shortcuts": sc_lang_key_shortcuts,
     "dismiss_button": sc_dismiss_button,
     "key_hint_alignment": sc_key_hint_alignment,
+    "cross_popup_2d": sc_cross_popup_2d,
 }
 
 

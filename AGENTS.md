@@ -22,9 +22,9 @@ app/src/main/
     ├── ime/YaImeService.kt         # InputMethodService, window insets, InputConnection routing
     ├── rime/                       # RimeNative, RimeEngine (single-threaded), RimeAssetManager, RealPinyinFormatter
     ├── keyboard/
-    │   ├── model/KeySpec.kt        # Normalized [0..1] key rects, KeyAction, InputMode
+    │   ├── model/KeySpec.kt        # Normalized [0..1] key rects, KeyAction, InputMode, CrossPopupSpec, PopupLayoutMode
     │   ├── layouts/                # Luanxu17Layouts (Uniform 6-col & Split 3+3), EnglishLayouts (26 & T9), Numpad9Layout, SymbolCatalog
-    │   └── gesture/                # KeyGestureDetector (pure Kotlin, JVM unit-testable)
+    │   └── gesture/                # KeyGestureDetector & CrossPopupLayout (2D 4-way cross solver/hit-test; pure Kotlin, JVM unit-testable)
     ├── ui/                         # KeyboardView, KeyPopupOverlayView, CandidateBarView, ExpandedCandidateView, SymbolPanelView, HeightResizeBarView, KeyboardThemePalette
     ├── haptics/HapticController.kt # VibrationEffect.Composition primitives + API 26-29 fallbacks
     ├── prefs/ImePreferences.kt     # SharedPreferences + StateFlow<ImeSettings>
@@ -53,6 +53,11 @@ tests/e2e/run_e2e.py                # Baseline AVD E2E + visual-loopback suite
    - `mainColumn` applies `WindowInsetsCompat.Type.navigationBars()` bottom padding so Row 4 never sits behind system navigation controls.
    - `KeyboardView.onDraw` MUST use `canvas.drawRect(0f, 0f, width, height, paint)` instead of `canvas.drawColor(...)` because ancestor containers have `clipChildren = false`.
 7. **Debug Harness Isolation**: `ImeTestHarnessActivity` and its manifest entries MUST stay strictly under `app/src/debug/`. Always verify `:app:compileReleaseKotlin` when changing shared interfaces.
+8. **2D Four-Way Cross Long-Press Popup Invariants**:
+   - **Single-source-of-truth geometry**: `CrossPopupLayoutSolver` computes exact `PopupRect` cells/panels in `KeyboardView` coordinates (incorporating `CandidateBarView` headroom above Row 1); `KeyGestureDetector` hit-tests and `KeyPopupOverlayView` renders the same `CrossPopupGeometry`.
+   - **Default UP commit & compact wings**: Default selection targets `up[0]` so hold-and-release commits the top symbol. Side wings stay `<= 2` columns on sparse/2-letter keys, wrap `> 2` items into compact 2-row grids (preserving uppercase/lowercase letter pairs in the same column), and automatically flip blocked horizontal/vertical arms at screen edges.
+   - **Frosted blur + unblurred preview layering**: `KeyboardView` applies the darkening scrim and GPU `RenderEffect.createBlurEffect` (API 31+, scrim-only fallback on API 26–30) while a floating popup is open; sibling `KeyPopupOverlayView` draws the razor-sharp live center preview key and floating arm cards unblurred on top.
+   - **Chinese-mode English symbol badges & linear menu**: Half-width ASCII symbols in `Luanxu17Layouts` carry `badge = "EN"` (rendered in both wing cells and center preview); `中/En` keeps `PopupLayoutMode.LINEAR_MENU`.
 
 ## 4. Three-Tier Test Pyramid
 
@@ -61,7 +66,7 @@ Always run the fastest tier that covers your change before escalating to heavier
 | Tier | Scope | Command | Speed |
 |---|---|---|---|
 | **Tier 1: Host RIME Schema Verification** | `yaime_luanxu17`, `yaime_en_t9`, `yaime_en_qwerty` algebra, dictionaries, real-pinyin comments | `python3 scripts/verify_rime_schemas.py` | ~5s |
-| **Tier 2: JVM Unit Tests** | `KeyGestureDetector`, `RealPinyinFormatter`, `LayoutIntegrity`, `ImePreferences` | `./gradlew testDebugUnitTest` | ~2–5s |
+| **Tier 2: JVM Unit Tests** | `KeyGestureDetector`, `CrossPopupLayout`, `RealPinyinFormatter`, `LayoutIntegrity`, `ImePreferences` | `./gradlew testDebugUnitTest` | ~2–5s |
 | **Tier 3: AVD E2E + Visual Loopback** | Real touch/flick/long-press-slide gestures, Android 15 window insets, `InputConnection`, visual rendering (Light/Dark, popups, height resize), `logcat` crash audit | Activate skill **`yaime-avd-e2e`** (`.agents/skills/yaime-avd-e2e/SKILL.md`):<br>`python3 scripts/avd_ctl.py start`<br>`python3 tests/e2e/run_e2e.py --scenario all`<br>`python3 scripts/avd_ctl.py stop` | ~30s |
 
 ## 5. Iterative Development Methodology

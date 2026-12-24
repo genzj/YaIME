@@ -608,15 +608,16 @@ class AvdImeDriver:
         on_popup_slide: Optional[Callable[[], None]] = None,
         state: Optional[HarnessState] = None,
         resize_bar_visible: bool = False,
+        slide_dy_dp: float = -4.0,
     ) -> None:
         """
         Uses Android API 30+ `input motionevent DOWN|MOVE|UP` so screenshots can be captured
-        while the long-press popup is actively open and during horizontal finger sliding.
+        while the long-press popup is actively open and during 2D finger sliding.
         """
         s = state or self.query_state()
         x1, y1 = self.key_center(layout_name, key_name, s, resize_bar_visible=resize_bar_visible)
         x2 = int(round(x1 + slide_dx_dp * s.density))
-        y2 = y1 - int(round(4 * s.density))
+        y2 = int(round(y1 + slide_dy_dp * s.density))
 
         self.shell("input", "motionevent", "DOWN", str(x1), str(y1))
         time.sleep(hold_ms / 1000.0)

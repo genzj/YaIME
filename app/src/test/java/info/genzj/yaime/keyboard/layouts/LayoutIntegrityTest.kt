@@ -3,6 +3,7 @@ package info.genzj.yaime.keyboard.layouts
 import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.KeyboardLayout
 import info.genzj.yaime.keyboard.model.LanguageIndicatorState
+import info.genzj.yaime.keyboard.model.PopupLayoutMode
 import info.genzj.yaime.keyboard.model.ShiftState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -173,6 +174,7 @@ class LayoutIntegrityTest {
                 langKey.longPressOptions.map { it.action }
             )
             assertEquals(LanguageKeyFactory.OPTION_HEIGHT_RESIZE_LABEL, langKey.longPressOptions[1].label)
+            assertEquals(PopupLayoutMode.LINEAR_MENU, langKey.popupLayoutMode)
         }
 
         for (layout in englishLayouts) {
@@ -187,6 +189,7 @@ class LayoutIntegrityTest {
                 langKey.longPressOptions.map { it.action }
             )
             assertEquals(LanguageKeyFactory.OPTION_HEIGHT_RESIZE_LABEL, langKey.longPressOptions[1].label)
+            assertEquals(PopupLayoutMode.LINEAR_MENU, langKey.popupLayoutMode)
         }
 
         val activeZh = Luanxu17Layouts.buildUniform6Col(showFinalsHint = true, isHeightResizeActive = true)
@@ -218,6 +221,107 @@ class LayoutIntegrityTest {
             assertTrue(dKey.flickDownLabel != yKey.flickDownLabel)
             assertEquals("！", tKey.flickUpLabel)
         }
+    }
+
+    @Test
+    fun luanxu17CrossPopupUpAndDownMatchFlickActions() {
+        val layouts = listOf(
+            Luanxu17Layouts.buildUniform6Col(showFinalsHint = true),
+            Luanxu17Layouts.buildSplit3x3(showFinalsHint = true)
+        )
+        for (layout in layouts) {
+            val rimeKeys = layout.keys.filter { it.primaryAction is KeyAction.RimeKey }
+            for (key in rimeKeys) {
+                val popup = key.crossPopup
+                assertNotNull("Luanxu key ${key.id} must define crossPopup", popup)
+                assertEquals(key.flickUpLabel, popup!!.up.first().label)
+                assertEquals(key.flickUpAction, popup.up.first().action)
+                assertEquals(key.flickDownLabel, popup.down.first().label)
+                assertEquals(key.flickDownAction, popup.down.first().action)
+            }
+        }
+    }
+
+    @Test
+    fun english26CrossPopupExcludesCurrentCaseIncludesOppositeCaseAccentsAndConsonantSymbols() {
+        for (shift in listOf(ShiftState.LOWER, ShiftState.CAPS_LOCK)) {
+            val upper = shift != ShiftState.LOWER
+            val layout = EnglishLayouts.buildQwerty26(shift)
+            val letterKeys = layout.keys.filter { it.id.startsWith("en26_") && it.id.length == 6 }
+            assertEquals(26, letterKeys.size)
+            for (key in letterKeys) {
+                val ch = key.id.last()
+                val currentCase = if (upper) ch.uppercase() else ch.lowercase()
+                val oppositeCase = if (upper) ch.lowercase() else ch.uppercase()
+                val popup = key.crossPopup
+                assertNotNull("EN26 key ${key.id} must define crossPopup", popup)
+                assertEquals(key.flickUpLabel, popup!!.up.first().label)
+                assertEquals(key.flickDownLabel, popup.down.first().label)
+
+                val sideLabels = (popup.left + popup.right).flatMap { it.options }.map { it.label }
+                assertTrue("${key.id} ($shift) must include opposite case '$oppositeCase'", oppositeCase in sideLabels)
+                assertTrue("${key.id} ($shift) must not repeat current case '$currentCase'", currentCase !in sideLabels)
+                assertTrue("${key.id} ($shift) should include accents or handy symbols beyond opposite case", sideLabels.size >= 3)
+            }
+
+            // Verify accent case adaptation on 'a' and 's'
+            val aSide = layout.keys.first { it.id == "en26_a" }.crossPopup!!.right.flatMap { it.options }.map { it.label }
+            val sSide = layout.keys.first { it.id == "en26_s" }.crossPopup!!.right.flatMap { it.options }.map { it.label }
+            if (upper) {
+                assertTrue("À" in aSide)
+                assertTrue("ẞ" in sSide)
+            } else {
+                assertTrue("à" in aSide)
+                assertTrue("ß" in sSide)
+            }
+        }
+    }
+
+    @Test
+    fun chineseModeMarksHalfWidthEnglishSymbolsWithEnBadgeOnly() {
+        val uniform = Luanxu17Layouts.buildUniform6Col(showFinalsHint = true)
+        val uniformComma = uniform.keys.first { it.id == "lx_comma" }.crossPopup!!
+        assertEquals(listOf(",", "."), uniformComma.left.map { it.primary.label })
+        assertEquals(listOf("EN", "EN"), uniformComma.left.map { it.primary.badge })
+        assertTrue(uniformComma.right.all { it.primary.badge == null })
+
+        val split = Luanxu17Layouts.buildSplit3x3(showFinalsHint = true)
+        val p0 = split.keys.first { it.id == "lx_split_p0" }.crossPopup!!
+        assertEquals("EN", p0.left.first().primary.badge) // ","
+        assertNull(p0.up.first().badge) // "、"
+        assertNull(p0.right.first().primary.badge) // "；"
+
+        val p2 = split.keys.first { it.id == "lx_split_p2" }.crossPopup!!
+        assertEquals("EN", p2.left.first().primary.badge) // "?"
+        assertEquals("EN", p2.right.first().primary.badge) // "!"
+        assertNull(p2.up.first().badge) // "！"
+
+        val gKey = split.keys.first { it.id == "lx_split_g" }.crossPopup!!
+        assertNull(gKey.up.first().badge) // "："
+        assertEquals("EN", gKey.down.first().badge) // "^"
+        assertNull(gKey.left.first().primary.badge) // "g"
+        assertNull(gKey.left.first().secondary?.badge) // "G"
+        assertEquals(listOf("EN", "EN"), gKey.right.map { it.primary.badge }) // ":", ";"
+
+        val qKey = split.keys.first { it.id == "lx_split_q" }.crossPopup!!
+        val qRight = qKey.right.map { it.primary }
+        assertEquals(listOf("～", "`", "~", "#"), qRight.map { it.label })
+        assertEquals(listOf(null, "EN", "EN", "EN"), qRight.map { it.badge })
+
+        val zhKey = split.keys.first { it.id == "lx_split_zh" }.crossPopup!!
+        assertEquals(listOf("<", ">"), zhKey.right.map { it.primary.label })
+        assertEquals(listOf("EN", "EN"), zhKey.right.map { it.primary.badge })
+
+        val yKey = split.keys.first { it.id == "lx_split_y" }.crossPopup!!
+        assertEquals(listOf("\"", "'"), yKey.right.map { it.primary.label })
+        assertEquals(listOf("EN", "EN"), yKey.right.map { it.primary.badge })
+
+        // English and Numpad layouts must not add EN badges; EN 26-key includes pipe '|' on 'h'
+        val en26 = EnglishLayouts.buildQwerty26(ShiftState.LOWER)
+        assertTrue(en26.keys.flatMap { it.longPressOptions }.all { it.badge == null })
+        assertTrue("|" in en26.keys.first { it.id == "en26_h" }.longPressOptions.map { it.label })
+        val numpad = Numpad9Layout.build()
+        assertTrue(numpad.keys.flatMap { it.longPressOptions }.all { it.badge == null })
     }
 
     private fun assertAll17CodesPresent(layout: KeyboardLayout) {

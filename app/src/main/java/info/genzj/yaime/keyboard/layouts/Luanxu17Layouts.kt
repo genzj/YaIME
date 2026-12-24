@@ -1,5 +1,7 @@
 package info.genzj.yaime.keyboard.layouts
 
+import info.genzj.yaime.keyboard.model.CrossPopupColumn
+import info.genzj.yaime.keyboard.model.CrossPopupSpec
 import info.genzj.yaime.keyboard.model.InputMode
 import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.KeySpec
@@ -23,56 +25,130 @@ object Luanxu17Layouts {
         val flickUpAction: KeyAction,
         val flickDownLabel: String,
         val flickDownAction: KeyAction,
-        val longPress: List<PopupOption>
-    )
+        val leftCols: List<CrossPopupColumn>,
+        val rightCols: List<CrossPopupColumn>
+    ) {
+        fun buildCrossPopup(): CrossPopupSpec = CrossPopupSpec(
+            up = listOf(PopupOption(flickUpLabel, flickUpAction, badge = englishSymbolBadge(flickUpLabel))),
+            down = listOf(PopupOption(flickDownLabel, flickDownAction, badge = englishSymbolBadge(flickDownLabel))),
+            left = leftCols,
+            right = rightCols
+        )
+    }
 
-    private fun opt(text: String) = PopupOption(text, KeyAction.CommitText(text))
+    private fun isEnglishAsciiSymbol(text: String): Boolean =
+        text.isNotEmpty() && text.all { it in '\u0021'..'\u007E' && !it.isLetterOrDigit() }
+
+    private fun englishSymbolBadge(text: String): String? =
+        if (isEnglishAsciiSymbol(text)) "EN" else null
+
+    private fun opt(text: String) = PopupOption(
+        label = text,
+        action = KeyAction.CommitText(text),
+        badge = englishSymbolBadge(text)
+    )
     private fun pairOpt(open: String, close: String) =
         PopupOption("$open$close", KeyAction.CommitPair(open, close))
+    private fun col(text: String) = CrossPopupColumn(opt(text))
+    private fun col(option: PopupOption) = CrossPopupColumn(option)
+    private fun casePair(lower: String) = CrossPopupColumn(opt(lower), opt(lower.uppercase()))
 
-    // Exact 17 keys of Baidu Luanxu 17 Pinyin (3 rows: 6, 6, 5)
-    // Long-press options cover all 26 lowercase (a-z) and 26 uppercase (A-Z) English letters on their natural keys.
+    // Exact 17 keys of Baidu Luanxu 17 Pinyin (3 rows: 6, 6, 5).
+    // Up/Down align strictly with flickUp/flickDown; Left/Right hold paired English letters
+    // (covering all 26 a-z and A-Z with same-letter upper/lower kept on the same side) plus
+    // handy extra symbols on sparse keys.
     private val ROW1_DEFS = listOf(
-        LxKeyDef("hp", "HP", 'h', "a ia ua", "1", KeyAction.CommitText("1"), "+", KeyAction.CommitText("+"),
-            listOf(opt("h"), opt("p"), opt("a"), opt("H"), opt("P"), opt("A"), opt("1"), opt("+"))),
-        LxKeyDef("sh", "Sh", 's', "en in", "2", KeyAction.CommitText("2"), "-", KeyAction.CommitText("-"),
-            listOf(opt("s"), opt("S"), opt("2"), opt("-"), opt("—"))),
-        LxKeyDef("zh", "Zh", 'z', "ang iao", "3", KeyAction.CommitText("3"), "*", KeyAction.CommitText("*"),
-            listOf(opt("z"), opt("Z"), opt("3"), opt("*"), opt("×"))),
-        LxKeyDef("b", "B", 'b', "ao iong", "4", KeyAction.CommitText("4"), "/", KeyAction.CommitText("/"),
-            listOf(opt("b"), opt("B"), opt("4"), opt("/"), opt("÷"))),
-        LxKeyDef("oxv", "oXv", 'x', "uai uan", "5", KeyAction.CommitText("5"), "%", KeyAction.CommitText("%"),
-            listOf(opt("x"), opt("o"), opt("v"), opt("X"), opt("O"), opt("V"), opt("5"), opt("%"))),
-        LxKeyDef("ms", "MS", 'm', "ie uo", "“”", KeyAction.CommitPair("“", "”"), "‘’", KeyAction.CommitPair("‘", "’"),
-            listOf(opt("m"), opt("s"), opt("M"), opt("S"), pairOpt("“", "”"), pairOpt("‘", "’")))
+        LxKeyDef(
+            "hp", "HP", 'h', "a ia ua", "1", KeyAction.CommitText("1"), "+", KeyAction.CommitText("+"),
+            leftCols = listOf(casePair("h")),
+            rightCols = listOf(casePair("p"), casePair("a"))
+        ),
+        LxKeyDef(
+            "sh", "Sh", 's', "en in", "2", KeyAction.CommitText("2"), "-", KeyAction.CommitText("-"),
+            leftCols = listOf(casePair("s")),
+            rightCols = listOf(col("—"), col("×"))
+        ),
+        LxKeyDef(
+            "zh", "Zh", 'z', "ang iao", "3", KeyAction.CommitText("3"), "*", KeyAction.CommitText("*"),
+            leftCols = listOf(casePair("z")),
+            rightCols = listOf(col("<"), col(">"))
+        ),
+        LxKeyDef(
+            "b", "B", 'b', "ao iong", "4", KeyAction.CommitText("4"), "/", KeyAction.CommitText("/"),
+            leftCols = listOf(casePair("b")),
+            rightCols = listOf(col("÷"), col("|"))
+        ),
+        LxKeyDef(
+            "oxv", "oXv", 'x', "uai uan", "5", KeyAction.CommitText("5"), "%", KeyAction.CommitText("%"),
+            leftCols = listOf(casePair("o"), casePair("x")),
+            rightCols = listOf(casePair("v"))
+        ),
+        LxKeyDef(
+            "ms", "MS", 'm', "ie uo", "“”", KeyAction.CommitPair("“", "”"), "‘’", KeyAction.CommitPair("‘", "’"),
+            leftCols = listOf(casePair("m")),
+            rightCols = listOf(casePair("s"))
+        )
     )
 
     private val ROW2_DEFS = listOf(
-        LxKeyDef("l", "L", 'l', "ai ue", "6", KeyAction.CommitText("6"), "……", KeyAction.CommitText("……"),
-            listOf(opt("l"), opt("L"), opt("6"), opt("……"), opt("·"))),
-        LxKeyDef("d", "D", 'd', "u", "7", KeyAction.CommitText("7"), "_", KeyAction.CommitText("_"),
-            listOf(opt("d"), opt("u"), opt("D"), opt("U"), opt("7"), opt("_"))),
-        LxKeyDef("y", "Y", 'y', "eng ing", "8", KeyAction.CommitText("8"), "——", KeyAction.CommitText("——"),
-            listOf(opt("y"), opt("Y"), opt("8"), opt("——"), opt("#"))),
-        LxKeyDef("wz", "WZ", 'w', "e", "9", KeyAction.CommitText("9"), "=", KeyAction.CommitText("="),
-            listOf(opt("w"), opt("z"), opt("e"), opt("W"), opt("Z"), opt("E"), opt("9"), opt("="))),
-        LxKeyDef("jk", "JK", 'j', "i", "0", KeyAction.CommitText("0"), "《》", KeyAction.CommitPair("《", "》"),
-            listOf(opt("j"), opt("k"), opt("i"), opt("J"), opt("K"), opt("I"), opt("0"), pairOpt("《", "》"))),
-        LxKeyDef("nr", "NR", 'n', "an", "（）", KeyAction.CommitPair("（", "）"), "【】", KeyAction.CommitPair("【", "】"),
-            listOf(opt("n"), opt("r"), opt("N"), opt("R"), pairOpt("（", "）"), pairOpt("【", "】")))
+        LxKeyDef(
+            "l", "L", 'l', "ai ue", "6", KeyAction.CommitText("6"), "……", KeyAction.CommitText("……"),
+            leftCols = listOf(casePair("l")),
+            rightCols = listOf(col("·"), col(pairOpt("「", "」")))
+        ),
+        LxKeyDef(
+            "d", "D", 'd', "u", "7", KeyAction.CommitText("7"), "_", KeyAction.CommitText("_"),
+            leftCols = listOf(casePair("d")),
+            rightCols = listOf(casePair("u"), CrossPopupColumn(opt("±"), opt("°")))
+        ),
+        LxKeyDef(
+            "y", "Y", 'y', "eng ing", "8", KeyAction.CommitText("8"), "——", KeyAction.CommitText("——"),
+            leftCols = listOf(casePair("y")),
+            rightCols = listOf(col("\""), col("'"))
+        ),
+        LxKeyDef(
+            "wz", "WZ", 'w', "e", "9", KeyAction.CommitText("9"), "=", KeyAction.CommitText("="),
+            leftCols = listOf(casePair("w")),
+            rightCols = listOf(casePair("z"), casePair("e"))
+        ),
+        LxKeyDef(
+            "jk", "JK", 'j', "i", "0", KeyAction.CommitText("0"), "《》", KeyAction.CommitPair("《", "》"),
+            leftCols = listOf(casePair("j"), casePair("k")),
+            rightCols = listOf(casePair("i"))
+        ),
+        LxKeyDef(
+            "nr", "NR", 'n', "an", "（）", KeyAction.CommitPair("（", "）"), "【】", KeyAction.CommitPair("【", "】"),
+            leftCols = listOf(casePair("n")),
+            rightCols = listOf(casePair("r"))
+        )
     )
 
     private val ROW3_DEFS = listOf(
-        LxKeyDef("ch", "Ch", 'c', "iang ui", "、", KeyAction.CommitText("、"), "￥", KeyAction.CommitText("￥"),
-            listOf(opt("c"), opt("C"), opt("、"), opt("￥"), opt("$"))),
-        LxKeyDef("q", "Q~", 'q', "ian uang", "@", KeyAction.CommitText("@"), "&", KeyAction.CommitText("&"),
-            listOf(opt("q"), opt("Q"), opt("@"), opt("&"), opt("~"))),
-        LxKeyDef("g", "G", 'g', "ei un", "：", KeyAction.CommitText("："), "^", KeyAction.CommitText("^"),
-            listOf(opt("g"), opt("G"), opt("："), opt(":"), opt("^"))),
-        LxKeyDef("cf", "CF", 'f', "iu ou", "？", KeyAction.CommitText("？"), "\\", KeyAction.CommitText("\\"),
-            listOf(opt("c"), opt("f"), opt("C"), opt("F"), opt("？"), opt("?"))),
-        LxKeyDef("t", "T", 't', "er ong", "！", KeyAction.CommitText("！"), "；", KeyAction.CommitText("；"),
-            listOf(opt("t"), opt("T"), opt("！"), opt("!"), opt("；")))
+        LxKeyDef(
+            "ch", "Ch", 'c', "iang ui", "、", KeyAction.CommitText("、"), "￥", KeyAction.CommitText("￥"),
+            leftCols = listOf(casePair("c")),
+            rightCols = listOf(col("$"), col("€"))
+        ),
+        LxKeyDef(
+            "q", "Q~", 'q', "ian uang", "@", KeyAction.CommitText("@"), "&", KeyAction.CommitText("&"),
+            leftCols = listOf(casePair("q")),
+            rightCols = listOf(col("～"), col("`"), col("~"), col("#"))
+        ),
+        LxKeyDef(
+            "g", "G", 'g', "ei un", "：", KeyAction.CommitText("："), "^", KeyAction.CommitText("^"),
+            leftCols = listOf(casePair("g")),
+            rightCols = listOf(col(":"), col(";"))
+        ),
+        LxKeyDef(
+            "cf", "CF", 'f', "iu ou", "？", KeyAction.CommitText("？"), "\\", KeyAction.CommitText("\\"),
+            leftCols = listOf(casePair("c"), casePair("f")),
+            rightCols = listOf(col("?"), col("/"))
+        ),
+        LxKeyDef(
+            "t", "T", 't', "er ong", "！", KeyAction.CommitText("！"), "；", KeyAction.CommitText("；"),
+            leftCols = listOf(casePair("t")),
+            rightCols = listOf(col("!"), col(";"))
+        )
     )
 
     fun buildUniform6Col(
@@ -85,6 +161,7 @@ object Luanxu17Layouts {
         val colW = 1f / 6f
 
         fun addLxKey(def: LxKeyDef, row: Int, col: Int) {
+            val popup = def.buildCrossPopup()
             keys.add(
                 KeySpec(
                     id = "lx_${def.id}",
@@ -94,7 +171,8 @@ object Luanxu17Layouts {
                     flickUpAction = def.flickUpAction,
                     flickDownLabel = def.flickDownLabel,
                     flickDownAction = def.flickDownAction,
-                    longPressOptions = def.longPress,
+                    longPressOptions = popup.allOptions,
+                    crossPopup = popup,
                     primaryAction = KeyAction.RimeKey(def.code.code, def.code),
                     style = KeyStyle.NORMAL,
                     left = col * colW,
@@ -167,6 +245,12 @@ object Luanxu17Layouts {
         )
 
         val (l2, r2) = nextRect(2)
+        val commaPopup = CrossPopupSpec(
+            up = listOf(opt("。")),
+            down = listOf(opt("、")),
+            left = listOf(col(","), col(".")),
+            right = listOf(col("？"), col("！"), col("："), col("；"))
+        )
         keys.add(
             KeySpec(
                 id = "lx_comma",
@@ -175,7 +259,8 @@ object Luanxu17Layouts {
                 flickUpAction = KeyAction.CommitText("。"),
                 flickDownLabel = "、",
                 flickDownAction = KeyAction.CommitText("、"),
-                longPressOptions = listOf(opt("，"), opt("。"), opt("、"), opt("？"), opt("！"), opt("：")),
+                longPressOptions = commaPopup.allOptions,
+                crossPopup = commaPopup,
                 primaryAction = KeyAction.CommitText("，"),
                 style = KeyStyle.FUNCTION,
                 left = l2, top = r4Top, right = r2, bottom = r4Bot
@@ -250,6 +335,7 @@ object Luanxu17Layouts {
 
         fun addLxKey(def: LxKeyDef, row: Int, col: Int) {
             val (l, r) = colBounds(col)
+            val popup = def.buildCrossPopup()
             keys.add(
                 KeySpec(
                     id = "lx_split_${def.id}",
@@ -259,7 +345,8 @@ object Luanxu17Layouts {
                     flickUpAction = def.flickUpAction,
                     flickDownLabel = def.flickDownLabel,
                     flickDownAction = def.flickDownAction,
-                    longPressOptions = def.longPress,
+                    longPressOptions = popup.allOptions,
+                    crossPopup = popup,
                     primaryAction = KeyAction.RimeKey(def.code.code, def.code),
                     style = KeyStyle.NORMAL,
                     left = l,
@@ -292,22 +379,29 @@ object Luanxu17Layouts {
         // Center vertical punctuation column spanning rows 0..2 (height 0.75 divided into 4 stacked keys)
         val centerL = 3 * sideColW
         val centerR = centerL + centerW
+        data class CenterPunctDef(val main: String, val up: String, val left: String, val right: String)
         val centerPuncts = listOf(
-            Triple("，", "、", listOf(opt("，"), opt("、"), opt(","))),
-            Triple("。", "……", listOf(opt("。"), opt("……"), opt("."))),
-            Triple("？", "！", listOf(opt("？"), opt("！"), opt("?"))),
-            Triple("：", "；", listOf(opt("："), opt("；"), opt(":")))
+            CenterPunctDef("，", "、", ",", "；"),
+            CenterPunctDef("。", "……", ".", "·"),
+            CenterPunctDef("？", "！", "?", "!"),
+            CenterPunctDef("：", "；", ":", ";")
         )
         val pH = (3 * rowH) / centerPuncts.size
-        centerPuncts.forEachIndexed { idx, (mainP, flickP, extras) ->
+        centerPuncts.forEachIndexed { idx, def ->
+            val popup = CrossPopupSpec(
+                up = listOf(opt(def.up)),
+                left = listOf(col(def.left)),
+                right = listOf(col(def.right))
+            )
             keys.add(
                 KeySpec(
                     id = "lx_split_p$idx",
-                    primaryLabel = mainP,
-                    flickUpLabel = flickP,
-                    flickUpAction = KeyAction.CommitText(flickP),
-                    longPressOptions = extras,
-                    primaryAction = KeyAction.CommitText(mainP),
+                    primaryLabel = def.main,
+                    flickUpLabel = def.up,
+                    flickUpAction = KeyAction.CommitText(def.up),
+                    longPressOptions = popup.allOptions,
+                    crossPopup = popup,
+                    primaryAction = KeyAction.CommitText(def.main),
                     style = KeyStyle.PUNCT_STRIP,
                     left = centerL,
                     top = idx * pH,

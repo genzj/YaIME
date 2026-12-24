@@ -3,9 +3,12 @@ package info.genzj.yaime.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Handler
@@ -16,14 +19,19 @@ import android.view.View
 import info.genzj.yaime.haptics.HapticController
 import info.genzj.yaime.haptics.HapticEvent
 import info.genzj.yaime.keyboard.gesture.ActiveKeyVisualState
+import info.genzj.yaime.keyboard.gesture.CrossPopupGeometry
+import info.genzj.yaime.keyboard.gesture.CrossPopupLayoutSolver
+import info.genzj.yaime.keyboard.gesture.CrossPopupMetrics
 import info.genzj.yaime.keyboard.gesture.FlickDirection
 import info.genzj.yaime.keyboard.gesture.GestureCallbacks
 import info.genzj.yaime.keyboard.gesture.KeyGestureDetector
+import info.genzj.yaime.keyboard.gesture.PopupRect
 import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.KeySpec
 import info.genzj.yaime.keyboard.model.KeyStyle
 import info.genzj.yaime.keyboard.model.KeyboardLayout
 import info.genzj.yaime.keyboard.model.LanguageIndicatorState
+import info.genzj.yaime.keyboard.model.PopupLayoutMode
 import info.genzj.yaime.theme.ThemeCatalog
 import info.genzj.yaime.theme.ThemeColorUtils
 import info.genzj.yaime.theme.ThemePalette
@@ -49,10 +57,12 @@ class KeyboardView @JvmOverloads constructor(
     var hapticController: HapticController? = null
     var onKeyActionListener: ((KeyAction) -> Unit)? = null
     var onVisualStateListener: ((ActiveKeyVisualState, RectF?) -> Unit)? = null
+    var popupTopHeadroomPxProvider: (() -> Float)? = null
     var previewOnly: Boolean = false
 
     private var layout: KeyboardLayout? = null
     private var visualState: ActiveKeyVisualState = ActiveKeyVisualState()
+    private var isPopupBlurApplied: Boolean = false
 
     private val handler = Handler(Looper.getMainLooper())
     private var longPressRunnable: Runnable? = null
@@ -105,6 +115,7 @@ class KeyboardView @JvmOverloads constructor(
 
             override fun onVisualStateChanged(state: ActiveKeyVisualState) {
                 visualState = state
+                syncPopupBlurEffect(state.isFloatingPopupActive)
                 val pressedRect = state.pressedKey?.let { computeKeyRectCopy(it) }
                 onVisualStateListener?.invoke(state, pressedRect)
                 invalidate()
@@ -154,7 +165,8 @@ class KeyboardView @JvmOverloads constructor(
         },
         flickThresholdPxProvider = { 24f * density },
         popupCellWidthPxProvider = { 44f * density },
-        popupBoundsProvider = { key, count -> computePopupHorizontalBounds(key, count) }
+        popupBoundsProvider = { key, count -> computePopupHorizontalBounds(key, count) },
+        crossPopupGeometryProvider = { key -> computeCrossPopupGeometry(key) }
     )
 
     fun setKeyboardLayout(newLayout: KeyboardLayout) {
@@ -170,10 +182,52 @@ class KeyboardView @JvmOverloads constructor(
 
     fun setPreviewVisualState(state: ActiveKeyVisualState) {
         visualState = state
+        syncPopupBlurEffect(state.isFloatingPopupActive)
         invalidate()
     }
 
+    private fun syncPopupBlurEffect(active: Boolean) {
+        if (isPopupBlurApplied == active) return
+        isPopupBlurApplied = active
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            setRenderEffect(
+                if (active) {
+                    val radius = 4.5f * density
+                    RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
+                } else {
+                    null
+                }
+            )
+        }
+    }
+
     fun computeKeyRectForPreview(key: KeySpec): RectF = computeKeyRectCopy(key)
+
+    fun computeCrossPopupGeometry(key: KeySpec, topHeadroomPx: Float? = null): CrossPopupGeometry? {
+        if (key.popupLayoutMode != PopupLayoutMode.CROSS_2D) return null
+        val spec = key.crossPopup ?: return null
+        if (spec.isEmpty || width <= 0 || height <= 0) return null
+
+        val keyRectCopy = computeKeyRectCopy(key)
+        val anchor = PopupRect(keyRectCopy.left, keyRectCopy.top, keyRectCopy.right, keyRectCopy.bottom)
+        val headroom = (topHeadroomPx ?: popupTopHeadroomPxProvider?.invoke() ?: (CandidateBarView.BAR_HEIGHT_DP * density))
+            .coerceAtLeast(0f)
+        val usableBounds = PopupRect(
+            left = 0f,
+            top = -headroom,
+            right = width.toFloat(),
+            bottom = height.toFloat()
+        )
+        val metrics = CrossPopupMetrics.fromDensity(density)
+        popupMeasurePaint.textSize = 15.5f * density
+        return CrossPopupLayoutSolver.solve(
+            spec = spec,
+            anchorRect = anchor,
+            usableBounds = usableBounds,
+            metrics = metrics,
+            labelWidthProvider = { label -> popupMeasurePaint.measureText(label) }
+        )
+    }
 
     fun computePopupHorizontalBounds(key: KeySpec, optionCount: Int): Pair<Float, Float> {
         val count = optionCount.coerceAtLeast(1)
@@ -323,6 +377,21 @@ class KeyboardView @JvmOverloads constructor(
             keyRect.set(cx - half, cy - half, cx + half, cy + half)
             canvas.drawRoundRect(keyRect, r, r, fillPaint)
             canvas.drawRoundRect(keyRect, r, r, strokePaint)
+        }
+
+        // Dim the keyboard surface while a floating long-press popup is active (paired with
+        // GPU RenderEffect blur on API 31+); the crisp anchor preview key and floating arms
+        // are rendered unblurred on top in KeyPopupOverlayView.
+        if (visualState.isFloatingPopupActive) {
+            val hasBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            val scrimAlpha = when {
+                pal.isDark && hasBlur -> 0x58
+                pal.isDark -> 0x66
+                hasBlur -> 0x3C
+                else -> 0x46
+            }
+            fillPaint.color = ThemeColorUtils.withAlpha(Color.BLACK, scrimAlpha)
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fillPaint)
         }
     }
 
