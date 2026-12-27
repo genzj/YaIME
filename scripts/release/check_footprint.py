@@ -48,24 +48,6 @@ REQUIRED_RIME_BUILD_ARTIFACTS = (
     "build/yaime_luanxu17.schema.yaml",
 )
 
-# Historical on-device reference measured in PR #32 on yaime_api35 AVD
-PR32_DEVICE_REFERENCE = {
-    "pr": "#32 (perf/reduce-rime-disk-usage)",
-    "device": "yaime_api35 (Android 15 x86_64)",
-    "universal_apk_mib": 26.94,
-    "data_app_dir_mib": 28.63,
-    "rime_shared_post_prune_mib": 1.31,
-    "rime_user_build_mib": 32.16,
-    "rime_ice_table_bin_mib": 27.73,
-    "data_data_dir_mib": 33.88,
-    "total_on_flash_mib": 62.52,
-    "note": (
-        "On-device total includes ~1.69 MiB ART oat/odex + ~0.41 MiB empty userdb/prefs "
-        "and 4 KiB ext4 block rounding; host verification measures the deterministic "
-        "APK + post-deploy rime/shared (post-prune) + rime/user bytes."
-    ),
-}
-
 
 def fmt_mib(num_bytes: int) -> str:
     return f"{num_bytes / MIB:.2f} MiB"
@@ -472,7 +454,6 @@ def update_baseline_file(
         }
 
     flash_section: dict[str, Any] = dict(existing.get("flash_usage", {}))
-    flash_section["pr32_device_reference"] = PR32_DEVICE_REFERENCE
 
     if include_flash:
         universal_apk = apks.get("universal_apk")
@@ -842,12 +823,23 @@ def verify_flash_usage(
     top_growing_files = [r for r in file_deltas if r[3] > 0][:15]
     top_shrinking_files = sorted([r for r in file_deltas if r[3] < 0], key=lambda r: r[3])[:5]
 
-    pr32 = baseline.get("flash_usage", {}).get("pr32_device_reference", PR32_DEVICE_REFERENCE)
+    device_ref = baseline.get("flash_usage", {}).get("device_reference")
     pre_prune_base = int(flash_base.get("rime_shared_pre_prune_bytes", 0))
     pre_prune_delta = fm.rime_shared_pre_prune_bytes - pre_prune_base
 
     status_word = "PASS" if passed else "FAIL (EXCEEDS +10.00 MiB LIMIT)"
     headroom = max_delta - total_delta
+
+    info_parts = [
+        f"4 KiB block-aligned estimate = {fmt_mib(fm.estimated_block_aligned_total_bytes)}",
+        f"First-launch pre-prune rime/shared peak = {fmt_mib(fm.rime_shared_pre_prune_bytes)} "
+        f"({fmt_signed_mib(pre_prune_delta)})",
+    ]
+    if isinstance(device_ref, dict) and "total_on_flash_mib" in device_ref:
+        ref_dev = device_ref.get("device", "device")
+        info_parts.append(
+            f"On-device baseline reference ({ref_dev}) = {float(device_ref['total_on_flash_mib']):.2f} MiB"
+        )
 
     text_lines = [
         "=== YaIME Flash Disk Usage Verification ===",
@@ -856,10 +848,7 @@ def verify_flash_usage(
         f"Threshold: abort if flash delta > {fmt_mib(max_delta)} ({max_delta:,} B)",
         f"Result: {status_word} | Total: {fmt_mib(fm.total_bytes)} (delta {fmt_signed_mib(total_delta)}, "
         f"headroom {fmt_signed_mib(headroom)})",
-        f"Informational: 4 KiB block-aligned estimate = {fmt_mib(fm.estimated_block_aligned_total_bytes)} | "
-        f"First-launch pre-prune rime/shared peak = {fmt_mib(fm.rime_shared_pre_prune_bytes)} "
-        f"({fmt_signed_mib(pre_prune_delta)}) | "
-        f"PR #32 on-device reference ({pr32.get('device', 'yaime_api35')}) = {pr32.get('total_on_flash_mib', 62.52):.2f} MiB",
+        "Informational: " + " | ".join(info_parts),
         "",
         "Flash Usage Summary:",
         render_table(
@@ -912,6 +901,14 @@ def verify_flash_usage(
             render_table(["File", "Baseline", "Current", "Delta"], shrink_rows, {1, 2, 3}),
         ]
 
+    md_block_line = f"- **Estimated 4 KiB block-aligned flash:** `{fmt_mib(fm.estimated_block_aligned_total_bytes)}`"
+    if isinstance(device_ref, dict) and "total_on_flash_mib" in device_ref:
+        ref_dev = device_ref.get("device", "device")
+        md_block_line += (
+            f" (baseline on-device reference on `{ref_dev}`: "
+            f"`{float(device_ref['total_on_flash_mib']):.2f} MiB` including ART `oat/` + `userdb`)"
+        )
+
     md_lines = [
         "## YaIME Flash Disk Usage Verification",
         f"- **Status:** {'✅ PASS' if passed else '❌ FAIL — EXCEEDS LIMIT'}",
@@ -919,8 +916,7 @@ def verify_flash_usage(
         f"- **Baseline commit:** `{baseline.get('captured_at_commit', 'unknown')[:12]}` (`{baseline_path.name}`)",
         f"- **Total deterministic flash:** `{fmt_mib(fm.total_bytes)}` vs baseline `{fmt_mib(base_total)}` "
         f"(**`{fmt_signed_mib(total_delta)}`** / `{fmt_signed_bytes(total_delta)}`, limit `<= +{fmt_mib(max_delta)}`)",
-        f"- **Estimated 4 KiB block-aligned flash:** `{fmt_mib(fm.estimated_block_aligned_total_bytes)}` "
-        f"(PR #32 on-device reference on `{pr32.get('device', 'yaime_api35')}`: `{pr32.get('total_on_flash_mib', 62.52):.2f} MiB` including ART `oat/` + `userdb`)",
+        md_block_line,
         f"- **First-launch pre-prune peak (`rime/shared/`):** `{fmt_mib(fm.rime_shared_pre_prune_bytes)}` (`{fmt_signed_mib(pre_prune_delta)}`)",
         "",
         "### Major Flash Buckets",

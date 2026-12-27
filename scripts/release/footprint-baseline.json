@@ -152,8 +152,7 @@
     }
   },
   "flash_usage": {
-    "pr32_device_reference": {
-      "pr": "#32 (perf/reduce-rime-disk-usage)",
+    "device_reference": {
       "device": "yaime_api35 (Android 15 x86_64)",
       "universal_apk_mib": 26.94,
       "data_app_dir_mib": 28.63,
