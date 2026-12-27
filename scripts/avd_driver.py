@@ -196,9 +196,24 @@ class HarnessState:
     clipboard_pinned_count: int = 0
     clipboard_active_top: str = ""
     clipboard_pinned_top: str = ""
+    secondary_text: str = ""
+    secondary_sel_start: int = 0
+    secondary_sel_end: int = 0
+    focused_field: str = "primary"
+    last_submitted_text: str = ""
+    primary_rect: Optional[Tuple[int, int, int, int]] = None
+    secondary_rect: Optional[Tuple[int, int, int, int]] = None
+    submit_rect: Optional[Tuple[int, int, int, int]] = None
+    submit_clear_rect: Optional[Tuple[int, int, int, int]] = None
 
     @classmethod
     def from_json(cls, data: dict) -> "HarnessState":
+        def _rect(key: str) -> Optional[Tuple[int, int, int, int]]:
+            raw = data.get(key)
+            if isinstance(raw, list) and len(raw) == 4:
+                return (int(raw[0]), int(raw[1]), int(raw[2]), int(raw[3]))
+            return None
+
         return cls(
             mode=data.get("mode", "text"),
             text=data.get("text", ""),
@@ -226,6 +241,15 @@ class HarnessState:
             clipboard_pinned_count=int(data.get("clipboardPinnedCount", 0)),
             clipboard_active_top=data.get("clipboardActiveTop", ""),
             clipboard_pinned_top=data.get("clipboardPinnedTop", ""),
+            secondary_text=data.get("secondaryText", ""),
+            secondary_sel_start=int(data.get("secondarySelStart", 0)),
+            secondary_sel_end=int(data.get("secondarySelEnd", 0)),
+            focused_field=data.get("focusedField", "primary"),
+            last_submitted_text=data.get("lastSubmittedText", ""),
+            primary_rect=_rect("primaryRect"),
+            secondary_rect=_rect("secondaryRect"),
+            submit_rect=_rect("submitRect"),
+            submit_clear_rect=_rect("submitClearRect"),
         )
 
 
@@ -440,6 +464,40 @@ class AvdImeDriver:
         st = self._broadcast_json(f"{PKG}.debug.ACTION_CLEAR")
         time.sleep(0.2)
         return st
+
+    def set_text(self, text: str, cursor: Optional[int] = None, clear_secondary: bool = True) -> HarnessState:
+        args = [
+            "am", "broadcast",
+            "-a", f"{PKG}.debug.ACTION_SET_TEXT",
+            "-p", PKG,
+            "--es", "text", text,
+            "--ez", "clear_secondary", "true" if clear_secondary else "false",
+        ]
+        if cursor is not None:
+            args += ["--ei", "cursor", str(cursor)]
+        out = self.shell(*args)
+        time.sleep(0.25)
+        return self._parse_broadcast_state(out)
+
+    def query_char_pos(self, offset: int) -> Tuple[int, int]:
+        out = self.shell(
+            "am", "broadcast",
+            "-a", f"{PKG}.debug.ACTION_QUERY_CHAR_POS",
+            "-p", PKG,
+            "--ei", "offset", str(offset),
+        )
+        m = re.search(r'data="(\{.*\})"', out)
+        if not m:
+            raise RuntimeError(f"Could not parse char pos JSON from: {out!r}")
+        data = json.loads(m.group(1))
+        return int(data["x"]), int(data["y"])
+
+    def tap_rect_center(self, rect: Optional[Tuple[int, int, int, int]], pause_s: float = 0.25) -> None:
+        if rect is None:
+            raise RuntimeError("Target rect is None (view not visible or not laid out)")
+        cx = (rect[0] + rect[2]) // 2
+        cy = (rect[1] + rect[3]) // 2
+        self.tap(cx, cy, pause_s=pause_s)
 
     def query_state(self) -> HarnessState:
         return self._broadcast_json(f"{PKG}.debug.ACTION_QUERY_STATE")

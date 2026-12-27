@@ -16,9 +16,11 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.util.Log
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -40,6 +42,7 @@ import info.genzj.yaime.settings.HapticSettingsActivity
 import info.genzj.yaime.settings.HeightPreviewActivity
 import info.genzj.yaime.settings.ThemeSettingsActivity
 import info.genzj.yaime.theme.ThemeAppearanceMode
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -50,9 +53,14 @@ class ImeTestHarnessActivity : AppCompatActivity() {
 
     private lateinit var preferences: ImePreferences
     private lateinit var hudView: TextView
+    private lateinit var multiFocusActionsRow: LinearLayout
+    private lateinit var submitButton: Button
+    private lateinit var submitClearButton: Button
     private lateinit var editText: EditText
+    private lateinit var secondaryEditText: EditText
 
     private var currentMode: String = "text"
+    private var lastSubmittedText: String = ""
     private var imeVisible: Boolean = false
     private var imeInsetPx: Int = 0
     private var navBarInsetPx: Int = 0
@@ -68,10 +76,30 @@ class ImeTestHarnessActivity : AppCompatActivity() {
                 }
                 ACTION_CLEAR -> {
                     editText.setText("")
+                    secondaryEditText.setText("")
+                    lastSubmittedText = ""
                     editText.requestFocus()
                     showSoftKeyboard()
                     updateHud()
                     setResultData(buildStateJson().toString())
+                }
+                ACTION_SET_TEXT -> {
+                    val text = intent.getStringExtra("text") ?: ""
+                    val cursor = intent.getIntExtra("cursor", text.length).coerceIn(0, text.length)
+                    if (intent.getBooleanExtra("clear_secondary", true)) {
+                        secondaryEditText.setText("")
+                        lastSubmittedText = ""
+                    }
+                    editText.setText(text)
+                    editText.setSelection(cursor)
+                    editText.requestFocus()
+                    showSoftKeyboard()
+                    updateHud()
+                    setResultData(buildStateJson().toString())
+                }
+                ACTION_QUERY_CHAR_POS -> {
+                    val requestedOffset = intent.getIntExtra("offset", 0)
+                    setResultData(buildCharPosJson(requestedOffset).toString())
                 }
                 ACTION_SHOW_IME -> {
                     editText.requestFocus()
@@ -136,11 +164,61 @@ class ImeTestHarnessActivity : AppCompatActivity() {
             setBackgroundColor(0x14000000)
         }
 
+        submitButton = Button(this).apply {
+            text = "提交"
+            isAllCaps = false
+            setOnClickListener {
+                lastSubmittedText = editText.text?.toString().orEmpty()
+                updateHud()
+                Log.i(TAG, "submit=$lastSubmittedText state=${buildStateJson()}")
+            }
+        }
+        submitClearButton = Button(this).apply {
+            text = "提交并清空"
+            isAllCaps = false
+            setOnClickListener {
+                lastSubmittedText = editText.text?.toString().orEmpty()
+                editText.setText("")
+                updateHud()
+                Log.i(TAG, "submitClear=$lastSubmittedText state=${buildStateJson()}")
+            }
+        }
+        multiFocusActionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            visibility = View.GONE
+            addView(
+                submitButton,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(8)
+                }
+            )
+            addView(
+                submitClearButton,
+                LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            )
+        }
+
         editText = EditText(this).apply {
             hint = "YaIME E2E Test Input"
             textSize = 20f
             gravity = Gravity.TOP or Gravity.START
             minLines = 3
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) {
+                    updateHud()
+                    Log.i(TAG, "state=${buildStateJson()}")
+                }
+            })
+        }
+
+        secondaryEditText = EditText(this).apply {
+            hint = "Secondary Input"
+            textSize = 20f
+            gravity = Gravity.TOP or Gravity.START
+            minLines = 2
+            visibility = View.GONE
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -158,8 +236,20 @@ class ImeTestHarnessActivity : AppCompatActivity() {
             }
         )
         root.addView(
+            multiFocusActionsRow,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+        )
+        root.addView(
             editText,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        )
+        root.addView(
+            secondaryEditText,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                topMargin = dp(8)
+            }
         )
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -181,6 +271,8 @@ class ImeTestHarnessActivity : AppCompatActivity() {
         val filter = IntentFilter().apply {
             addAction(ACTION_QUERY_STATE)
             addAction(ACTION_CLEAR)
+            addAction(ACTION_SET_TEXT)
+            addAction(ACTION_QUERY_CHAR_POS)
             addAction(ACTION_SHOW_IME)
             addAction(ACTION_SET_PREF)
             addAction(ACTION_OPEN_HEIGHT_PREVIEW)
@@ -216,6 +308,10 @@ class ImeTestHarnessActivity : AppCompatActivity() {
         val clear = intent?.getBooleanExtra("clear", false) ?: false
         currentMode = mode
 
+        val isMultiFocus = mode == "multi_focus"
+        multiFocusActionsRow.visibility = if (isMultiFocus) View.VISIBLE else View.GONE
+        secondaryEditText.visibility = if (isMultiFocus) View.VISIBLE else View.GONE
+
         when (mode) {
             "number" -> {
                 editText.inputType = InputType.TYPE_CLASS_NUMBER
@@ -229,6 +325,12 @@ class ImeTestHarnessActivity : AppCompatActivity() {
                 editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                 editText.imeOptions = EditorInfo.IME_ACTION_SEARCH
             }
+            "multi_focus" -> {
+                editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                editText.imeOptions = EditorInfo.IME_ACTION_NONE
+                secondaryEditText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                secondaryEditText.imeOptions = EditorInfo.IME_ACTION_NONE
+            }
             else -> {
                 editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 editText.imeOptions = EditorInfo.IME_ACTION_NONE
@@ -237,6 +339,8 @@ class ImeTestHarnessActivity : AppCompatActivity() {
 
         if (clear) {
             editText.setText("")
+            secondaryEditText.setText("")
+            lastSubmittedText = ""
         }
         editText.requestFocus()
         showSoftKeyboard()
@@ -332,18 +436,76 @@ class ImeTestHarnessActivity : AppCompatActivity() {
         val navDp = (navBarInsetPx / dm.density).toInt()
         val txt = editText.text?.toString().orEmpty().replace("\n", "\\n")
         val s = preferences.current()
-        hudView.text = "mode=$currentMode | text=\"$txt\" | sel=[${editText.selectionStart}..${editText.selectionEnd}]\n" +
+        val baseHud = "mode=$currentMode | text=\"$txt\" | sel=[${editText.selectionStart}..${editText.selectionEnd}]\n" +
             "imeVisible=$imeVisible | imeInset=${imeInsetPx}px(${imeDp}dp) | nav=${navBarInsetPx}px(${navDp}dp) | cfgH=${s.keyboardHeightPortraitDp}dp | theme=${s.themeId}(${s.themeAppearanceMode.name})"
+        hudView.text = if (currentMode == "multi_focus") {
+            val secTxt = secondaryEditText.text?.toString().orEmpty().replace("\n", "\\n")
+            val subTxt = lastSubmittedText.replace("\n", "\\n")
+            "$baseHud\nsec=\"$secTxt\" | submitted=\"$subTxt\""
+        } else {
+            baseHud
+        }
+    }
+
+    private fun buildCharPosJson(requestedOffset: Int): JSONObject {
+        val textLen = editText.text?.length ?: 0
+        val clamped = requestedOffset.coerceIn(0, textLen)
+        val loc = IntArray(2)
+        editText.getLocationOnScreen(loc)
+        val layout = editText.layout
+        val x: Int
+        val y: Int
+        if (layout != null) {
+            val line = layout.getLineForOffset(clamped)
+            val horiz = layout.getPrimaryHorizontal(clamped)
+            val lineCenterY = (layout.getLineTop(line) + layout.getLineBottom(line)) / 2
+            x = (loc[0] + editText.totalPaddingLeft - editText.scrollX + horiz).toInt()
+            y = loc[1] + editText.totalPaddingTop - editText.scrollY + lineCenterY
+        } else {
+            x = loc[0] + editText.totalPaddingLeft + 4
+            y = loc[1] + editText.totalPaddingTop + 20
+        }
+        return JSONObject().apply {
+            put("x", x)
+            put("y", y)
+            put("offset", clamped)
+        }
+    }
+
+    private fun viewScreenRectArray(view: View): JSONArray? {
+        if (view.visibility != View.VISIBLE || view.width <= 0 || view.height <= 0) return null
+        val loc = IntArray(2)
+        view.getLocationOnScreen(loc)
+        return JSONArray().apply {
+            put(loc[0])
+            put(loc[1])
+            put(loc[0] + view.width)
+            put(loc[1] + view.height)
+        }
     }
 
     private fun buildStateJson(): JSONObject {
         val dm = resources.displayMetrics
         val s = preferences.current()
+        val focused = when {
+            editText.hasFocus() -> "primary"
+            secondaryEditText.hasFocus() -> "secondary"
+            else -> "none"
+        }
         return JSONObject().apply {
             put("mode", currentMode)
             put("text", editText.text?.toString().orEmpty())
             put("selStart", editText.selectionStart)
             put("selEnd", editText.selectionEnd)
+            put("secondaryText", secondaryEditText.text?.toString().orEmpty())
+            put("secondarySelStart", secondaryEditText.selectionStart)
+            put("secondarySelEnd", secondaryEditText.selectionEnd)
+            put("focusedField", focused)
+            put("lastSubmittedText", lastSubmittedText)
+            viewScreenRectArray(editText)?.let { put("primaryRect", it) }
+            viewScreenRectArray(secondaryEditText)?.let { put("secondaryRect", it) }
+            viewScreenRectArray(submitButton)?.let { put("submitRect", it) }
+            viewScreenRectArray(submitClearButton)?.let { put("submitClearRect", it) }
             put("imeVisible", imeVisible)
             put("imeInsetPx", imeInsetPx)
             put("navBarInsetPx", navBarInsetPx)
@@ -374,6 +536,8 @@ class ImeTestHarnessActivity : AppCompatActivity() {
         private const val TAG = "YAIME_HARNESS"
         const val ACTION_QUERY_STATE = "info.genzj.yaime.debug.ACTION_QUERY_STATE"
         const val ACTION_CLEAR = "info.genzj.yaime.debug.ACTION_CLEAR"
+        const val ACTION_SET_TEXT = "info.genzj.yaime.debug.ACTION_SET_TEXT"
+        const val ACTION_QUERY_CHAR_POS = "info.genzj.yaime.debug.ACTION_QUERY_CHAR_POS"
         const val ACTION_SHOW_IME = "info.genzj.yaime.debug.ACTION_SHOW_IME"
         const val ACTION_SET_PREF = "info.genzj.yaime.debug.ACTION_SET_PREF"
         const val ACTION_OPEN_HEIGHT_PREVIEW = "info.genzj.yaime.debug.ACTION_OPEN_HEIGHT_PREVIEW"

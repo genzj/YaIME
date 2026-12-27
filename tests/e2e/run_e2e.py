@@ -554,16 +554,24 @@ def sc_lx17_backspace_enter_space_switch(d: AvdImeDriver) -> None:
 
 
 def sc_pinyin_disambiguation(d: AvdImeDriver) -> None:
-    """Regression test for Bug #1 (Pinyin candidate selector UI for ambiguous combinations like MS+WZ, NR+NR)."""
+    """Regression test for Bug #1 (Pinyin candidate selector UI for ambiguous combinations like MS+WZ, NR+NR).
+    Under Issue #27 Route 2, host EditText previews the live top candidate while CandidateBarView
+    shows the real-pinyin disambiguation pills."""
     d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, height_portrait_dp=268)
     s = d.open_harness(mode="text", clear=True)
 
+    se_chars = ("色", "瑟", "涩", "塞", "啬", "穑")
+    me_chars = ("么", "嚒", "庅")
+
     # MS + WZ ('mw') -> pinyin candidates ['se', 'me'] (or ['me', 'se'] after userdb learning)
-    # Tapping second pill switches to the alternate reading and Space commits a matching character
+    # Tapping second pill switches the inline top-candidate preview and Space commits a matching character
     d.tap_keys("luanxu17_uniform", ["m", "w"], state=s)
     time.sleep(0.25)
     initial_mw = d.query_state().text
-    assert_true(initial_mw in ("se", "me"), f"Bug #1: MS+WZ composing text should be 'se' or 'me', got {initial_mw!r}")
+    assert_true(
+        initial_mw in se_chars or initial_mw in me_chars,
+        f"Bug #1 (Route 2): MS+WZ inline composing preview should be a se/me char, got {initial_mw!r}",
+    )
     d.checkpoint("pinyin_selector_mw")
 
     cl, ct, cr, cb = d.candidate_bar_bounds(s)
@@ -571,37 +579,49 @@ def sc_pinyin_disambiguation(d: AvdImeDriver) -> None:
     pill1_x = cl + int(82 * s.density)
     pill_y = ct + int(12 * s.density)
     d.tap(pill1_x, pill_y, pause_s=0.25)
-    expected_mw_reading = "me" if initial_mw == "se" else "se"
-    assert_eq(d.query_state().text, expected_mw_reading, f"Bug #1: Tapping pill 1 for MS+WZ should switch composing text to {expected_mw_reading!r}")
+    expected_mw_chars = me_chars if initial_mw in se_chars else se_chars
+    filtered_mw = d.query_state().text
+    assert_true(
+        filtered_mw in expected_mw_chars,
+        f"Bug #1 (Route 2): Tapping pill 1 for MS+WZ should switch inline preview to {expected_mw_chars}, got {filtered_mw!r}",
+    )
     d.checkpoint("pinyin_selector_mw_me_filtered")
 
     d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
     mw_committed = d.query_state().text
-    expected_mw_chars = ("么", "嚒", "庅") if expected_mw_reading == "me" else ("色", "瑟", "涩", "塞", "啬", "穑")
     assert_true(
         mw_committed in expected_mw_chars,
-        f"Bug #1: Selecting '{expected_mw_reading}' pinyin candidate for MS+WZ should commit one of {expected_mw_chars}, got {mw_committed!r}",
+        f"Bug #1: Selecting alternate pinyin pill for MS+WZ should commit one of {expected_mw_chars}, got {mw_committed!r}",
     )
+
+    ran_chars = ("然", "染", "燃", "冉", "髯")
+    nan_chars = ("难", "男", "南", "楠", "喃")
 
     # NR + NR ('nn') -> pinyin candidates ['ran', 'nan'] (or ['nan', 'ran']) -> tap second pill -> Space commits matching char
     d.clear_text()
     d.tap_keys("luanxu17_uniform", ["n", "n"], state=s)
     time.sleep(0.25)
     initial_nn = d.query_state().text
-    assert_true(initial_nn in ("ran", "nan"), f"Bug #1: NR+NR composing text should be 'ran' or 'nan', got {initial_nn!r}")
+    assert_true(
+        initial_nn in ran_chars or initial_nn in nan_chars,
+        f"Bug #1 (Route 2): NR+NR inline composing preview should be a ran/nan char, got {initial_nn!r}",
+    )
     d.checkpoint("pinyin_selector_nn")
 
     # Pill 0 ('ran'/'nan') is ~54dp wide, so pill 1 center sits around ~90dp
     d.tap(cl + int(90 * s.density), pill_y, pause_s=0.25)
-    expected_nn_reading = "nan" if initial_nn == "ran" else "ran"
-    assert_eq(d.query_state().text, expected_nn_reading, f"Bug #1: Tapping pill 1 for NR+NR should switch composing text to {expected_nn_reading!r}")
+    expected_nn_chars = nan_chars if initial_nn in ran_chars else ran_chars
+    filtered_nn = d.query_state().text
+    assert_true(
+        filtered_nn in expected_nn_chars,
+        f"Bug #1 (Route 2): Tapping pill 1 for NR+NR should switch inline preview to {expected_nn_chars}, got {filtered_nn!r}",
+    )
     d.checkpoint("pinyin_selector_nn_nan_filtered")
     d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
     st = d.query_state()
-    expected_nn_chars = ("难", "男", "南", "楠", "喃") if expected_nn_reading == "nan" else ("然", "染", "燃", "冉", "髯")
     assert_true(
         st.text in expected_nn_chars,
-        f"Bug #1: Selecting '{expected_nn_reading}' for NR+NR should commit one of {expected_nn_chars}, got {st.text!r}",
+        f"Bug #1: Selecting alternate pill for NR+NR should commit one of {expected_nn_chars}, got {st.text!r}",
     )
 
 
@@ -637,15 +657,18 @@ def sc_lx17_multichar_backspace_syllables(d: AvdImeDriver) -> None:
     assert_eq(d.query_state().text, "不好说", "Issue #1: bdhbsm + BackSpace + Space should commit '不好说'")
 
     # 3. Ambiguous multi-char + BackSpace: hlsj (hai/pai + shi) -> BackSpace -> hls
-    #    Must show only ['hai', 'pai'] pills (not 35 h*/p* pills) + trailing 'sh' hint; tapping pill 1 switches reading
+    #    Must show only ['hai', 'pai'] pills (not 35 h*/p* pills) + trailing 'sh' hint in CandidateBarView;
+    #    under Route 2, EditText shows the live top candidate and tapping pill 1 switches reading.
     d.clear_text()
     d.tap_keys("luanxu17_uniform", ["h", "l", "s", "j"], state=s)
     d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
     d.checkpoint("issue1_hls_after_bs")
+    hai_chars = ("还", "海", "孩", "害", "亥", "骇", "氦", "骸")
+    pai_chars = ("拍", "排", "派", "牌", "徘", "迫", "湃")
     before_pill_text = d.query_state().text
     assert_true(
-        before_pill_text in ("hai sh", "pai sh"),
-        f"Issue #1: hlsj + BackSpace composing text should be 'hai sh' or 'pai sh', got {before_pill_text!r}",
+        len(before_pill_text) >= 1 and (before_pill_text[0] in hai_chars or before_pill_text[0] in pai_chars),
+        f"Issue #1 (Route 2): hlsj + BackSpace inline preview should start with a hai/pai char, got {before_pill_text!r}",
     )
 
     pill_y = ct + int(12 * s.density)
@@ -653,9 +676,7 @@ def sc_lx17_multichar_backspace_syllables(d: AvdImeDriver) -> None:
     d.checkpoint("issue1_hls_alt_pill_filtered")
     d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
     st = d.query_state()
-    hai_chars = ("还", "海", "孩", "害", "亥", "骇", "氦", "骸")
-    pai_chars = ("拍", "排", "派", "牌", "徘", "迫", "湃")
-    expected_alt = pai_chars if before_pill_text.startswith("hai") else hai_chars
+    expected_alt = pai_chars if before_pill_text[0] in hai_chars else hai_chars
     assert_true(
         len(st.text) >= 1 and st.text[0] in expected_alt,
         f"Issue #1: Tapping alternate pill after hlsj+BackSpace (before={before_pill_text!r}) should commit alternate reading, got {st.text!r}",
@@ -664,12 +685,15 @@ def sc_lx17_multichar_backspace_syllables(d: AvdImeDriver) -> None:
 
 def sc_lx17_composing_ui_feedback(d: AvdImeDriver) -> None:
     """
-    Verifies Luanxu 17 composing UX improvements:
-    1. T Y Sh MS ('tysm') shows full decoded pinyin ('ting shuo') in EditText and pills + remaining 'shuo' in bar.
-    2. Backspace ('tysm' -> 'tys') gives immediate visual feedback ('ting shuo' -> 'ting sh') in both EditText and bar.
-    3. Tapping alternate pill ('teng') updates EditText to 'teng shuo' while keeping 'shuo' visible.
-    4. Selecting single char '听' from 'tysm' shows '听 shuo' (never raw '听sm' or unchanged '听说'),
-       and Backspace after partial selection cleanly reverts to 'ting shuo' (never '听sm').
+    Verifies Luanxu 17 composing UX under Issue #27 Route 2:
+    1. T Y Sh MS ('tysm') previews top candidate ('听说') inline in EditText while CandidateBarView
+       shows pills [ting][teng] | shuo.
+    2. Backspace ('tysm' -> 'tys' -> 'ty' -> 't' -> '') updates CandidateBarView immediately
+       (ting shuo -> ting [sh] -> ting -> t) and keeps EditText showing the live top candidate.
+    3. Tapping alternate pill ('teng') updates EditText inline preview to the 'teng' top candidate
+       and retains 'teng' across Backspace until the leading pair is deleted.
+    4. Selecting single char '听' from 'tysm' previews '听说' (confirmedPrefix '听' + top '说',
+       never raw '听sm'), while CandidateBarView shows '[听] shuo'; Backspace reverts cleanly.
     5. Unambiguous odd-length Backspace ('bdhbsm' -> 'bdhbs') and Dark mode visual contrast.
     """
     d.set_night_mode(False)
@@ -679,75 +703,88 @@ def sc_lx17_composing_ui_feedback(d: AvdImeDriver) -> None:
     pill_y = ct + int(12 * s.density)
     cand_y = ct + int(41 * s.density)
 
-    # 1. Type T Y Sh MS -> EditText shows 'ting shuo', top bar shows [ting][teng] | shuo
+    # 1. Type T Y Sh MS -> EditText previews '听说', top bar shows [ting][teng] | shuo
     d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s)
     time.sleep(0.25)
-    assert_eq(d.query_state().text, "ting shuo", "tysm composing EditText should show 'ting shuo'")
+    assert_eq(d.query_state().text, "听说", "Route 2: tysm composing EditText should preview '听说'")
     d.checkpoint("composing_tysm_light")
 
-    # 2. Backspace once -> 'tys' -> EditText immediately updates to 'ting sh', top bar shows [ting][teng] | [sh]
+    # 2. Backspace once -> 'tys' -> EditText keeps top completion '听说', top bar updates to [ting][teng] | [sh]
     d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "ting sh", "tysm + Backspace must show 'ting sh' for clear deletion feedback")
+    assert_eq(d.query_state().text, "听说", "Route 2 (Option B): tysm + Backspace previews top completion '听说'")
     d.checkpoint("composing_tys_after_bs_light")
 
-    # 3. Backspace again -> 'ty' -> 'ting'; Backspace again -> 't' -> 't'; Backspace -> ''
+    # 3. Backspace again -> 'ty' -> single ting/teng char; Backspace -> 't' -> single-key completion char; Backspace -> ''
     d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "ting", "tys + Backspace must show 'ting'")
+    ty_preview = d.query_state().text
+    assert_true(len(ty_preview) >= 1 and not ty_preview.isascii(), f"Route 2: ty should preview Hanzi candidate, got {ty_preview!r}")
     d.checkpoint("composing_ty_after_2bs_light")
 
     d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "t", "ty + Backspace must show 't'")
+    t_preview = d.query_state().text
+    assert_true(len(t_preview) >= 1 and not t_preview.isascii(), f"Route 2 (Option B): single 't' should preview Hanzi candidate, got {t_preview!r}")
     d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
     assert_eq(d.query_state().text, "", "t + Backspace must clear composing text")
 
-    # 4. Type T Y Sh MS, tap 2nd pill ('teng') -> EditText becomes 'teng shuo' (keeps 'shuo'),
-    #    then Backspace -> EditText becomes 'teng sh' (retains 'teng' choice!),
-    #    then Backspace -> 'teng' (still retains 'teng'!), then Backspace -> 't' (clears choice).
+    # 4. Type T Y Sh MS, tap 2nd pill ('teng') -> EditText switches to 'teng' top candidate (not '听说'),
+    #    retains 'teng' across Backspace until deleting into first syllable.
     d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s)
     time.sleep(0.25)
     d.tap(cl + int(84 * s.density), pill_y, pause_s=0.25)
-    assert_eq(d.query_state().text, "teng shuo", "Selecting 'teng' pill on tysm should show 'teng shuo'")
+    teng_preview = d.query_state().text
+    assert_true(
+        len(teng_preview) >= 1 and teng_preview != "听说" and not teng_preview.isascii(),
+        f"Route 2: Selecting 'teng' pill on tysm should preview a 'teng' Hanzi candidate, got {teng_preview!r}",
+    )
     d.checkpoint("composing_tysm_teng_pill_light")
 
     d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "teng sh", "Backspace after selecting 'teng' on tysm must retain 'teng' ('teng sh')")
+    teng_tys_preview = d.query_state().text
+    assert_true(
+        len(teng_tys_preview) >= 1 and teng_tys_preview != "听说" and not teng_tys_preview.isascii(),
+        f"Route 2: Backspace after selecting 'teng' must retain 'teng' filter, got {teng_tys_preview!r}",
+    )
     d.checkpoint("composing_tys_teng_retained_after_bs_light")
 
     d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "teng", "Second Backspace after selecting 'teng' must retain 'teng'")
+    teng_ty_preview = d.query_state().text
+    assert_true(
+        len(teng_ty_preview) >= 1 and not teng_ty_preview.isascii(),
+        f"Route 2: Second Backspace after selecting 'teng' must still preview Hanzi, got {teng_ty_preview!r}",
+    )
 
     d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "t", "Deleting into first syllable must clear 'teng' filter to 't'")
+    assert_true(len(d.query_state().text) >= 1, "Deleting into first syllable keeps single-key candidate preview")
 
     # Clear composition via top-bar X button
     d.tap(cr - int(18 * s.density), pill_y, pause_s=0.25)
     assert_eq(d.query_state().text, "", "Clear button should clear composing text")
 
-    # 5. Type T Y Sh MS, tap single-char candidate '听' (cand #1) -> EditText becomes '听 shuo' (never '听sm')
+    # 5. Type T Y Sh MS, tap single-char candidate '听' (cand #1) -> EditText previews '听说' (never '听sm')
     d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s)
     time.sleep(0.25)
     d.tap(cl + int(85 * s.density), cand_y, pause_s=0.25)
-    assert_eq(d.query_state().text, "听 shuo", "Selecting single char '听' on tysm must show '听 shuo' (never '听sm')")
+    assert_eq(d.query_state().text, "听说", "Route 2: Selecting single char '听' on tysm must preview '听说' (never '听sm')")
     d.checkpoint("composing_tysm_select_ting_light")
 
-    # 6. Press Backspace right after selecting '听' -> cleanly reverts to 'ting shuo' (never '听sm')
+    # 6. Press Backspace right after selecting '听' -> cleanly reverts to full '听说' (never '听sm')
     d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "ting shuo", "Backspace after selecting '听' must revert cleanly to 'ting shuo' (never '听sm')")
+    assert_eq(d.query_state().text, "听说", "Route 2: Backspace after selecting '听' must revert cleanly (never '听sm')")
     d.checkpoint("composing_tysm_select_ting_bs_light")
 
     # 7. Select '听' again and press Space to commit '听说'
     d.tap(cl + int(85 * s.density), cand_y, pause_s=0.25)
-    assert_eq(d.query_state().text, "听 shuo", "Re-selecting '听' should show '听 shuo'")
+    assert_eq(d.query_state().text, "听说", "Re-selecting '听' should preview '听说'")
     d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
     assert_eq(d.query_state().text, "听说", "Space after selecting '听' should commit '听说'")
 
-    # 8. Unambiguous multi-syllable Backspace: bdhbsm -> bdhbs ('bu hao shuo' -> 'bu hao sh')
+    # 8. Unambiguous multi-syllable Backspace: bdhbsm -> bdhbs ('不好说' inline, 'bu hao [sh]' in bar)
     d.clear_text()
     d.tap_keys("luanxu17_uniform", ["b", "d", "h", "b", "s", "m"], state=s)
     time.sleep(0.25)
-    assert_eq(d.query_state().text, "bu hao shuo", "bdhbsm should show 'bu hao shuo'")
+    assert_eq(d.query_state().text, "不好说", "Route 2: bdhbsm should preview '不好说'")
     d.tap_key("luanxu17_uniform", "backspace", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "bu hao sh", "bdhbsm + Backspace should show 'bu hao sh'")
+    assert_eq(d.query_state().text, "不好说", "Route 2 (Option B): bdhbsm + Backspace should preview '不好说'")
     d.checkpoint("composing_bdhbs_light")
     d.tap(cr - int(18 * s.density), pill_y, pause_s=0.2)
 
@@ -759,16 +796,16 @@ def sc_lx17_composing_ui_feedback(d: AvdImeDriver) -> None:
 
     d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s_dark)
     time.sleep(0.25)
-    assert_eq(d.query_state().text, "ting shuo", "Dark mode tysm should show 'ting shuo'")
+    assert_eq(d.query_state().text, "听说", "Dark mode tysm should preview '听说'")
     d.checkpoint("composing_tysm_dark")
 
     d.tap_key("luanxu17_uniform", "backspace", state=s_dark, pause_s=0.25)
-    assert_eq(d.query_state().text, "ting sh", "Dark mode tysm + BS should show 'ting sh'")
+    assert_eq(d.query_state().text, "听说", "Dark mode tysm + BS should preview '听说'")
     d.checkpoint("composing_tys_dark")
 
     d.tap_key("luanxu17_uniform", "m", state=s_dark, pause_s=0.25)
     d.tap(cl_d + int(85 * s_dark.density), cand_y_d, pause_s=0.25)
-    assert_eq(d.query_state().text, "听 shuo", "Dark mode tysm -> select '听' should show '听 shuo'")
+    assert_eq(d.query_state().text, "听说", "Dark mode tysm -> select '听' should preview '听说'")
     d.checkpoint("composing_select_ting_dark")
     d.set_night_mode(False)
 
@@ -985,7 +1022,7 @@ def sc_candidate_drag_delete(d: AvdImeDriver) -> None:
     )
     assert_eq(
         d.query_state().text,
-        "ting shuo",
+        user_word,
         "Releasing candidate drag below drop zone must cancel without committing or clearing composition",
     )
 
@@ -2134,6 +2171,190 @@ def sc_cross_popup_2d(d: AvdImeDriver) -> None:
     d.set_night_mode(False)
 
 
+def sc_focus_cursor_autocommit(d: AvdImeDriver) -> None:
+    """
+    End-to-end verification for Issue #27 (Auto-commit on cursor & focus change):
+    - Route 2: inline top-candidate preview in EditText + real pinyin/pills in CandidateBarView
+    - Option B: single/odd Luanxu 17 keys ('d' -> '的', 'wxd' -> '我的') auto-commit top candidate
+    - Same-field cursor moves (start, middle, end) auto-commit cleanly and place cursor accurately
+    - Disambiguation pill & partial selection auto-commit without leaking pinyin/raw codes
+    - Cross-field focus switch (Primary -> Secondary EditText) commits Primary without polluting Secondary
+    - External Submit & Submit+Clear (restarting=true) read top candidate directly and clear RIME
+    - English T9 (shifted, NO trailing space), English 26-key QWERTY (literal rawInput), Emoji search isolation
+    """
+    d.set_night_mode(False)
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, english_mode="QWERTY_26", height_portrait_dp=268)
+    s = d.open_harness(mode="multi_focus", clear=True)
+    cl, ct, cr, cb = d.candidate_bar_bounds(s)
+    pill_y = ct + int(12 * s.density)
+    cand_y = ct + int(41 * s.density)
+
+    # 1. Same-field cursor move to START (offset 0) during Luanxu 17 composing:
+    #    Seed "甲乙", compose "ztgm" ("中国") -> tap before "甲" (pos 0) -> auto-commits "甲乙中国",
+    #    cursor lands at 0, candidate bar clears, next input inserts at pos 0.
+    d.set_text("甲乙", cursor=2)
+    d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s)
+    time.sleep(0.25)
+    assert_eq(d.query_state().text, "甲乙中国", "Issue #27: inline preview should show '甲乙中国'")
+    d.checkpoint("issue27_01_composing_before_cursor_move")
+
+    x0, y0 = d.query_char_pos(0)
+    d.tap(max(4, x0 - int(4 * s.density)), y0, pause_s=0.3)
+    st = d.query_state()
+    assert_eq(st.text, "甲乙中国", "Issue #27: moving cursor to start must auto-commit '中国'")
+    assert_eq(st.sel_start, 0, "Issue #27: cursor must land at offset 0")
+    d.checkpoint("issue27_02_after_cursor_move_start")
+
+    # Typing 'd' + Space at offset 0 inserts '的' right at the beginning
+    d.tap_key("luanxu17_uniform", "d", state=s, pause_s=0.2)
+    d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
+    st = d.query_state()
+    assert_eq(st.text, "的甲乙中国", "Issue #27: typing after cursor move to 0 must insert at position 0")
+
+    # 2. Same-field cursor move to MIDDLE & END when trailing text exists:
+    #    Seed "前后" with cursor at 1 -> compose "tysm" ("听说") -> tap after "后" (end, offset 4)
+    d.set_text("前后", cursor=1)
+    d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s)
+    time.sleep(0.25)
+    assert_eq(d.query_state().text, "前听说后", "Issue #27: mid-text composing should preview '前听说后'")
+    x_end, y_end = d.query_char_pos(4)
+    d.tap(x_end + int(10 * s.density), y_end, pause_s=0.3)
+    st = d.query_state()
+    assert_eq(st.text, "前听说后", "Issue #27: tapping after composing span must auto-commit '听说'")
+    assert_eq(st.sel_start, 4, "Issue #27: cursor must land at end offset 4")
+
+    # Tap inside composed text (offset 2, between 听 and 说) while composing again
+    d.set_text("前", cursor=1)
+    d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s)
+    time.sleep(0.25)
+    x_mid, y_mid = d.query_char_pos(2)
+    d.tap(x_mid, y_mid, pause_s=0.3)
+    st = d.query_state()
+    assert_eq(st.text, "前听说", "Issue #27: tapping inside composing span must keep '听说' committed")
+    assert_true(st.sel_start in (1, 2), f"Issue #27: cursor should move near tapped offset 2, got {st.sel_start}")
+
+    # 3. Option B: single key 'd' -> '的' and odd 3-key 'wxd' -> '我的' submitted directly via Submit button
+    s_mf = d.clear_text()
+    d.tap_key("luanxu17_uniform", "d", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "的", "Issue #27 Option B: single key 'd' must preview '的'")
+    d.checkpoint("issue27_03_option_b_single_key_d")
+    d.tap_rect_center(s_mf.submit_rect, pause_s=0.3)
+    assert_eq(d.query_state().last_submitted_text, "的", "Issue #27 Option B: Submit after 'd' must read '的'")
+
+    d.clear_text()
+    d.tap_keys("luanxu17_uniform", ["w", "x", "d"], state=s)
+    time.sleep(0.25)
+    assert_eq(d.query_state().text, "我的", "Issue #27 Option B: odd 3-key 'wxd' must preview '我的'")
+    d.tap_rect_center(s_mf.submit_rect, pause_s=0.3)
+    assert_eq(d.query_state().last_submitted_text, "我的", "Issue #27 Option B: Submit after 'wxd' must read '我的'")
+
+    # 4. Disambiguation pill + partial selection auto-commit on focus switch
+    d.clear_text()
+    d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s)
+    time.sleep(0.25)
+    d.tap(cl + int(84 * s.density), pill_y, pause_s=0.25)
+    teng_top = d.query_state().text
+    assert_true(
+        len(teng_top) >= 1 and teng_top != "听说" and not teng_top.isascii(),
+        f"Issue #27: 'teng' pill preview should be non-ASCII Hanzi, got {teng_top!r}",
+    )
+    d.tap_rect_center(s_mf.secondary_rect, pause_s=0.35)
+    st = d.query_state()
+    assert_eq(st.text, teng_top, "Issue #27: switching focus after 'teng' pill must auto-commit filtered top candidate")
+    assert_eq(st.focused_field, "secondary", "Issue #27: focus must move cleanly to secondary field")
+
+    # Partial selection: tysm -> select '听' -> switch focus to secondary -> Primary keeps confirmedPrefix+top (never '听sm')
+    d.clear_text()
+    d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s)
+    time.sleep(0.25)
+    d.tap(cl + int(85 * s.density), cand_y, pause_s=0.25)
+    partial_preview = d.query_state().text
+    assert_true(
+        len(partial_preview) == 2 and partial_preview.startswith("听") and not partial_preview.isascii(),
+        f"Issue #27: partial selection '听' on tysm should preview 2-char Hanzi starting with '听', got {partial_preview!r}",
+    )
+    d.tap_rect_center(s_mf.secondary_rect, pause_s=0.35)
+    assert_eq(
+        d.query_state().text,
+        partial_preview,
+        "Issue #27: focus switch after partial selection '听' must keep exact inline preview (never '听sm')",
+    )
+
+    # 5. Cross-field focus switch (Primary -> Secondary) + follow-up typing in Secondary
+    d.clear_text()
+    d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s)
+    time.sleep(0.25)
+    d.tap_rect_center(s_mf.secondary_rect, pause_s=0.35)
+    st = d.query_state()
+    assert_eq(st.text, "听说", "Issue #27: Primary EditText must auto-commit '听说' on focus switch")
+    assert_eq(st.secondary_text, "", "Issue #27: Secondary EditText must start empty without pollution")
+    assert_eq(st.focused_field, "secondary", "Issue #27: Secondary EditText must hold focus")
+    d.checkpoint("issue27_04_after_focus_switch")
+
+    d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s)
+    d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
+    st = d.query_state()
+    assert_eq(st.text, "听说", "Issue #27: Typing in Secondary must not modify Primary")
+    assert_eq(st.secondary_text, "中国", "Issue #27: Follow-up input must land cleanly in Secondary")
+
+    # 6. Submit & Clear (restarting=true chat-send flow)
+    d.clear_text()
+    d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s)
+    time.sleep(0.25)
+    d.tap_rect_center(s_mf.submit_clear_rect, pause_s=0.35)
+    st = d.query_state()
+    assert_eq(st.last_submitted_text, "中国", "Issue #27: Submit & Clear must synchronously capture '中国'")
+    assert_eq(st.text, "", "Issue #27: Submit & Clear must leave Primary empty without writing back stale text")
+    d.checkpoint("issue27_05_after_submit_clear")
+
+    # 7. English T9 (Shift + 43556 -> 'Hello', NO trailing space on focus switch)
+    d.set_pref(english_mode="T9_9")
+    d.clear_text()
+    d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.35)
+    d.tap_key("en_t9", "shift", state=s, pause_s=0.15)
+    d.tap_keys("en_t9", ["4", "3", "5", "5", "6"], state=s)
+    time.sleep(0.25)
+    assert_eq(d.query_state().text, "Hello", "Issue #27: English T9 shifted preview should be 'Hello' (no trailing space)")
+    d.checkpoint("issue27_06_en_t9_composing")
+    d.tap_rect_center(s_mf.secondary_rect, pause_s=0.35)
+    assert_eq(d.query_state().text, "Hello", "Issue #27: English T9 auto-commit must NOT append trailing space")
+
+    # 8. English 26-key QWERTY: literal rawInput 'hai' preserved (NOT expanded to 'hail')
+    d.set_pref(english_mode="QWERTY_26")
+    d.clear_text()
+    d.tap_keys("en_qwerty26", ["h", "a", "i"], state=s)
+    time.sleep(0.25)
+    d.tap_rect_center(s_mf.secondary_rect, pause_s=0.35)
+    assert_eq(d.query_state().text, "hai", "Issue #27: English 26-key QWERTY auto-commit must keep literal 'hai'")
+
+    # Switch back to Luanxu 17
+    d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.3)
+
+    # 9. Emoji inline search isolation: tapping Primary EditText during emoji search must not leak text
+    d.set_text("已有", cursor=2)
+    d.flick_key("luanxu17_uniform", "sym", direction="up", state=s)
+    time.sleep(0.3)
+    dl, dt, dr, db = d.keyboard_deck_bounds(s)
+    d.tap(int(dl + 38 * s.density), int(db - 62 * s.density), pause_s=0.35)
+    d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s)
+    time.sleep(0.25)
+    assert_eq(d.query_state().text, "已有", "Issue #27: Emoji search composing must not leak into host EditText")
+    x_e, y_e = d.query_char_pos(0)
+    d.tap(x_e, y_e, pause_s=0.3)
+    assert_eq(d.query_state().text, "已有", "Issue #27: Cursor tap during emoji search must not commit into host EditText")
+
+    # 10. Dark mode visual checkpoint
+    d.set_night_mode(True)
+    s_dark = d.open_harness(mode="multi_focus", clear=True)
+    d.tap_keys("luanxu17_uniform", ["t", "y", "s", "m"], state=s_dark)
+    time.sleep(0.25)
+    d.checkpoint("issue27_07_dark_composing")
+    d.tap_rect_center(s_dark.secondary_rect, pause_s=0.35)
+    assert_eq(d.query_state().text, "听说", "Issue #27 Dark: focus switch must auto-commit '听说'")
+    d.checkpoint("issue27_08_dark_after_switch")
+    d.set_night_mode(False)
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -2163,6 +2384,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "dismiss_button": sc_dismiss_button,
     "key_hint_alignment": sc_key_hint_alignment,
     "cross_popup_2d": sc_cross_popup_2d,
+    "focus_cursor_autocommit": sc_focus_cursor_autocommit,
 }
 
 

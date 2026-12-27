@@ -110,6 +110,7 @@ class YaImeService : InputMethodService() {
     private var selectedPinyinFilter: String? = null
     private var currentSelectorState: PinyinSelectorState =
         PinyinCandidateFilter.compute(RimeUiState(), null)
+    private val composingTracker = ComposingSessionTracker()
 
     override fun onCreate() {
         super.onCreate()
@@ -504,6 +505,65 @@ class YaImeService : InputMethodService() {
         return root
     }
 
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(attribute, restarting)
+        val plan = resolveCurrentAutoCommitPlan()
+        val hadActive = composingTracker.onStartInput(restarting)
+        if (!restarting) {
+            exitEmojiSearchMode(returnToEmojiTab = false)
+        }
+        if (!isEmojiSearchActive && (plan != null || hadActive)) {
+            finalizeActiveCompositionInBackground(plan, finishComposingSpan = false)
+        }
+    }
+
+    override fun onFinishInput() {
+        super.onFinishInput()
+        val plan = resolveCurrentAutoCommitPlan()
+        val hadActive = composingTracker.onFinishInput()
+        if (!isEmojiSearchActive && (plan != null || hadActive)) {
+            finalizeActiveCompositionInBackground(plan, finishComposingSpan = false)
+        }
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(
+            oldSelStart,
+            oldSelEnd,
+            newSelStart,
+            newSelEnd,
+            candidatesStart,
+            candidatesEnd
+        )
+        val action = composingTracker.onUpdateSelection(
+            oldSelStart = oldSelStart,
+            oldSelEnd = oldSelEnd,
+            newSelStart = newSelStart,
+            newSelEnd = newSelEnd,
+            candidatesStart = candidatesStart,
+            candidatesEnd = candidatesEnd,
+            isEmojiSearchActive = isEmojiSearchActive
+        )
+        when (action) {
+            SelectionUpdateAction.IGNORE -> Unit
+            SelectionUpdateAction.FINALIZE_WITH_FINISH_COMPOSING -> {
+                val plan = resolveCurrentAutoCommitPlan()
+                finalizeActiveCompositionInBackground(plan, finishComposingSpan = true)
+            }
+            SelectionUpdateAction.FINALIZE_RIME_ONLY -> {
+                val plan = resolveCurrentAutoCommitPlan()
+                finalizeActiveCompositionInBackground(plan, finishComposingSpan = false)
+            }
+        }
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         hapticController.applySettings(preferences.current())
@@ -525,18 +585,31 @@ class YaImeService : InputMethodService() {
         }
 
         if (!isEmojiSearchActive) {
-            configureForEditor(info, restarting)
+            val plan = resolveCurrentAutoCommitPlan()
             selectedPinyinFilter = null
-            serviceScope.launch { rimeEngine.clearComposition() }
+            if (plan != null || composingTracker.isComposingActive) {
+                composingTracker.onComposingClearedByIme()
+                finalizeActiveCompositionInBackground(plan, finishComposingSpan = false)
+            }
+            configureForEditor(info, restarting)
         }
         refreshEmojiPanelData()
         refreshClipboardPanelData()
         refreshKeyboardLayout()
         renderQuickPasteBar()
+        mainColumn?.let { ViewCompat.requestApplyInsets(it) }
+    }
+
+    override fun onWindowShown() {
+        super.onWindowShown()
+        mainColumn?.let { ViewCompat.requestApplyInsets(it) }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        val wasEmojiSearch = isEmojiSearchActive
+        val plan = resolveCurrentAutoCommitPlan()
+        val hadActive = composingTracker.onFinishInputView()
         exitEmojiSearchMode(returnToEmojiTab = false)
         popupOverlay?.clear()
         candidateBar?.cancelActiveCandidateDrag()
@@ -548,7 +621,11 @@ class YaImeService : InputMethodService() {
         setInlineResizeMode(false)
         selectedPinyinFilter = null
         lastEditorSignature = null
-        serviceScope.launch { rimeEngine.clearComposition() }
+        if (!wasEmojiSearch && (plan != null || hadActive)) {
+            finalizeActiveCompositionInBackground(plan, finishComposingSpan = !finishingInput)
+        } else if (!wasEmojiSearch) {
+            serviceScope.launch { rimeEngine.clearComposition() }
+        }
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
@@ -748,8 +825,12 @@ class YaImeService : InputMethodService() {
 
         val isQwertyEn = isEnglishQwertyMode()
         val prevState = currentRimeState
+        val token = composingTracker.captureToken()
         serviceScope.launch {
             val result = rimeEngine.processKey(action.keyCode)
+            if (!isEmojiSearchActive && !composingTracker.isUninterruptedByExternalEvent(token)) {
+                return@launch
+            }
             selectedPinyinFilter = PinyinCandidateFilter.retainSelectionAcrossEdit(
                 previousState = prevState,
                 newState = result.uiState,
@@ -761,6 +842,7 @@ class YaImeService : InputMethodService() {
                 if (isEmojiSearchActive) {
                     appendEmojiSearchText(out)
                 } else {
+                    composingTracker.onComposingClearedByIme()
                     currentInputConnection?.commitText(out, 1)
                 }
                 committedNow = true
@@ -769,6 +851,7 @@ class YaImeService : InputMethodService() {
                 if (isEmojiSearchActive) {
                     appendEmojiSearchText(action.rawChar.toString())
                 } else {
+                    composingTracker.onComposingClearedByIme()
                     currentInputConnection?.commitText(action.rawChar.toString(), 1)
                 }
                 committedNow = true
@@ -784,8 +867,12 @@ class YaImeService : InputMethodService() {
     private fun handleBackspace() {
         if (currentRimeState.isComposing) {
             val prevState = currentRimeState
+            val token = composingTracker.captureToken()
             serviceScope.launch {
                 val result = rimeEngine.processKey(RimeEngine.KEY_BACKSPACE)
+                if (!isEmojiSearchActive && !composingTracker.isUninterruptedByExternalEvent(token)) {
+                    return@launch
+                }
                 selectedPinyinFilter = PinyinCandidateFilter.retainSelectionAcrossEdit(
                     previousState = prevState,
                     newState = result.uiState,
@@ -844,10 +931,13 @@ class YaImeService : InputMethodService() {
         if (currentRimeState.isComposing) {
             val state = currentRimeState
             if (isEnglishQwertyMode()) {
+                val token = composingTracker.captureToken()
                 serviceScope.launch {
                     val raw = state.rawInput
                     rimeEngine.clearComposition()
+                    if (!composingTracker.isUninterruptedByExternalEvent(token)) return@launch
                     if (raw.isNotEmpty()) {
+                        composingTracker.onComposingClearedByIme()
                         currentInputConnection?.commitText("$raw ", 1)
                     } else {
                         clearComposingSpan()
@@ -857,12 +947,15 @@ class YaImeService : InputMethodService() {
                 return
             }
             if (state.candidates.isEmpty()) {
+                val token = composingTracker.captureToken()
                 serviceScope.launch {
                     val raw = state.rawInput
                     rimeEngine.clearComposition()
+                    if (!composingTracker.isUninterruptedByExternalEvent(token)) return@launch
                     if (raw.isNotEmpty()) {
                         val out = applyEnglishCasingIfNeeded(raw)
                         val suffix = if (currentMode == InputMode.ENGLISH) " " else ""
+                        composingTracker.onComposingClearedByIme()
                         currentInputConnection?.commitText("$out$suffix", 1)
                         consumeSingleShift()
                     } else {
@@ -907,13 +1000,15 @@ class YaImeService : InputMethodService() {
         }
         if (currentRimeState.isComposing) {
             selectedPinyinFilter = null
+            val raw = currentRimeState.rawInput
+            val token = composingTracker.captureToken()
             serviceScope.launch {
-                val raw = currentRimeState.rawInput
                 rimeEngine.clearComposition()
+                if (!composingTracker.isUninterruptedByExternalEvent(token)) return@launch
                 if (raw.isNotEmpty()) {
                     // commitText atomically replaces any active composing span (no duplicate preview + raw)
-                    val out = if (isEnglishQwertyMode()) raw else raw
-                    currentInputConnection?.commitText(out, 1)
+                    composingTracker.onComposingClearedByIme()
+                    currentInputConnection?.commitText(raw, 1)
                     consumeSingleShift()
                 } else {
                     clearComposingSpan()
@@ -943,12 +1038,18 @@ class YaImeService : InputMethodService() {
         }
         lastShiftTapMs = if (shiftState == ShiftState.CAPS_LOCK) 0L else now
         refreshKeyboardLayout()
+        if (!isEmojiSearchActive && currentMode == InputMode.ENGLISH && !isEnglishQwertyMode() && currentRimeState.isComposing) {
+            syncInputConnectionComposing(currentRimeState, committedJustNow = false)
+        }
     }
 
     private fun handleToggleCapsLock() {
         shiftState = if (shiftState == ShiftState.CAPS_LOCK) ShiftState.LOWER else ShiftState.CAPS_LOCK
         lastShiftTapMs = 0L
         refreshKeyboardLayout()
+        if (!isEmojiSearchActive && currentMode == InputMode.ENGLISH && !isEnglishQwertyMode() && currentRimeState.isComposing) {
+            syncInputConnectionComposing(currentRimeState, committedJustNow = false)
+        }
     }
 
     private fun consumeSingleShift() {
@@ -1220,8 +1321,12 @@ class YaImeService : InputMethodService() {
         candidateDeleteOverlay?.dismissToastIfShowing()
         val isQwertyEn = isEnglishQwertyMode()
         selectedPinyinFilter = null
+        val token = composingTracker.captureToken()
         serviceScope.launch {
             val result = rimeEngine.selectCandidate(index)
+            if (!isEmojiSearchActive && !composingTracker.isUninterruptedByExternalEvent(token)) {
+                return@launch
+            }
             var committedNow = false
             if (!result.committedText.isNullOrEmpty()) {
                 val out = if (isQwertyEn) result.committedText else applyEnglishCasingIfNeeded(result.committedText)
@@ -1231,6 +1336,7 @@ class YaImeService : InputMethodService() {
                     val appendSpace = currentMode == InputMode.ENGLISH &&
                         !directCommitEnglish &&
                         out.lastOrNull()?.isLetter() == true
+                    composingTracker.onComposingClearedByIme()
                     currentInputConnection?.commitText(if (appendSpace) "$out " else out, 1)
                 }
                 committedNow = true
@@ -1244,8 +1350,12 @@ class YaImeService : InputMethodService() {
     }
 
     private fun deleteRimeCandidate(index: Int) {
+        val token = composingTracker.captureToken()
         serviceScope.launch {
             val result = rimeEngine.deleteCandidate(index)
+            if (!isEmojiSearchActive && !composingTracker.isUninterruptedByExternalEvent(token)) {
+                return@launch
+            }
             syncInputConnectionComposing(result.uiState, committedJustNow = false)
             if (!result.uiState.isComposing) {
                 setCandidateExpanded(false)
@@ -1264,26 +1374,64 @@ class YaImeService : InputMethodService() {
             return
         }
         val isQwertyEn = isEnglishQwertyMode()
+        val rawSnapshot = currentRimeState.rawInput
+        val filteredTarget = if (selectedPinyinFilter != null) {
+            currentSelectorState.filteredCandidates.firstOrNull()
+        } else {
+            null
+        }
+        val confirmedPrefixSnapshot = currentSelectorState.confirmedPrefix
+        val token = composingTracker.captureToken()
+        selectedPinyinFilter = null
         serviceScope.launch {
             if (isQwertyEn) {
-                val raw = currentRimeState.rawInput
                 rimeEngine.clearComposition()
-                if (raw.isNotEmpty()) {
+                if (!isEmojiSearchActive && !composingTracker.isUninterruptedByExternalEvent(token)) {
+                    return@launch
+                }
+                if (rawSnapshot.isNotEmpty()) {
                     if (isEmojiSearchActive) {
-                        appendEmojiSearchText(raw)
+                        appendEmojiSearchText(rawSnapshot)
                     } else {
-                        currentInputConnection?.commitText(raw, 1)
+                        composingTracker.onComposingClearedByIme()
+                        currentInputConnection?.commitText(rawSnapshot, 1)
                     }
+                } else if (!isEmojiSearchActive) {
+                    clearComposingSpan()
+                }
+            } else if (filteredTarget != null) {
+                val selResult = rimeEngine.selectCandidate(filteredTarget.originalIndex)
+                if (selResult.uiState.isComposing) {
+                    rimeEngine.clearComposition()
+                }
+                if (!isEmojiSearchActive && !composingTracker.isUninterruptedByExternalEvent(token)) {
+                    return@launch
+                }
+                val committed = selResult.committedText?.takeIf { it.isNotEmpty() }
+                    ?: (confirmedPrefixSnapshot + filteredTarget.candidate.text)
+                if (committed.isNotEmpty()) {
+                    val out = applyEnglishCasingIfNeeded(committed)
+                    if (isEmojiSearchActive) {
+                        appendEmojiSearchText(out)
+                    } else {
+                        composingTracker.onComposingClearedByIme()
+                        currentInputConnection?.commitText(out, 1)
+                    }
+                    consumeSingleShift()
                 } else if (!isEmojiSearchActive) {
                     clearComposingSpan()
                 }
             } else {
                 val committed = rimeEngine.commitCurrentComposition()
+                if (!isEmojiSearchActive && !composingTracker.isUninterruptedByExternalEvent(token)) {
+                    return@launch
+                }
                 if (!committed.isNullOrEmpty()) {
                     val out = applyEnglishCasingIfNeeded(committed)
                     if (isEmojiSearchActive) {
                         appendEmojiSearchText(out)
                     } else {
+                        composingTracker.onComposingClearedByIme()
                         currentInputConnection?.commitText(out, 1)
                     }
                     consumeSingleShift()
@@ -1298,8 +1446,12 @@ class YaImeService : InputMethodService() {
 
     private fun clearRimeComposition() {
         selectedPinyinFilter = null
+        val token = composingTracker.captureToken()
         serviceScope.launch {
             rimeEngine.clearComposition()
+            if (!isEmojiSearchActive && !composingTracker.isUninterruptedByExternalEvent(token)) {
+                return@launch
+            }
             if (!isEmojiSearchActive) {
                 clearComposingSpan()
             } else {
@@ -1310,9 +1462,48 @@ class YaImeService : InputMethodService() {
     }
 
     private fun clearComposingSpan() {
+        composingTracker.onComposingClearedByIme()
         val ic = currentInputConnection ?: return
         ic.setComposingText("", 1)
         ic.finishComposingText()
+    }
+
+    private fun resolveCurrentAutoCommitPlan(): AutoCommitPlan? {
+        return InlineComposingPreviewPolicy.resolveAutoCommitPlan(
+            state = currentRimeState,
+            selector = currentSelectorState,
+            currentMode = currentMode,
+            isEnglishQwerty = isEnglishQwertyMode(),
+            shiftState = shiftState,
+            isEmojiSearchActive = isEmojiSearchActive
+        )
+    }
+
+    private fun finalizeActiveCompositionInBackground(
+        plan: AutoCommitPlan?,
+        finishComposingSpan: Boolean
+    ) {
+        if (finishComposingSpan) {
+            currentInputConnection?.finishComposingText()
+        }
+        selectedPinyinFilter = null
+        setCandidateExpanded(false)
+        if (plan?.consumeSingleShift == true) {
+            consumeSingleShift()
+        }
+        val idleState = RimeUiState(
+            isReady = currentRimeState.isReady,
+            isDeploying = currentRimeState.isDeploying,
+            activeSchema = currentRimeState.activeSchema
+        )
+        currentRimeState = idleState
+        renderRimeUi(idleState)
+        serviceScope.launch {
+            rimeEngine.finalizeCompositionForAutoCommit(
+                candidateIndex = plan?.commitCandidateIndex,
+                commitToLearn = plan?.commitToLearn == true
+            )
+        }
     }
 
     private fun isEnglishQwertyMode(): Boolean {
@@ -1322,11 +1513,7 @@ class YaImeService : InputMethodService() {
 
     private fun applyEnglishCasingIfNeeded(text: String): String {
         if (currentMode != InputMode.ENGLISH) return text
-        return when (shiftState) {
-            ShiftState.LOWER -> text
-            ShiftState.SHIFTED -> text.replaceFirstChar { it.uppercaseChar() }
-            ShiftState.CAPS_LOCK -> text.uppercase()
-        }
+        return InlineComposingPreviewPolicy.applyEnglishCasing(text, shiftState)
     }
 
     private fun syncInputConnectionComposing(state: RimeUiState, committedJustNow: Boolean = false) {
@@ -1337,14 +1524,18 @@ class YaImeService : InputMethodService() {
         val ic = currentInputConnection ?: return
         if (state.isComposing) {
             val selector = PinyinCandidateFilter.compute(state, selectedPinyinFilter)
-            val preview = when {
-                isEnglishQwertyMode() -> state.rawInput
-                state.activeSchema == RimeSchema.LUANXU_17 -> {
-                    selector.composingText.ifEmpty { state.realPinyinHint.ifEmpty { state.rawInput } }
-                }
-                else -> state.commitPreview.ifEmpty { state.realPinyinHint.ifEmpty { state.rawInput } }
+            val preview = InlineComposingPreviewPolicy.resolveInlinePreview(
+                state = state,
+                selector = selector,
+                currentMode = currentMode,
+                isEnglishQwerty = isEnglishQwertyMode(),
+                shiftState = shiftState,
+                isEmojiSearchActive = false
+            )
+            if (preview != null) {
+                composingTracker.onComposingWrittenByIme()
+                ic.setComposingText(preview, 1)
             }
-            ic.setComposingText(preview, 1)
         } else if (!committedJustNow) {
             clearComposingSpan()
         }
