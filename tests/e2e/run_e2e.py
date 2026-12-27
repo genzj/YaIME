@@ -207,7 +207,7 @@ def sc_luanxu17_split(d: AvdImeDriver) -> None:
 
 
 def sc_english_modes(d: AvdImeDriver) -> None:
-    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26")
+    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", english_auto_cap=False)
     s = d.open_harness(mode="text", clear=True)
 
     # Toggle 中/En to enter English 26-key
@@ -233,7 +233,7 @@ def sc_english_modes(d: AvdImeDriver) -> None:
 
     # Toggle back to Luanxu 17
     d.tap_key("en_t9", "lang", state=s, pause_s=0.25)
-    d.set_pref(english_mode="QWERTY_26")
+    d.set_pref(english_mode="QWERTY_26", english_auto_cap=True)
 
 
 def sc_numpad_and_symbols(d: AvdImeDriver) -> None:
@@ -370,7 +370,7 @@ def sc_uri_pinyin_switch(d: AvdImeDriver) -> None:
 
 def sc_en_enter_backspace_space(d: AvdImeDriver) -> None:
     """Regression tests for Bugs #2, #3, and #9 (English Enter, Backspace, and out-of-dict Space)."""
-    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", height_portrait_dp=268)
+    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", english_auto_cap=False, height_portrait_dp=268)
     s = d.open_harness(mode="text", clear=True)
     # Switch to English 26-key
     d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
@@ -406,11 +406,12 @@ def sc_en_enter_backspace_space(d: AvdImeDriver) -> None:
 
     # Switch back to Luanxu 17
     d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.25)
+    d.set_pref(english_auto_cap=True)
 
 
 def sc_en_oov_candidate_tap(d: AvdImeDriver) -> None:
     """Verify out-of-dict and capitalized English words appear in the candidate strip and commit on tap."""
-    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", height_portrait_dp=268)
+    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", english_auto_cap=False, height_portrait_dp=268)
     s = d.open_harness(mode="text", clear=True)
     d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
 
@@ -451,11 +452,12 @@ def sc_en_oov_candidate_tap(d: AvdImeDriver) -> None:
 
     # Switch back to Luanxu 17
     d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.25)
+    d.set_pref(english_auto_cap=True)
 
 
 def sc_en_shift_capslock_led(d: AvdImeDriver) -> None:
     """Regression test for Bug #4 (Shift single-cap, double-tap CapsLock, long-press CapsLock, LED)."""
-    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", height_portrait_dp=268)
+    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", english_auto_cap=False, height_portrait_dp=268)
     s = d.open_harness(mode="text", clear=True)
     d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
 
@@ -488,6 +490,7 @@ def sc_en_shift_capslock_led(d: AvdImeDriver) -> None:
     # Exit CapsLock & return to Luanxu 17
     d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.15)
     d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.25)
+    d.set_pref(english_auto_cap=True)
 
 
 def sc_lx17_longpress_26_letters(d: AvdImeDriver) -> None:
@@ -2183,7 +2186,7 @@ def sc_focus_cursor_autocommit(d: AvdImeDriver) -> None:
     - English T9 (shifted, NO trailing space), English 26-key QWERTY (literal rawInput), Emoji search isolation
     """
     d.set_night_mode(False)
-    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, english_mode="QWERTY_26", height_portrait_dp=268)
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, english_mode="QWERTY_26", english_auto_cap=False, height_portrait_dp=268)
     s = d.open_harness(mode="multi_focus", clear=True)
     cl, ct, cr, cb = d.candidate_bar_bounds(s)
     pill_y = ct + int(12 * s.density)
@@ -2353,6 +2356,7 @@ def sc_focus_cursor_autocommit(d: AvdImeDriver) -> None:
     assert_eq(d.query_state().text, "听说", "Issue #27 Dark: focus switch must auto-commit '听说'")
     d.checkpoint("issue27_08_dark_after_switch")
     d.set_night_mode(False)
+    d.set_pref(english_auto_cap=True)
 
 
 def sc_rime_redeploy(d: AvdImeDriver) -> None:
@@ -2419,7 +2423,7 @@ def sc_rime_redeploy(d: AvdImeDriver) -> None:
 
 def sc_en_auto_space_punct(d: AvdImeDriver) -> None:
     """Regression test for Issue #26 (English auto-space retraction on punctuation)."""
-    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", height_portrait_dp=268)
+    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", english_auto_cap=False, height_portrait_dp=268)
     s = d.open_harness(mode="text", clear=True)
     d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
 
@@ -2574,7 +2578,94 @@ def sc_en_auto_space_punct(d: AvdImeDriver) -> None:
 
     # Restore default modes
     d.tap_key("en_t9", "lang", state=s, pause_s=0.25)
-    d.set_pref(english_mode="QWERTY_26")
+    d.set_pref(english_mode="QWERTY_26", english_auto_cap=True)
+
+
+def sc_en_auto_capitalize(d: AvdImeDriver) -> None:
+    """Regression test for Issue #29 (English sentence-start auto-capitalization + Settings toggle)."""
+    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", english_auto_cap=True, height_portrait_dp=268)
+    s = d.open_harness(mode="text", clear=True)
+    d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
+
+    # 1. Fresh empty field auto-shifts QWERTY -> 'Hello world '
+    d.checkpoint("issue29_01_qwerty_autoshift_on")
+    d.tap_keys("en_qwerty26", ["h", "e", "l", "l", "o"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    d.tap_keys("en_qwerty26", ["w", "o", "r", "l", "d"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "Hello world ", "Issue #29: Empty field should capitalize first word only")
+
+    # 2. Chained with Issue #26: '.' retracts space and commits '. ' -> auto-shifts next sentence
+    d.tap_key("en_qwerty26", "period", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "Hello world. ", "Issue #29+#26: '.' should produce 'Hello world. '")
+    d.tap_keys("en_qwerty26", ["n", "e", "x", "t"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "Hello world. Next ", "Issue #29: Word after '. ' must auto-capitalize")
+    d.checkpoint("issue29_02_after_period_space")
+
+    # 3. Single Shift tap cancels auto-cap to LOWER without triggering CapsLock
+    d.clear_text()
+    time.sleep(0.2)
+    d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.1)
+    d.tap_keys("en_qwerty26", ["h", "i"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hi ", "Issue #29: Tapping Shift must cancel auto-cap without entering CapsLock")
+
+    # 4. Backspacing back to empty re-enables auto-cap
+    d.clear_text()
+    time.sleep(0.2)
+    d.tap_key("en_qwerty26", "a", state=s)
+    d.tap_key("en_qwerty26", "backspace", state=s, pause_s=0.2)
+    d.tap_keys("en_qwerty26", ["h", "i"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "Hi ", "Issue #29: Backspacing to empty must re-enable auto-cap")
+
+    # 5. Newline triggers auto-cap for next line (first Enter commits 'One', second inserts '\n')
+    d.clear_text()
+    time.sleep(0.2)
+    d.tap_keys("en_qwerty26", ["o", "n", "e"], state=s)
+    d.tap_key("en_qwerty26", "enter", state=s, pause_s=0.2)
+    d.tap_key("en_qwerty26", "enter", state=s, pause_s=0.25)
+    d.tap_keys("en_qwerty26", ["t", "w", "o"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "One\nTwo ", "Issue #29: Word after newline must auto-capitalize")
+
+    # 6. T9 English auto-capitalizes at sentence start and after '. '
+    d.set_pref(english_mode="T9_9")
+    d.clear_text()
+    time.sleep(0.3)
+    d.tap_keys("en_t9", ["4", "3", "5", "5", "6"], state=s)
+    d.tap_key("en_t9", "p1", state=s, pause_s=0.25)  # '.' -> 'Hello. '
+    d.tap_keys("en_t9", ["4", "3", "5", "5", "6"], state=s)
+    d.tap_key("en_t9", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "Hello. Hello ", "Issue #29: T9 must auto-capitalize at start and after '. '")
+    d.checkpoint("issue29_03_t9_autocap")
+
+    # 7. URI mode must NOT auto-capitalize
+    s_uri = d.open_harness(mode="uri", clear=True)
+    d.tap_keys("en_qwerty26", ["a", "b"], state=s_uri)
+    time.sleep(0.2)
+    assert_eq(d.query_state().text, "ab", "Issue #29: URI field must not auto-capitalize")
+
+    # 8. Settings switch OFF disables auto-cap completely
+    d.set_pref(english_mode="QWERTY_26", english_auto_cap=False)
+    s_off = d.open_harness(mode="text", clear=True)
+    d.tap_keys("en_qwerty26", ["h", "i"], state=s_off)
+    d.tap_key("en_qwerty26", "space", state=s_off, pause_s=0.25)
+    assert_eq(d.query_state().text, "hi ", "Issue #29: Disabling auto-cap switch must keep input lowercase")
+
+    # 9. Verify Settings UI renders the toggle cleanly
+    d.open_settings()
+    time.sleep(0.6)
+    d.shell("input", "swipe", "540", "1800", "540", "900", "250")
+    time.sleep(0.4)
+    d.checkpoint("issue29_04_settings_toggle")
+    d.press_back(pause_s=0.4)
+
+    # Restore defaults & Chinese mode
+    d.set_pref(english_mode="QWERTY_26", english_auto_cap=True)
+    s_end = d.open_harness(mode="text", clear=True)
+    d.tap_key("en_qwerty26", "lang", state=s_end, pause_s=0.25)
 
 
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
@@ -2609,6 +2700,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "focus_cursor_autocommit": sc_focus_cursor_autocommit,
     "rime_redeploy": sc_rime_redeploy,
     "en_auto_space_punct": sc_en_auto_space_punct,
+    "en_auto_capitalize": sc_en_auto_capitalize,
 }
 
 

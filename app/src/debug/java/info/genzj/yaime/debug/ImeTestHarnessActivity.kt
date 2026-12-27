@@ -361,6 +361,9 @@ class ImeTestHarnessActivity : AppCompatActivity() {
                 preferences.setEnglishMode(it)
             }
         }
+        if (intent.hasExtra("english_auto_cap")) {
+            preferences.setEnglishAutoCapitalize(intent.getBooleanExtra("english_auto_cap", true))
+        }
         if (intent.hasExtra("height_portrait_dp")) {
             preferences.setKeyboardHeightDp(
                 intent.getIntExtra("height_portrait_dp", ImePreferences.DEFAULT_HEIGHT_PORTRAIT_DP),
@@ -516,6 +519,7 @@ class ImeTestHarnessActivity : AppCompatActivity() {
             put("gridStyle", s.luanxu17GridStyle.name)
             put("finalsHint", s.showLuanxuFinalsHint)
             put("englishMode", s.englishMode.name)
+            put("englishAutoCap", s.englishAutoCapitalize)
             put("heightPortraitDp", s.keyboardHeightPortraitDp)
             put("themeId", s.themeId)
             put("themeAppearanceMode", s.themeAppearanceMode.name)

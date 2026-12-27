@@ -95,6 +95,10 @@ class YaImeService : InputMethodService() {
     private var currentMode: InputMode = InputMode.LUANXU_17
     private var previousMainMode: InputMode = InputMode.LUANXU_17
     private var shiftState: ShiftState = ShiftState.LOWER
+    private var isAutoShifted: Boolean = false
+    private var autoCapSuppressed: Boolean = false
+    private var autoCapSuppressedCursor: Int = -1
+    private var currentCursorPos: Int = -1
     private var lastShiftTapMs: Long = 0L
     private var directCommitEnglish: Boolean = false
     private var wasAutoSwitchedForEditor: Boolean = false
@@ -510,6 +514,9 @@ class YaImeService : InputMethodService() {
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         autoSpaceTracker.onSessionBoundary()
+        clearAutoCapSuppression()
+        currentCursorPos = -1
+        isAutoShifted = false
         val plan = resolveCurrentAutoCommitPlan()
         val hadActive = composingTracker.onStartInput(restarting)
         if (!restarting) {
@@ -523,6 +530,9 @@ class YaImeService : InputMethodService() {
     override fun onFinishInput() {
         super.onFinishInput()
         autoSpaceTracker.onSessionBoundary()
+        clearAutoCapSuppression()
+        currentCursorPos = -1
+        isAutoShifted = false
         val plan = resolveCurrentAutoCommitPlan()
         val hadActive = composingTracker.onFinishInput()
         if (!isEmojiSearchActive && (plan != null || hadActive)) {
@@ -554,6 +564,13 @@ class YaImeService : InputMethodService() {
             candidatesStart = candidatesStart,
             candidatesEnd = candidatesEnd
         )
+        val newCursor = if (newSelStart == newSelEnd) newSelStart else -1
+        if (newCursor != currentCursorPos) {
+            currentCursorPos = newCursor
+            if (autoCapSuppressed && autoCapSuppressedCursor >= 0 && currentCursorPos != autoCapSuppressedCursor) {
+                clearAutoCapSuppression()
+            }
+        }
         val action = composingTracker.onUpdateSelection(
             oldSelStart = oldSelStart,
             oldSelEnd = oldSelEnd,
@@ -574,6 +591,7 @@ class YaImeService : InputMethodService() {
                 finalizeActiveCompositionInBackground(plan, finishComposingSpan = false)
             }
         }
+        refreshAutoCapsIfNeeded()
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
@@ -607,6 +625,7 @@ class YaImeService : InputMethodService() {
         }
         refreshEmojiPanelData()
         refreshClipboardPanelData()
+        refreshAutoCapsIfNeeded()
         refreshKeyboardLayout()
         renderQuickPasteBar()
         mainColumn?.let { ViewCompat.requestApplyInsets(it) }
@@ -620,6 +639,9 @@ class YaImeService : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
         autoSpaceTracker.onSessionBoundary()
+        clearAutoCapSuppression()
+        currentCursorPos = -1
+        isAutoShifted = false
         val wasEmojiSearch = isEmojiSearchActive
         val plan = resolveCurrentAutoCommitPlan()
         val hadActive = composingTracker.onFinishInputView()
@@ -687,6 +709,8 @@ class YaImeService : InputMethodService() {
 
         if (!transition.isSameRestartingEditor) {
             shiftState = ShiftState.LOWER
+            isAutoShifted = false
+            clearAutoCapSuppression()
         }
 
         val targetMode = transition.targetMode
@@ -694,6 +718,7 @@ class YaImeService : InputMethodService() {
             switchToMode(targetMode, rememberAsMainMode = false)
         } else {
             syncRimeSchemaForCurrentMode()
+            refreshAutoCapsIfNeeded()
         }
     }
 
@@ -702,6 +727,7 @@ class YaImeService : InputMethodService() {
         applyThemePalette(settings)
         updateDeckHeight(currentConfiguredHeightDp(settings))
         syncRimeSchemaForCurrentMode()
+        refreshAutoCapsIfNeeded()
         refreshKeyboardLayout()
         if (currentMode == InputMode.CLIPBOARD) {
             refreshClipboardPanelData()
@@ -833,6 +859,9 @@ class YaImeService : InputMethodService() {
     }
 
     private fun handleRimeKey(action: KeyAction.RimeKey) {
+        if (!isEmojiSearchActive) {
+            clearAutoCapSuppression()
+        }
         if (EditorInputPolicy.shouldBypassRimeForKey(directCommitEnglish, currentMode, isEmojiSearchActive)) {
             autoSpaceTracker.reset()
             currentInputConnection?.commitText(action.rawChar.toString(), 1)
@@ -887,6 +916,7 @@ class YaImeService : InputMethodService() {
     private fun handleBackspace() {
         if (!isEmojiSearchActive) {
             autoSpaceTracker.reset()
+            clearAutoCapSuppression()
         }
         if (currentRimeState.isComposing) {
             val prevState = currentRimeState
@@ -904,6 +934,7 @@ class YaImeService : InputMethodService() {
                 syncInputConnectionComposing(result.uiState, committedJustNow = false)
                 if (!result.uiState.isComposing) {
                     setCandidateExpanded(false)
+                    refreshAutoCapsIfNeeded()
                 }
             }
             return
@@ -923,6 +954,7 @@ class YaImeService : InputMethodService() {
         } else {
             ic.deleteSurroundingText(1, 0)
         }
+        refreshAutoCapsIfNeeded()
     }
 
     private fun handleSpace() {
@@ -1005,12 +1037,15 @@ class YaImeService : InputMethodService() {
             return
         }
         autoSpaceTracker.reset()
+        clearAutoCapSuppression()
         currentInputConnection?.commitText(" ", 1)
+        refreshAutoCapsIfNeeded()
     }
 
     private fun handleEnter() {
         if (!isEmojiSearchActive) {
             autoSpaceTracker.reset()
+            clearAutoCapSuppression()
         }
         if (isEmojiSearchActive) {
             if (currentRimeState.isComposing) {
@@ -1069,10 +1104,27 @@ class YaImeService : InputMethodService() {
 
     private fun handleShift() {
         val now = SystemClock.uptimeMillis()
+        if (isAutoShifted && shiftState == ShiftState.SHIFTED) {
+            // Cancel auto-capitalization without accidentally escalating to CAPS_LOCK.
+            shiftState = ShiftState.LOWER
+            isAutoShifted = false
+            lastShiftTapMs = 0L
+            autoCapSuppressed = true
+            autoCapSuppressedCursor = currentCursorPos
+            refreshKeyboardLayout()
+            if (!isEmojiSearchActive && currentMode == InputMode.ENGLISH && !isEnglishQwertyMode() && currentRimeState.isComposing) {
+                syncInputConnectionComposing(currentRimeState, committedJustNow = false)
+            }
+            return
+        }
         shiftState = when (shiftState) {
             ShiftState.LOWER -> ShiftState.SHIFTED
             ShiftState.SHIFTED -> if (now - lastShiftTapMs <= 500L) ShiftState.CAPS_LOCK else ShiftState.LOWER
             ShiftState.CAPS_LOCK -> ShiftState.LOWER
+        }
+        isAutoShifted = false
+        if (shiftState == ShiftState.SHIFTED) {
+            clearAutoCapSuppression()
         }
         lastShiftTapMs = if (shiftState == ShiftState.CAPS_LOCK) 0L else now
         refreshKeyboardLayout()
@@ -1083,6 +1135,8 @@ class YaImeService : InputMethodService() {
 
     private fun handleToggleCapsLock() {
         shiftState = if (shiftState == ShiftState.CAPS_LOCK) ShiftState.LOWER else ShiftState.CAPS_LOCK
+        isAutoShifted = false
+        clearAutoCapSuppression()
         lastShiftTapMs = 0L
         refreshKeyboardLayout()
         if (!isEmojiSearchActive && currentMode == InputMode.ENGLISH && !isEnglishQwertyMode() && currentRimeState.isComposing) {
@@ -1093,7 +1147,64 @@ class YaImeService : InputMethodService() {
     private fun consumeSingleShift() {
         if (shiftState == ShiftState.SHIFTED) {
             shiftState = ShiftState.LOWER
+            isAutoShifted = false
             refreshKeyboardLayout()
+        }
+    }
+
+    private fun clearAutoCapSuppression() {
+        autoCapSuppressed = false
+        autoCapSuppressedCursor = -1
+    }
+
+    private fun refreshAutoCapsIfNeeded() {
+        val settings = preferences.current()
+        if (currentMode != InputMode.ENGLISH ||
+            directCommitEnglish ||
+            isEmojiSearchActive ||
+            !settings.englishAutoCapitalize
+        ) {
+            if (isAutoShifted) {
+                isAutoShifted = false
+                if (shiftState == ShiftState.SHIFTED) {
+                    shiftState = ShiftState.LOWER
+                    refreshKeyboardLayout()
+                }
+            }
+            return
+        }
+        if (currentRimeState.isComposing || shiftState == ShiftState.CAPS_LOCK) {
+            return
+        }
+        if (autoCapSuppressed && (autoCapSuppressedCursor < 0 || autoCapSuppressedCursor == currentCursorPos)) {
+            return
+        }
+        val textBefore = currentInputConnection?.getTextBeforeCursor(
+            EnglishAutoCapsPolicy.MAX_LOOKBACK,
+            0
+        )
+        val shouldCap = EnglishAutoCapsPolicy.shouldAutoCapitalize(
+            enabled = true,
+            currentMode = currentMode,
+            directCommitEnglish = directCommitEnglish,
+            isEmojiSearchActive = isEmojiSearchActive,
+            isComposing = currentRimeState.isComposing,
+            shiftState = shiftState,
+            textBeforeCursor = textBefore
+        )
+        if (shouldCap) {
+            if (shiftState == ShiftState.LOWER) {
+                shiftState = ShiftState.SHIFTED
+                isAutoShifted = true
+                lastShiftTapMs = 0L
+                refreshKeyboardLayout()
+            }
+        } else if (isAutoShifted) {
+            isAutoShifted = false
+            if (shiftState == ShiftState.SHIFTED) {
+                shiftState = ShiftState.LOWER
+                refreshKeyboardLayout()
+            }
         }
     }
 
@@ -1129,6 +1240,15 @@ class YaImeService : InputMethodService() {
         keyboardView?.visibility = if (showSymbols || showClipboard) View.GONE else View.VISIBLE
 
         syncRimeSchemaForCurrentMode()
+        clearAutoCapSuppression()
+        if (mode == InputMode.ENGLISH) {
+            refreshAutoCapsIfNeeded()
+        } else if (isAutoShifted) {
+            isAutoShifted = false
+            if (shiftState == ShiftState.SHIFTED) {
+                shiftState = ShiftState.LOWER
+            }
+        }
         refreshKeyboardLayout()
         renderQuickPasteBar()
     }
@@ -1463,11 +1583,13 @@ class YaImeService : InputMethodService() {
                 // Single atomic commitText avoids emitting an intermediate onUpdateSelection echo
                 // for `word` that would falsely disarm autoSpaceTracker before `directText` arrives.
                 currentInputConnection?.commitText(finalOut, 1)
+                clearAutoCapSuppression()
                 return true
             }
             autoSpaceTracker.reset()
             composingTracker.onComposingClearedByIme()
             currentInputConnection?.commitText(word, 1)
+            clearAutoCapSuppression()
             return false
         }
 
@@ -1514,6 +1636,10 @@ class YaImeService : InputMethodService() {
                 }
             }
             setCandidateExpanded(false)
+            if (directTextAppended) {
+                consumeSingleShift()
+                refreshAutoCapsIfNeeded()
+            }
             after(directTextAppended)
         }
     }
@@ -1569,6 +1695,7 @@ class YaImeService : InputMethodService() {
             autoSpaceTracker.reset()
             return
         }
+        clearAutoCapSuppression()
         val shouldRetract = autoSpaceTracker.isArmed &&
             EnglishPunctuationSpacingPolicy.shouldRetractAutoSpaceBefore(text)
         if (shouldRetract) {
@@ -1588,6 +1715,7 @@ class YaImeService : InputMethodService() {
             autoSpaceTracker.reset()
             ic.commitText(text, 1)
         }
+        refreshAutoCapsIfNeeded()
     }
 
     private fun finalizeActiveCompositionInBackground(
