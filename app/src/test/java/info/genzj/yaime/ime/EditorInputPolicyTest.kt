@@ -12,7 +12,7 @@ import org.junit.Test
 class EditorInputPolicyTest {
 
     @Test
-    fun urlAddressBarAutoSwitchesToDirectCommitEnglish() {
+    fun urlAddressBarStaysInMainModeWithoutDirectCommitEnglish() {
         val uriType = InputType.TYPE_CLASS_TEXT or
             InputType.TYPE_TEXT_VARIATION_URI or
             InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
@@ -28,11 +28,36 @@ class EditorInputPolicyTest {
             wasAutoSwitchedForEditor = false
         )
 
-        assertEquals(EditorInputPolicy.EditorKind.URI_OR_EMAIL, transition.kind)
+        assertEquals(EditorInputPolicy.EditorKind.URI, transition.kind)
+        assertFalse(transition.directCommitEnglish)
+        assertTrue(transition.kind.forceEnglishQwerty)
+        assertTrue(transition.kind.usesWebSymbolTab)
+        assertNull(transition.targetMode)
+        assertFalse(transition.wasAutoSwitchedForEditor)
+        assertFalse(transition.isSameRestartingEditor)
+    }
+
+    @Test
+    fun emailFieldStillAutoSwitchesToDirectCommitEnglish() {
+        val emailType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        val sig = EditorInputPolicy.EditorSignature("com.example.mail", 10, emailType)
+
+        val transition = EditorInputPolicy.resolveEditorTransition(
+            inputType = emailType,
+            restarting = false,
+            previousSignature = null,
+            currentSignature = sig,
+            currentMode = InputMode.LUANXU_17,
+            previousMainMode = InputMode.LUANXU_17,
+            wasAutoSwitchedForEditor = false
+        )
+
+        assertEquals(EditorInputPolicy.EditorKind.EMAIL, transition.kind)
         assertTrue(transition.directCommitEnglish)
+        assertTrue(transition.kind.forceEnglishQwerty)
+        assertTrue(transition.kind.usesWebSymbolTab)
         assertEquals(InputMode.ENGLISH, transition.targetMode)
         assertTrue(transition.wasAutoSwitchedForEditor)
-        assertFalse(transition.isSameRestartingEditor)
     }
 
     @Test
@@ -65,7 +90,7 @@ class EditorInputPolicyTest {
     }
 
     @Test
-    fun restartingSameUrlBarPreservesManualPinyinSwitch() {
+    fun restartingSameUrlBarPreservesCurrentModeAndUriKind() {
         val uriType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         val sig = EditorInputPolicy.EditorSignature("com.android.chrome", 101, uriType)
 
@@ -80,20 +105,21 @@ class EditorInputPolicyTest {
         )
 
         assertTrue(transition.isSameRestartingEditor)
-        assertTrue(transition.directCommitEnglish)
+        assertEquals(EditorInputPolicy.EditorKind.URI, transition.kind)
+        assertFalse(transition.directCommitEnglish)
         assertNull(transition.targetMode)
         assertFalse(transition.wasAutoSwitchedForEditor)
     }
 
     @Test
-    fun restartingWithChangedInputTypeStillAutoSwitches() {
+    fun restartingWithChangedInputTypeToEmailStillAutoSwitches() {
         val textType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        val uriType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        val emailType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         val prevSig = EditorInputPolicy.EditorSignature("info.genzj.yaime", 1, textType)
-        val newSig = EditorInputPolicy.EditorSignature("info.genzj.yaime", 1, uriType)
+        val newSig = EditorInputPolicy.EditorSignature("info.genzj.yaime", 1, emailType)
 
         val transition = EditorInputPolicy.resolveEditorTransition(
-            inputType = uriType,
+            inputType = emailType,
             restarting = true,
             previousSignature = prevSig,
             currentSignature = newSig,
@@ -109,10 +135,33 @@ class EditorInputPolicyTest {
     }
 
     @Test
-    fun leavingAutoSwitchedUrlBarRestoresPreviousMainMode() {
+    fun enteringUrlBarFromAutoSwitchedEditorRestoresPreviousMainMode() {
+        val passwordType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         val uriType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+        val prevSig = EditorInputPolicy.EditorSignature("com.example.login", 10, passwordType)
+        val newSig = EditorInputPolicy.EditorSignature("com.android.chrome", 101, uriType)
+
+        val transition = EditorInputPolicy.resolveEditorTransition(
+            inputType = uriType,
+            restarting = false,
+            previousSignature = prevSig,
+            currentSignature = newSig,
+            currentMode = InputMode.ENGLISH,
+            previousMainMode = InputMode.LUANXU_17,
+            wasAutoSwitchedForEditor = true
+        )
+
+        assertEquals(EditorInputPolicy.EditorKind.URI, transition.kind)
+        assertFalse(transition.directCommitEnglish)
+        assertEquals(InputMode.LUANXU_17, transition.targetMode)
+        assertFalse(transition.wasAutoSwitchedForEditor)
+    }
+
+    @Test
+    fun leavingAutoSwitchedEmailBarRestoresPreviousMainMode() {
+        val emailType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
         val textType = InputType.TYPE_CLASS_TEXT
-        val prevSig = EditorInputPolicy.EditorSignature("com.android.chrome", 101, uriType)
+        val prevSig = EditorInputPolicy.EditorSignature("com.example.mail", 101, emailType)
         val newSig = EditorInputPolicy.EditorSignature("com.example.notes", 202, textType)
 
         val transition = EditorInputPolicy.resolveEditorTransition(
@@ -132,10 +181,16 @@ class EditorInputPolicyTest {
     }
 
     @Test
-    fun directCommitEnglishOverridesT9PreferenceOnlyWhenActive() {
-        assertFalse(EditorInputPolicy.shouldUseEnglishT9(EnglishLayoutMode.T9_9, directCommitEnglish = true))
-        assertTrue(EditorInputPolicy.shouldUseEnglishT9(EnglishLayoutMode.T9_9, directCommitEnglish = false))
-        assertFalse(EditorInputPolicy.shouldUseEnglishT9(EnglishLayoutMode.QWERTY_26, directCommitEnglish = false))
+    fun forceEnglishQwertyOverridesT9PreferenceForUriEmailAndPassword() {
+        assertFalse(EditorInputPolicy.shouldUseEnglishT9(EnglishLayoutMode.T9_9, forceEnglishQwerty = true))
+        assertTrue(EditorInputPolicy.shouldUseEnglishT9(EnglishLayoutMode.T9_9, forceEnglishQwerty = false))
+        assertFalse(EditorInputPolicy.shouldUseEnglishT9(EnglishLayoutMode.QWERTY_26, forceEnglishQwerty = false))
+
+        assertTrue(EditorInputPolicy.EditorKind.URI.forceEnglishQwerty)
+        assertTrue(EditorInputPolicy.EditorKind.EMAIL.forceEnglishQwerty)
+        assertTrue(EditorInputPolicy.EditorKind.PASSWORD.forceEnglishQwerty)
+        assertFalse(EditorInputPolicy.EditorKind.TEXT.forceEnglishQwerty)
+        assertFalse(EditorInputPolicy.EditorKind.NUMERIC.forceEnglishQwerty)
 
         assertTrue(EditorInputPolicy.shouldUseDirectCommitEnglishLayout(directCommitEnglish = true, isEmojiSearchActive = false))
         assertFalse(EditorInputPolicy.shouldUseDirectCommitEnglishLayout(directCommitEnglish = true, isEmojiSearchActive = true))
@@ -143,7 +198,7 @@ class EditorInputPolicyTest {
     }
 
     @Test
-    fun classifiesPasswordEmailAndNumericInputTypes() {
+    fun classifiesPasswordEmailUriAndNumericInputTypes() {
         assertEquals(
             EditorInputPolicy.EditorKind.PASSWORD,
             EditorInputPolicy.classifyInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
@@ -157,12 +212,16 @@ class EditorInputPolicyTest {
             EditorInputPolicy.classifyInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
         )
         assertEquals(
-            EditorInputPolicy.EditorKind.URI_OR_EMAIL,
+            EditorInputPolicy.EditorKind.EMAIL,
             EditorInputPolicy.classifyInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
         )
         assertEquals(
-            EditorInputPolicy.EditorKind.URI_OR_EMAIL,
+            EditorInputPolicy.EditorKind.EMAIL,
             EditorInputPolicy.classifyInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+        )
+        assertEquals(
+            EditorInputPolicy.EditorKind.URI,
+            EditorInputPolicy.classifyInputType(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         )
         assertEquals(
             EditorInputPolicy.EditorKind.NUMERIC,

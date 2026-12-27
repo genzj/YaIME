@@ -4,7 +4,8 @@ import info.genzj.yaime.keyboard.model.KeyAction
 
 data class SymbolItem(
     val label: String,
-    val action: KeyAction
+    val action: KeyAction,
+    val span: Int = 1
 )
 
 data class SymbolCategory(
@@ -18,7 +19,31 @@ data class SymbolCategory(
  */
 object SymbolCatalog {
 
-    private fun text(s: String) = SymbolItem(s, KeyAction.CommitText(s))
+    const val WEB_CATEGORY_ID = "web"
+
+    val WEB_PREFIXES: List<String> = listOf("https://", "http://", "www.")
+    val WEB_SYMBOLS: List<String> = listOf("@", "/", ":", "?", "=", "&")
+    val DOMAIN_SUFFIXES: List<String> = listOf(
+        ".com", ".cn", ".com.cn",
+        ".net", ".org", ".io",
+        ".gov.cn", ".edu.cn", ".co",
+        ".me", ".app", ".dev"
+    )
+    val EMAIL_SUFFIXES: List<String> = listOf(
+        "@qq.com", "@163.com", "@126.com",
+        "@sina.com", "@gmail.com",
+        "@outlook.com", "@hotmail.com",
+        "@foxmail.com", "@icloud.com"
+    )
+
+    /**
+     * Domain and email suffixes that retract a preceding IME-inserted English auto-space
+     * (without appending a trailing auto-space). Prefixes like "https://" / "www." and
+     * standalone "@" intentionally remain outside this set so leading spaces are preserved.
+     */
+    val RETRACT_SPACE_WEB_TOKENS: Set<String> = (DOMAIN_SUFFIXES + EMAIL_SUFFIXES).toSet()
+
+    private fun text(s: String, span: Int = 1) = SymbolItem(s, KeyAction.CommitText(s), span)
     private fun pair(open: String, close: String) =
         SymbolItem("$open$close", KeyAction.CommitPair(open, close))
 
@@ -52,8 +77,20 @@ object SymbolCatalog {
                 text("'"), text("\""), text("`"), text("~"), text("@"), text("#"),
                 text("$"), text("%"), text("^"), text("&"), text("*"), text("_"),
                 text("-"), text("+"), text("="), text("/"), text("\\"), text("|"),
-                pair("(", ")"), pair("[", "]"), pair("{", "}"), pair("<", ">"), text(".com"), text("https://")
+                pair("(", ")"), pair("[", "]"), pair("{", "}"), pair("<", ">")
             )
+        ),
+        SymbolCategory(
+            id = WEB_CATEGORY_ID,
+            title = "网络",
+            items = buildList {
+                WEB_PREFIXES.forEach { add(text(it, span = 2)) }
+                WEB_SYMBOLS.forEach { add(text(it, span = 1)) }
+                DOMAIN_SUFFIXES.forEach { add(text(it, span = 2)) }
+                EMAIL_SUFFIXES.forEach { suffix ->
+                    add(text(suffix, span = if (suffix.length >= 9) 3 else 2))
+                }
+            }
         ),
         SymbolCategory(
             id = "math",

@@ -3,6 +3,7 @@ package info.genzj.yaime.ui
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
@@ -64,6 +65,7 @@ class SymbolPanelView @JvmOverloads constructor(
     private var palette = ThemeCatalog.resolveForContext(context)
     private val density = resources.displayMetrics.density
 
+    private val tabScroll: HorizontalScrollView
     private val tabContainer: LinearLayout
     private val tabViews = mutableListOf<TextView>()
 
@@ -95,8 +97,8 @@ class SymbolPanelView @JvmOverloads constructor(
         orientation = VERTICAL
         setBackgroundColor(palette.keyboardBackground)
 
-        // 1. Top main tab strip (38dp): 常用 | 表情 | 中文 | 英文 | 数学 | 括号 | 特殊
-        val tabScroll = HorizontalScrollView(context).apply {
+        // 1. Top main tab strip (38dp): 常用 | 表情 | 中文 | 英文 | 网络 | 数学 | 括号 | 特殊
+        tabScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
         }
         tabContainer = LinearLayout(context).apply {
@@ -122,8 +124,15 @@ class SymbolPanelView @JvmOverloads constructor(
         // 2. Content container holding Symbol grid OR Emoji browser
         val contentFrame = FrameLayout(context)
 
+        val symbolLayoutManager = GridLayoutManager(context, SYMBOL_COLUMNS).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int {
+                    return symbolAdapter.spanFor(position).coerceIn(1, SYMBOL_COLUMNS)
+                }
+            }
+        }
         symbolRecycler = RecyclerView(context).apply {
-            layoutManager = GridLayoutManager(context, 6)
+            layoutManager = symbolLayoutManager
             adapter = symbolAdapter
             itemAnimator = null
             setPadding(dp(4), 0, dp(4), 0)
@@ -250,6 +259,17 @@ class SymbolPanelView @JvmOverloads constructor(
         selectTab(0)
     }
 
+    fun selectSymbolCategoryById(id: String): Boolean {
+        val idx = tabs.indexOfFirst { it is PanelTab.Symbols && it.category.id == id }
+        return if (idx >= 0) {
+            selectTab(idx)
+            true
+        } else {
+            selectTab(0)
+            false
+        }
+    }
+
     fun selectEmojiTab() {
         val idx = tabs.indexOfFirst { it is PanelTab.Emoji }
         if (idx >= 0) {
@@ -313,6 +333,12 @@ class SymbolPanelView @JvmOverloads constructor(
             }
         }
         updateTabStyles()
+        tabViews.getOrNull(selectedTabIndex)?.let { activeTab ->
+            tabScroll.post {
+                val targetX = (activeTab.left + activeTab.right - tabScroll.width) / 2
+                tabScroll.scrollTo(targetX.coerceAtLeast(0), 0)
+            }
+        }
     }
 
     private fun updateTabStyles() {
@@ -379,6 +405,8 @@ class SymbolPanelView @JvmOverloads constructor(
         var palette: ThemePalette = ThemeCatalog.DEFAULT.light
         private var items: List<SymbolItem> = emptyList()
 
+        fun spanFor(position: Int): Int = items.getOrNull(position)?.span ?: 1
+
         fun submit(newItems: List<SymbolItem>) {
             items = newItems
             notifyDataSetChanged()
@@ -388,7 +416,10 @@ class SymbolPanelView @JvmOverloads constructor(
             val d = parent.resources.displayMetrics.density
             val tv = TextView(parent.context).apply {
                 gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setPadding((4 * d).toInt(), 0, (4 * d).toInt(), 0)
                 layoutParams = RecyclerView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     (42 * d).toInt()
@@ -403,7 +434,13 @@ class SymbolPanelView @JvmOverloads constructor(
         override fun onBindViewHolder(holder: VH, position: Int) {
             val d = holder.textView.resources.displayMetrics.density
             val item = items[position]
+            val textSp = when {
+                item.span >= 3 && item.label.length >= 11 -> 12.5f
+                item.span > 1 || item.label.length >= 3 -> 13.5f
+                else -> 16f
+            }
             holder.textView.text = item.label
+            holder.textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
             holder.textView.setTextColor(palette.primaryText)
             holder.textView.background = GradientDrawable().apply {
                 cornerRadius = 7f * d
@@ -583,6 +620,7 @@ class SymbolPanelView @JvmOverloads constructor(
         const val TOP_TAB_HEIGHT_DP = 38
         const val EMOJI_CATEGORY_BAR_HEIGHT_DP = 34
         const val BOTTOM_BAR_HEIGHT_DP = 44
+        const val SYMBOL_COLUMNS = 6
         const val EMOJI_COLUMNS = 7
     }
 }

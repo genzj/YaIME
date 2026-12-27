@@ -330,41 +330,88 @@ def sc_settings_and_editors(d: AvdImeDriver) -> None:
 
 
 def sc_uri_pinyin_switch(d: AvdImeDriver) -> None:
-    """Regression test: URI/URL address bar auto-switches to direct-commit English,
-    and manually switching to Luanxu 17 Pinyin must compose Chinese via RIME."""
-    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, english_mode="QWERTY_26", height_portrait_dp=268)
+    """Issue #28 regression test:
+    - URI/URL address bar stays in Luanxu 17 Pinyin by default (no forced switch to English).
+    - Switching to English in URI ignores EN T9 preference and uses QWERTY 26-key.
+    - Inline literal token direct-commit lets 'https://www.test.com' commit with no candidates,
+      no trailing space, no auto-capitalization, and single-tap Search/Go submission.
+    - Opening 符 in URI or EMAIL auto-switches to and scrolls to the '网络' tab.
+    - EMAIL still auto-switches to direct-commit English 26-key.
+    """
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, english_mode="QWERTY_26", english_auto_cap=True, height_portrait_dp=268)
     d.open_harness(mode="text", clear=True)
 
-    # 1. Focus URI editor -> auto-switches to direct-commit English 26-key
+    # 1. Focus URI editor -> stays in Luanxu 17 Pinyin by default
     s_uri = d.open_harness(mode="uri", clear=True)
-    d.checkpoint("uri_01_auto_english")
-    d.tap_keys("en_qwerty26", ["a", "b"], state=s_uri)
-    assert_eq(d.query_state().text, "ab", "URI editor should auto-switch to direct-commit English")
-
-    # 2. Manually switch to Luanxu 17 Pinyin -> must route through RIME (not commit raw 'ztgm')
-    d.tap_key("en_qwerty26", "lang", state=s_uri, pause_s=0.35)
-    d.checkpoint("uri_02_manual_luanxu17")
+    d.checkpoint("uri_01_stays_luanxu17")
     d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s_uri)
     time.sleep(0.25)
-    d.checkpoint("uri_03_luanxu17_composing")
     d.tap_key("luanxu17_uniform", "space", state=s_uri, pause_s=0.25)
     assert_eq(
         d.query_state().text,
-        "ab中国",
-        "Manual Pinyin switch in URI editor must compose and commit Chinese via RIME",
+        "中国",
+        "URI editor should stay in Luanxu 17 Pinyin and compose Chinese directly",
     )
 
-    # 3. Switch back to English in the same URI editor -> still direct-commit English
+    # 2. Clear and manually switch to English in URI -> type https://www.test.com
+    d.clear_text()
     d.tap_key("luanxu17_uniform", "lang", state=s_uri, pause_s=0.35)
-    d.tap_keys("en_qwerty26", ["g", "o"], state=s_uri)
+    d.checkpoint("uri_02_en_qwerty_no_autocap")
+    d.tap_keys("en_qwerty26", ["h", "t", "t", "p", "s"], state=s_uri)
+    d.flick_key("en_qwerty26", "k", direction="down", state=s_uri)  # ':'
+    d.flick_key("en_qwerty26", "g", direction="down", state=s_uri)  # '/'
+    d.flick_key("en_qwerty26", "g", direction="down", state=s_uri)  # '/'
+    d.tap_keys("en_qwerty26", ["w", "w", "w"], state=s_uri)
+    d.tap_key("en_qwerty26", "period", state=s_uri)
+    d.tap_keys("en_qwerty26", ["t", "e", "s", "t"], state=s_uri)
+    d.tap_key("en_qwerty26", "period", state=s_uri)
+    d.tap_keys("en_qwerty26", ["c", "o", "m"], state=s_uri)
+    time.sleep(0.25)
     assert_eq(
         d.query_state().text,
-        "ab中国go",
-        "Switching back to English in URI editor should keep direct-commit behavior",
+        "https://www.test.com",
+        "URI inline direct-commit should produce exact 'https://www.test.com' without caps or trailing space",
+    )
+    d.checkpoint("uri_03_inline_url_typed")
+
+    # Single Enter/Search tap should immediately submit IME_ACTION_SEARCH (com is NOT composing)
+    d.tap_key("en_qwerty26", "enter", state=s_uri, pause_s=0.3)
+    assert_eq(
+        d.query_state().last_submitted_text,
+        "https://www.test.com",
+        "Single Enter tap after inline direct-commit 'com' must submit search action immediately",
     )
 
-    # Restore Luanxu 17 as main mode for subsequent scenarios
-    d.tap_key("en_qwerty26", "lang", state=s_uri, pause_s=0.3)
+    # 3. Open 符 in URI -> auto-selects and scrolls to '网络' tab (visual loopback: Light)
+    d.tap_key("en_qwerty26", "sym", state=s_uri, pause_s=0.4)
+    d.checkpoint("uri_04_web_symbols_light")
+
+    # Tap row 0 col 0 ('https://') from '网络' tab (single-shot closes panel)
+    d.clear_text()
+    dl, dt, dr, db = d.keyboard_deck_bounds(s_uri)
+    d.tap(dl + int((dr - dl) * (1.0 / 6.0)), dt + int(60 * s_uri.density), pause_s=0.3)
+    assert_eq(d.query_state().text, "https://", "Tapping first '网络' chip should commit 'https://'")
+
+    # 4. EN T9 preference is ignored in URI and EMAIL (forced EN 26-key)
+    d.set_pref(english_mode="T9_9")
+    s_email = d.open_harness(mode="email", clear=True)
+    d.checkpoint("email_01_forced_qwerty26")
+    d.tap_keys("en_qwerty26", ["a", "b"], state=s_email)
+    assert_eq(d.query_state().text, "ab", "Email editor must auto-switch to direct-commit EN 26-key even when T9 is preferred")
+
+    # Dark mode visual checkpoint of '网络' tab auto-selected in EMAIL
+    d.set_night_mode(True)
+    time.sleep(0.5)
+    d.tap_key("en_qwerty26", "sym", state=s_email, pause_s=0.45)
+    d.checkpoint("email_02_web_symbols_dark")
+    # Return button closes panel
+    d.tap(dl + int((dr - dl) * 0.2), db - int(22 * s_email.density), pause_s=0.3)
+    d.set_night_mode(False)
+    time.sleep(0.4)
+
+    # Switch back to Luanxu 17 and restore QWERTY_26 default
+    d.set_pref(english_mode="QWERTY_26")
+    d.tap_key("en_qwerty26", "lang", state=s_email, pause_s=0.3)
     d.open_harness(mode="text", clear=True)
 
 
@@ -525,7 +572,7 @@ def sc_lx17_longpress_26_letters(d: AvdImeDriver) -> None:
 
 def sc_lx17_backspace_enter_space_switch(d: AvdImeDriver) -> None:
     """Regression tests for Bugs #6, #7, and #8 (Luanxu 17 Backspace cancel, Space long-press switch, Enter raw commit)."""
-    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, english_mode="QWERTY_26", height_portrait_dp=268)
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, english_mode="QWERTY_26", english_auto_cap=False, height_portrait_dp=268)
     s = d.open_harness(mode="text", clear=True)
 
     # Bug #6: H L Sh JK ('haishi') + 4x Backspace -> empty '' (never '还')
@@ -554,6 +601,8 @@ def sc_lx17_backspace_enter_space_switch(d: AvdImeDriver) -> None:
     d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s)
     d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
     assert_eq(d.query_state().text, "中国", "Bug #7: Long-press Space in English must switch back to Luanxu 17")
+
+    d.set_pref(english_auto_cap=True)
 
 
 def sc_pinyin_disambiguation(d: AvdImeDriver) -> None:
@@ -2021,6 +2070,7 @@ def sc_cross_popup_2d(d: AvdImeDriver) -> None:
         grid_style="UNIFORM_6COL",
         finals_hint=True,
         english_mode="QWERTY_26",
+        english_auto_cap=False,
         height_portrait_dp=268,
         theme_id="default",
         theme_appearance_mode="FOLLOW_SYSTEM",
@@ -2172,6 +2222,7 @@ def sc_cross_popup_2d(d: AvdImeDriver) -> None:
         state=s_dark,
     )
     d.set_night_mode(False)
+    d.set_pref(english_auto_cap=True)
 
 
 def sc_focus_cursor_autocommit(d: AvdImeDriver) -> None:
@@ -2422,7 +2473,7 @@ def sc_rime_redeploy(d: AvdImeDriver) -> None:
 
 
 def sc_en_auto_space_punct(d: AvdImeDriver) -> None:
-    """Regression test for Issue #26 (English auto-space retraction on punctuation)."""
+    """Regression test for Issues #26 & #28 (English auto-space retraction WITHOUT trailing space)."""
     d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", english_auto_cap=False, height_portrait_dp=268)
     s = d.open_harness(mode="text", clear=True)
     d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
@@ -2430,16 +2481,16 @@ def sc_en_auto_space_punct(d: AvdImeDriver) -> None:
     cl, ct, cr, cb = d.candidate_bar_bounds(s)
     cand_y = cb - int(17 * s.density)
 
-    # 1. QWERTY candidate tap -> 'hello ' -> ',' retracts and re-appends space -> 'hello, '
+    # 1. QWERTY candidate tap -> 'hello ' -> ',' retracts auto-space with NO trailing space -> 'hello,'
     d.tap_keys("en_qwerty26", ["h", "e", "l", "l", "o"], state=s)
     time.sleep(0.25)
     d.tap(cl + int(34 * s.density), cand_y, pause_s=0.25)
     assert_eq(d.query_state().text, "hello ", "Issue #26: Candidate tap should insert trailing space")
     d.tap_key("en_qwerty26", "comma", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "hello, ", "Issue #26: ',' after candidate tap must retract auto-space and re-append space")
+    assert_eq(d.query_state().text, "hello,", "Issue #26+#28: ',' after candidate tap must retract auto-space without appending space")
     d.checkpoint("issue26_01_qwerty_cand_comma")
 
-    # 2. Chained ellipsis: 'Hey' + '.' + '.' + '.' -> 'Hey. ' -> 'Hey.. ' -> 'Hey... '
+    # 2. Chained ellipsis: 'Hey' + '.' + '.' + '.' -> 'Hey.' -> 'Hey..' -> 'Hey...'
     d.clear_text()
     d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.12)
     d.tap_keys("en_qwerty26", ["h", "e", "y"], state=s)
@@ -2447,35 +2498,36 @@ def sc_en_auto_space_punct(d: AvdImeDriver) -> None:
     d.tap(cl + int(28 * s.density), cand_y, pause_s=0.25)
     assert_eq(d.query_state().text, "Hey ", "Issue #26: Candidate tap 'Hey' should insert trailing space")
     d.tap_key("en_qwerty26", "period", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "Hey. ", "Issue #26: First '.' should produce 'Hey. '")
+    assert_eq(d.query_state().text, "Hey.", "Issue #26+#28: First '.' should produce 'Hey.'")
     d.tap_key("en_qwerty26", "period", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "Hey.. ", "Issue #26: Second '.' should produce 'Hey.. '")
+    assert_eq(d.query_state().text, "Hey..", "Issue #26+#28: Second '.' should produce 'Hey..'")
     d.tap_key("en_qwerty26", "period", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "Hey... ", "Issue #26: Third '.' should produce 'Hey... '")
+    assert_eq(d.query_state().text, "Hey...", "Issue #26+#28: Third '.' should produce 'Hey...'")
     d.checkpoint("issue26_02_hey_ellipsis")
 
-    # 2b. Following word after 'Hey... ' keeps the trailing space cleanly
+    # 2b. Manual Space after 'Hey...' followed by word resumes normal RIME composing
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.2)
     d.tap_keys("en_qwerty26", ["w", "o", "r", "l", "d"], state=s)
     d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "Hey... world ", "Issue #26: Typing after 'Hey... ' should yield 'Hey... world '")
+    assert_eq(d.query_state().text, "Hey... world ", "Issue #26+#28: Typing after 'Hey... ' should yield 'Hey... world '")
 
-    # 2c. Re-armed auto-space after 'Hey... ' still respects manual Space & cursor move
+    # 2c. Manual Space after 'hey.' must not be retracted by ','
     d.clear_text()
     d.tap_keys("en_qwerty26", ["h", "e", "y"], state=s)
     d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
     d.tap_key("en_qwerty26", "period", state=s, pause_s=0.25)
     d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
     d.tap_key("en_qwerty26", "comma", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "hey.  ,", "Issue #26: Manual Space after 'hey. ' must not be retracted")
+    assert_eq(d.query_state().text, "hey. ,", "Issue #26+#28: Manual Space after 'hey.' must not be retracted")
 
-    # 2d. Composing word directly into triggering symbol (no candidate tap): 'Good' + ',' -> 'Good, ' -> '.' -> 'Good,. '
+    # 2d. Composing word directly into triggering symbol (no candidate tap): 'Good' + ',' -> 'Good,' -> '.' -> 'Good,.'
     d.clear_text()
     d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.12)
     d.tap_keys("en_qwerty26", ["g", "o", "o", "d"], state=s)
     d.tap_key("en_qwerty26", "comma", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "Good, ", "Issue #26: 'Good' + ',' without candidate tap must commit 'Good, '")
+    assert_eq(d.query_state().text, "Good,", "Issue #26+#28: 'Good' + ',' must commit 'Good,' without trailing space")
     d.tap_key("en_qwerty26", "period", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "Good,. ", "Issue #26: '.' after 'Good, ' must retract and re-append space")
+    assert_eq(d.query_state().text, "Good,.", "Issue #26+#28: '.' after 'Good,' must produce 'Good,.'")
     d.checkpoint("issue26_02b_good_direct_comma_dot")
 
     # 2e. Composing word directly into non-triggering symbol keeps no space: 'Good' + '-' -> 'Good-'
@@ -2486,22 +2538,22 @@ def sc_en_auto_space_punct(d: AvdImeDriver) -> None:
     time.sleep(0.25)
     assert_eq(d.query_state().text, "Good-", "Issue #26: 'Good' + '-' without candidate tap must not add trailing space")
 
-    # 3. QWERTY composing + Space -> 'hello ' -> '.' retracts and re-appends space -> 'hello. '
+    # 3. QWERTY composing + Space -> 'hello ' -> '.' retracts space -> 'hello.'
     d.clear_text()
     d.tap_keys("en_qwerty26", ["h", "e", "l", "l", "o"], state=s)
     d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
     assert_eq(d.query_state().text, "hello ", "Issue #26: QWERTY Space should insert trailing space")
     d.tap_key("en_qwerty26", "period", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "hello. ", "Issue #26: '.' after QWERTY Space must retract and re-append space")
+    assert_eq(d.query_state().text, "hello.", "Issue #26+#28: '.' after QWERTY Space must retract space without appending space")
 
-    # 4. QWERTY candidate tap + flick '?' retracts and re-appends space -> 'hello? '
+    # 4. QWERTY candidate tap + flick '?' retracts space -> 'hello?'
     d.clear_text()
     d.tap_keys("en_qwerty26", ["h", "e", "l", "l", "o"], state=s)
     time.sleep(0.25)
     d.tap(cl + int(34 * s.density), cand_y, pause_s=0.25)
     d.flick_key("en_qwerty26", "comma", direction="up", state=s)
     time.sleep(0.25)
-    assert_eq(d.query_state().text, "hello? ", "Issue #26: '?' flick after candidate tap must produce 'hello? '")
+    assert_eq(d.query_state().text, "hello?", "Issue #26+#28: '?' flick after candidate tap must produce 'hello?'")
 
     # 5. Keep-space symbols: '-', '%', '(', "'" must NOT retract auto-space
     for key, direction, expected, label in [
@@ -2545,7 +2597,7 @@ def sc_en_auto_space_punct(d: AvdImeDriver) -> None:
     d.tap_key("en_qwerty26", "comma", state=s, pause_s=0.25)
     assert_eq(d.query_state().text, "hello ,", "Issue #26: Cursor move must reset auto-space state")
 
-    # 9. Mid-text candidate tap + ',' retracts space and re-appends space cleanly
+    # 9. Mid-text candidate tap + ',' retracts space without adding trailing space
     d.set_text("foo-bar", cursor=4)
     time.sleep(0.2)
     d.tap_keys("en_qwerty26", ["h", "e", "l", "l", "o"], state=s)
@@ -2553,9 +2605,9 @@ def sc_en_auto_space_punct(d: AvdImeDriver) -> None:
     d.tap(cl + int(34 * s.density), cand_y, pause_s=0.25)
     assert_eq(d.query_state().text, "foo-hello bar", "Issue #26: Mid-text candidate tap should commit 'foo-hello bar'")
     d.tap_key("en_qwerty26", "comma", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "foo-hello, bar", "Issue #26: Mid-text ',' should retract and re-append auto-space")
+    assert_eq(d.query_state().text, "foo-hello,bar", "Issue #26+#28: Mid-text ',' should retract auto-space without adding space")
 
-    # 10. T9 English: 43556 + Space + ',' -> 'hello, ' -> '.' -> 'hello,. '
+    # 10. T9 English: 43556 + Space + ',' -> 'hello,' -> '.' -> 'hello,.'
     d.set_pref(english_mode="T9_9")
     d.clear_text()
     time.sleep(0.3)
@@ -2563,18 +2615,18 @@ def sc_en_auto_space_punct(d: AvdImeDriver) -> None:
     d.tap_key("en_t9", "space", state=s, pause_s=0.25)
     assert_eq(d.query_state().text, "hello ", "Issue #26: T9 Space should insert trailing space")
     d.tap_key("en_t9", "p0", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "hello, ", "Issue #26: T9 ',' after Space must produce 'hello, '")
+    assert_eq(d.query_state().text, "hello,", "Issue #26+#28: T9 ',' after Space must produce 'hello,'")
     d.tap_key("en_t9", "p1", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "hello,. ", "Issue #26: T9 chained '.' after ', ' must produce 'hello,. '")
+    assert_eq(d.query_state().text, "hello,.", "Issue #26+#28: T9 chained '.' after ',' must produce 'hello,.'")
     d.checkpoint("issue26_03_t9_chained_punct")
 
-    # 11. T9 English composing directly into ',' commits 'hello, ' and chains '.' -> 'hello,. '
+    # 11. T9 English composing directly into ',' commits 'hello,' and chains '.' -> 'hello,.'
     d.clear_text()
     d.tap_keys("en_t9", ["4", "3", "5", "5", "6"], state=s)
     d.tap_key("en_t9", "p0", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "hello, ", "Issue #26: T9 composing directly into ',' must commit 'hello, '")
+    assert_eq(d.query_state().text, "hello,", "Issue #26+#28: T9 composing directly into ',' must commit 'hello,'")
     d.tap_key("en_t9", "p1", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "hello,. ", "Issue #26: T9 '.' after 'hello, ' must retract and re-append space")
+    assert_eq(d.query_state().text, "hello,.", "Issue #26+#28: T9 '.' after 'hello,' must produce 'hello,.'")
 
     # Restore default modes
     d.tap_key("en_t9", "lang", state=s, pause_s=0.25)
@@ -2595,9 +2647,10 @@ def sc_en_auto_capitalize(d: AvdImeDriver) -> None:
     d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
     assert_eq(d.query_state().text, "Hello world ", "Issue #29: Empty field should capitalize first word only")
 
-    # 2. Chained with Issue #26: '.' retracts space and commits '. ' -> auto-shifts next sentence
+    # 2. Chained with Issue #26+#28: '.' retracts space -> manual Space -> auto-shifts next sentence
     d.tap_key("en_qwerty26", "period", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "Hello world. ", "Issue #29+#26: '.' should produce 'Hello world. '")
+    assert_eq(d.query_state().text, "Hello world.", "Issue #29+#28: '.' should produce 'Hello world.'")
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.2)
     d.tap_keys("en_qwerty26", ["n", "e", "x", "t"], state=s)
     d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
     assert_eq(d.query_state().text, "Hello world. Next ", "Issue #29: Word after '. ' must auto-capitalize")
@@ -2630,22 +2683,23 @@ def sc_en_auto_capitalize(d: AvdImeDriver) -> None:
     d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
     assert_eq(d.query_state().text, "One\nTwo ", "Issue #29: Word after newline must auto-capitalize")
 
-    # 6. T9 English auto-capitalizes at sentence start and after '. '
+    # 6. T9 English auto-capitalizes at sentence start and after manual '. '
     d.set_pref(english_mode="T9_9")
     d.clear_text()
     time.sleep(0.3)
     d.tap_keys("en_t9", ["4", "3", "5", "5", "6"], state=s)
-    d.tap_key("en_t9", "p1", state=s, pause_s=0.25)  # '.' -> 'Hello. '
+    d.tap_key("en_t9", "p1", state=s, pause_s=0.25)  # '.' -> 'Hello.'
+    d.tap_key("en_t9", "space", state=s, pause_s=0.2)  # manual space -> 'Hello. '
     d.tap_keys("en_t9", ["4", "3", "5", "5", "6"], state=s)
     d.tap_key("en_t9", "space", state=s, pause_s=0.25)
     assert_eq(d.query_state().text, "Hello. Hello ", "Issue #29: T9 must auto-capitalize at start and after '. '")
     d.checkpoint("issue29_03_t9_autocap")
 
-    # 7. URI mode must NOT auto-capitalize
+    # 7. URI mode must NOT auto-capitalize (stays in current EN mode and forces QWERTY 26 even with T9 preference)
     s_uri = d.open_harness(mode="uri", clear=True)
     d.tap_keys("en_qwerty26", ["a", "b"], state=s_uri)
     time.sleep(0.2)
-    assert_eq(d.query_state().text, "ab", "Issue #29: URI field must not auto-capitalize")
+    assert_eq(d.query_state().text, "ab", "Issue #29+#28: URI field must force EN 26-key and not auto-capitalize")
 
     # 8. Settings switch OFF disables auto-cap completely
     d.set_pref(english_mode="QWERTY_26", english_auto_cap=False)

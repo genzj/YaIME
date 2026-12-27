@@ -68,10 +68,11 @@ class EnglishAutoSpaceTrackerTest {
     }
 
     @Test
-    fun retractTokenClassificationMatchesIssue26Review() {
+    fun retractTokenClassificationMatchesIssues26And28() {
         val shouldRetract = listOf(
             ",", ".", "?", "!", ":", ";", "…", ")", "]", "}", ">",
-            ".com"
+            ".com", ".cn", ".com.cn", ".net", ".org", ".io", ".gov.cn", ".edu.cn",
+            "@qq.com", "@163.com", "@gmail.com", "@outlook.com", "@icloud.com"
         )
         for (token in shouldRetract) {
             assertTrue("Expected retract for $token", EnglishPunctuationSpacingPolicy.shouldRetractAutoSpaceBefore(token))
@@ -83,7 +84,7 @@ class EnglishAutoSpaceTrackerTest {
             "%", "-", "—",
             "，", "。", "？", "！", "；", "：", "、", "）", "】", "》", "……",
             "@", "#", "$", "^", "&", "*", "+", "=", "_", "/", "\\", "~", "|",
-            " ", "https://", "a"
+            " ", "https://", "http://", "www.", "a"
         )
         for (token in shouldKeepSpace) {
             assertFalse("Expected keep-space for $token", EnglishPunctuationSpacingPolicy.shouldRetractAutoSpaceBefore(token))
@@ -206,72 +207,19 @@ class EnglishAutoSpaceTrackerTest {
     }
 
     @Test
-    fun chainedEllipsisRetractsAndRearmsAcrossEchoes() {
+    fun retractDisarmsForSubsequentPunctuationWithoutTrailingSpace() {
         val tracker = AutoSpaceTracker()
-        // Typing "Hey" [0, 3], cursor at 3
         tracker.onUpdateSelection(2, 2, 3, 3, 0, 3)
-
-        // Select candidate "Hey" -> "Hey " (cursor 4)
         tracker.onAutoSpaceCommitted("Hey ")
         tracker.onUpdateSelection(3, 3, 4, 4, -1, -1)
         assertTrue(tracker.isArmed)
 
-        // First '.' -> delete ' ', commit ". " -> "Hey. " (cursor 5)
-        tracker.onRetractAndAutoSpaceCommitted(". ", deletedChars = 1)
-        tracker.onUpdateSelection(4, 4, 5, 5, -1, -1)
-        assertTrue(tracker.isArmed)
-
-        // Second '.' -> delete ' ', commit ". " -> "Hey.. " (cursor 6)
-        tracker.onRetractAndAutoSpaceCommitted(". ", deletedChars = 1)
-        tracker.onUpdateSelection(5, 5, 6, 6, -1, -1)
-        assertTrue(tracker.isArmed)
-
-        // Third '.' -> delete ' ', commit ". " -> "Hey... " (cursor 7)
-        tracker.onRetractAndAutoSpaceCommitted(". ", deletedChars = 1)
-        tracker.onUpdateSelection(6, 6, 7, 7, -1, -1)
-        assertTrue(tracker.isArmed)
-
-        // Moving cursor away still disarms after chained retractions
-        tracker.onUpdateSelection(7, 7, 4, 4, -1, -1)
+        // First '.' retracts preceding auto-space and disarms (no new trailing auto-space)
+        assertTrue(tracker.consumeForDirectCommit("."))
         assertFalse(tracker.isArmed)
-    }
 
-    @Test
-    fun rapidChainedEllipsisBeforeEchoTracksExpectedCursor() {
-        val tracker = AutoSpaceTracker()
-        tracker.onUpdateSelection(2, 2, 3, 3, 0, 3)
-        tracker.onAutoSpaceCommitted("Hey ") // expected 4
-        tracker.onRetractAndAutoSpaceCommitted(". ", deletedChars = 1) // expected 5
-        tracker.onRetractAndAutoSpaceCommitted(". ", deletedChars = 1) // expected 6
-        tracker.onRetractAndAutoSpaceCommitted(". ", deletedChars = 1) // expected 7
-
-        // Final batched echo lands at cursor 7
-        tracker.onUpdateSelection(3, 3, 7, 7, -1, -1)
-        assertTrue(tracker.isArmed)
-
-        // Cursor jump to 3 disarms
-        tracker.onUpdateSelection(7, 7, 3, 3, -1, -1)
+        // Subsequent '.' does not trigger another retraction
+        assertFalse(tracker.consumeForDirectCommit("."))
         assertFalse(tracker.isArmed)
-    }
-
-    @Test
-    fun composingWordPlusPunctuationTracksCombinedExpectedCursor() {
-        val tracker = AutoSpaceTracker()
-        // "Good" composing [0, 4], cursor at 4
-        tracker.onUpdateSelection(3, 3, 4, 4, 0, 4)
-
-        // Commit composing word "Good" followed synchronously by ", "
-        tracker.reset()
-        tracker.onAutoSpaceCommitted("Good, ")
-        assertTrue(tracker.isArmed)
-
-        // Host echo lands at cursor 6 (0 + "Good, ".length)
-        tracker.onUpdateSelection(4, 4, 6, 6, -1, -1)
-        assertTrue(tracker.isArmed)
-
-        // Follow-up '.' retracts space and advances expected cursor to 7
-        tracker.onRetractAndAutoSpaceCommitted(". ", deletedChars = 1)
-        tracker.onUpdateSelection(6, 6, 7, 7, -1, -1)
-        assertTrue(tracker.isArmed)
     }
 }
