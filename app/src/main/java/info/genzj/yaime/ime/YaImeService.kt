@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import info.genzj.yaime.YaImeApplication
 import info.genzj.yaime.clipboard.ClipObservationResult
 import info.genzj.yaime.clipboard.ClipboardRepository
 import info.genzj.yaime.clipboard.ClipboardStore
@@ -116,7 +117,7 @@ class YaImeService : InputMethodService() {
         super.onCreate()
         preferences = ImePreferences(this)
         hapticController = HapticController(this)
-        rimeEngine = RimeEngine(this)
+        rimeEngine = (application as YaImeApplication).rimeEngine
         emojiRepository = EmojiRepository(this)
         clipboardRepository = ClipboardRepository(this)
 
@@ -163,7 +164,6 @@ class YaImeService : InputMethodService() {
         clipboardPanelView?.dismissActionPopup()
         candidateDeleteOverlay?.dismiss()
         preferences.release()
-        serviceScope.launch { rimeEngine.shutdown() }
         serviceScope.cancel()
     }
 

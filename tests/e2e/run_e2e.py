@@ -2355,6 +2355,68 @@ def sc_focus_cursor_autocommit(d: AvdImeDriver) -> None:
     d.set_night_mode(False)
 
 
+def sc_rime_redeploy(d: AvdImeDriver) -> None:
+    """Regression test: tapping Redeploy in Settings must preserve live Chinese IME input."""
+    import re
+
+    d.set_night_mode(False)
+    s = d.open_harness(mode="text", clear=True)
+    d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True, english_mode="QWERTY_26", height_portrait_dp=268)
+    s = d.open_harness(mode="text", clear=True)
+
+    # Confirm Chinese composing works before redeploy
+    d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s)
+    time.sleep(0.25)
+    d.tap_key("luanxu17_uniform", "space", state=s)
+    time.sleep(0.2)
+    assert_eq(d.query_state().text, "中国", "Before redeploy, ztgm+space should commit 中国")
+
+    # Open Settings, scroll to the RIME redeploy button, and tap it
+    d.shell("logcat", "-c")
+    d.shell("am", "start", "-n", "info.genzj.yaime/.settings.SettingsActivity")
+    time.sleep(0.8)
+    for _ in range(4):
+        d.shell("input", "swipe", "540", "1900", "540", "400", "250")
+        time.sleep(0.3)
+    d.shell("uiautomator", "dump", "/sdcard/yaime_redeploy_ui.xml")
+    xml = d.shell("cat", "/sdcard/yaime_redeploy_ui.xml")
+    m = re.search(r'text="重新部署 RIME 词库"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+    assert_true(m is not None, "Could not locate Redeploy button in SettingsActivity")
+    bx = (int(m.group(1)) + int(m.group(3))) // 2
+    by = (int(m.group(2)) + int(m.group(4))) // 2
+    d.checkpoint("rime_redeploy_settings_button")
+    d.shell("input", "tap", str(bx), str(by))
+
+    # Wait for deploy: success and post-deploy pruning
+    deadline = time.time() + 45.0
+    deploy_ok = False
+    while time.time() < deadline:
+        logs = d.shell("logcat", "-d", "-s", "YaIME-RimeJNI", "YaIME-RimeEngine")
+        if "deploy: success" in logs and "Pruned raw dictionary sources" in logs:
+            deploy_ok = True
+            break
+        time.sleep(0.5)
+    assert_true(deploy_ok, "Redeploy did not complete and prune raw dictionary sources in time")
+    time.sleep(0.5)
+
+    # Return to harness and verify Chinese input still composes (not raw ASCII passthrough)
+    s = d.open_harness(mode="text", clear=True)
+    d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s)
+    time.sleep(0.25)
+    d.checkpoint("rime_redeploy_after_composing")
+    d.tap_key("luanxu17_uniform", "space", state=s)
+    time.sleep(0.2)
+    assert_eq(d.query_state().text, "中国", "After redeploy, ztgm+space must still commit 中国")
+
+    # Also verify yaime_extras overlay entry works on device: ltltlt -> 龘
+    d.clear_text()
+    d.tap_keys("luanxu17_uniform", ["l", "t", "l", "t", "l", "t"], state=s)
+    time.sleep(0.25)
+    d.tap_key("luanxu17_uniform", "space", state=s)
+    time.sleep(0.2)
+    assert_eq(d.query_state().text, "龘", "After redeploy, ltltlt+space should commit 龘")
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -2385,6 +2447,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "key_hint_alignment": sc_key_hint_alignment,
     "cross_popup_2d": sc_cross_popup_2d,
     "focus_cursor_autocommit": sc_focus_cursor_autocommit,
+    "rime_redeploy": sc_rime_redeploy,
 }
 
 

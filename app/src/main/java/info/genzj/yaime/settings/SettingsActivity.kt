@@ -25,6 +25,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
+import info.genzj.yaime.YaImeApplication
 import info.genzj.yaime.haptics.HapticController
 import info.genzj.yaime.haptics.HapticEvent
 import info.genzj.yaime.haptics.HapticStrength
@@ -32,7 +33,6 @@ import info.genzj.yaime.keyboard.model.EnglishLayoutMode
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.prefs.ImePreferences
 import info.genzj.yaime.rime.RimeAssetManager
-import info.genzj.yaime.rime.RimeEngine
 import info.genzj.yaime.theme.SettingsThemeStyler
 import info.genzj.yaime.theme.ThemeAppearanceMode
 import info.genzj.yaime.theme.ThemeCatalog
@@ -552,9 +552,8 @@ class SettingsActivity : AppCompatActivity() {
                 btn.isEnabled = false
                 Toast.makeText(this@SettingsActivity, "正在重新部署 RIME…", Toast.LENGTH_SHORT).show()
                 uiScope.launch {
-                    val engine = RimeEngine(this@SettingsActivity)
+                    val engine = (application as YaImeApplication).rimeEngine
                     val ok = engine.redeploy()
-                    engine.shutdown()
                     btn.isEnabled = true
                     Toast.makeText(
                         this@SettingsActivity,

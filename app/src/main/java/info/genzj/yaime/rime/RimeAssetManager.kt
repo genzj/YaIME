@@ -70,6 +70,14 @@ class RimeAssetManager(private val context: Context) {
         )
     }
 
+    /**
+     * Deletes raw dictionary source files from [sharedDir] once RIME has compiled them into
+     * `user/build/`. Runtime lookup uses the compiled `.bin` tables exclusively; if a redeploy
+     * is ever requested, [ensureExtracted] re-extracts the raw sources from APK assets.
+     */
+    fun pruneDeployedDictionarySources(sharedDir: File, userDir: File): Boolean =
+        pruneDeployedDictionarySourcesInternal(sharedDir, userDir)
+
     fun readBundledRimeIceRevision(): String {
         val assetVersionRaw = readAssetText("rime/rime_version.txt") ?: return "unknown"
         return assetVersionRaw.lines().filter { it.isNotBlank() }.getOrElse(1) { "unknown" }
@@ -92,6 +100,41 @@ class RimeAssetManager(private val context: Context) {
             destFile.outputStream().use { output ->
                 input.copyTo(output)
             }
+        }
+    }
+
+    companion object {
+        private val REQUIRED_BUILD_ARTIFACTS = listOf(
+            "build/rime_ice.table.bin",
+            "build/melt_eng.table.bin",
+            "build/yaime_luanxu17.schema.yaml"
+        )
+
+        internal fun pruneDeployedDictionarySourcesInternal(sharedDir: File, userDir: File): Boolean {
+            if (!sharedDir.isDirectory) return false
+            val allBuilt = REQUIRED_BUILD_ARTIFACTS.all { rel ->
+                val f = File(userDir, rel)
+                f.isFile && f.length() > 0L
+            }
+            if (!allBuilt) return false
+
+            var removedAny = false
+            listOf("cn_dicts", "en_dicts").forEach { dirName ->
+                val dir = File(sharedDir, dirName)
+                if (dir.exists()) {
+                    if (dir.deleteRecursively()) {
+                        removedAny = true
+                    }
+                }
+            }
+            sharedDir.listFiles()
+                ?.filter { it.isFile && it.name.endsWith(".dict.yaml") }
+                ?.forEach { file ->
+                    if (file.delete()) {
+                        removedAny = true
+                    }
+                }
+            return removedAny
         }
     }
 }

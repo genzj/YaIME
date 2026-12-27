@@ -126,6 +126,14 @@ val prepareRimeAssets by tasks.registering {
                 src.copyRecursively(File(targetRimeDir, rel), overwrite = true)
             }
         }
+        // Exclude bulk/optional upstream Chinese dicts not used by YaIME (overlay rime_ice.dict.yaml omits them)
+        val excludedUpstreamFiles = listOf(
+            "cn_dicts/tencent.dict.yaml",
+            "cn_dicts/41448.dict.yaml"
+        )
+        excludedUpstreamFiles.forEach { rel ->
+            File(targetRimeDir, rel).delete()
+        }
         upstreamFiles.forEach { rel ->
             val src = File(upstreamRoot, rel)
             if (src.exists()) {
