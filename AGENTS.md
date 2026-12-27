@@ -101,3 +101,7 @@ Always run the fastest tier that covers your change before escalating to heavier
    - Add the assertion + visual checkpoint to `tests/e2e/run_e2e.py` (and/or Tier 1/2 unit tests) so the bug cannot regress silently.
 5. **Re-Verify & Clean Up**:
    - Rebuild (`./gradlew testDebugUnitTest assembleDebug`), re-run the failing scenario and `--scenario all`, visually inspect the updated PNG checkpoints via `read_file`, and stop the AVD cleanly.
+
+## 6. GitHub Attribution Convention
+
+- Because agents and the repo owner share the same GitHub account, **always prepend** `🤖 By <agent CLI name> <model name>` (for example, `🤖 By Antigravity Gemini Neon`) before any text you post or append to GitHub issues, pull requests, review comments, discussions, or other GitHub threads.
