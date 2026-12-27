@@ -11,15 +11,26 @@ data class SymbolItem(
 data class SymbolCategory(
     val id: String,
     val title: String,
+    val titleEn: String = title,
     val items: List<SymbolItem>
-)
+) {
+    fun displayTitle(english: Boolean): String = if (english) titleEn else title
+}
 
 /**
  * Categorized punctuation & symbol sets for the More Punctuation panel (符).
  */
 object SymbolCatalog {
 
+    const val COMMON_CATEGORY_ID = "common"
+    const val ENGLISH_CATEGORY_ID = "en"
     const val WEB_CATEGORY_ID = "web"
+
+    fun defaultCategoryId(usesWebSymbolTab: Boolean, isEnglishMode: Boolean): String = when {
+        usesWebSymbolTab -> WEB_CATEGORY_ID
+        isEnglishMode -> ENGLISH_CATEGORY_ID
+        else -> COMMON_CATEGORY_ID
+    }
 
     val WEB_PREFIXES: List<String> = listOf("https://", "http://", "www.")
     val WEB_SYMBOLS: List<String> = listOf("@", "/", ":", "?", "=", "&")
@@ -49,8 +60,9 @@ object SymbolCatalog {
 
     val categories: List<SymbolCategory> = listOf(
         SymbolCategory(
-            id = "common",
+            id = COMMON_CATEGORY_ID,
             title = "常用",
+            titleEn = "Common",
             items = listOf(
                 text("，"), text("。"), text("？"), text("！"), text("、"), text("："),
                 text("；"), pair("“", "”"), pair("‘", "’"), pair("（", "）"), pair("《", "》"), pair("【", "】"),
@@ -62,6 +74,7 @@ object SymbolCatalog {
         SymbolCategory(
             id = "cn",
             title = "中文",
+            titleEn = "Chinese",
             items = listOf(
                 text("，"), text("。"), text("、"), text("；"), text("："), text("？"),
                 text("！"), text("……"), text("——"), text("·"), text("～"), text("￥"),
@@ -70,8 +83,9 @@ object SymbolCatalog {
             )
         ),
         SymbolCategory(
-            id = "en",
+            id = ENGLISH_CATEGORY_ID,
             title = "英文",
+            titleEn = "English",
             items = listOf(
                 text(","), text("."), text("?"), text("!"), text(":"), text(";"),
                 text("'"), text("\""), text("`"), text("~"), text("@"), text("#"),
@@ -83,6 +97,7 @@ object SymbolCatalog {
         SymbolCategory(
             id = WEB_CATEGORY_ID,
             title = "网络",
+            titleEn = "Web",
             items = buildList {
                 WEB_PREFIXES.forEach { add(text(it, span = 2)) }
                 WEB_SYMBOLS.forEach { add(text(it, span = 1)) }
@@ -95,6 +110,7 @@ object SymbolCatalog {
         SymbolCategory(
             id = "math",
             title = "数学",
+            titleEn = "Math",
             items = listOf(
                 text("+"), text("-"), text("×"), text("÷"), text("="), text("≠"),
                 text("≈"), text("≡"), text("<"), text(">"), text("≤"), text("≥"),
@@ -106,6 +122,7 @@ object SymbolCatalog {
         SymbolCategory(
             id = "brackets",
             title = "括号",
+            titleEn = "Brackets",
             items = listOf(
                 pair("（", "）"), pair("(", ")"), pair("【", "】"), pair("[", "]"), pair("《", "》"), pair("<", ">"),
                 pair("{", "}"), pair("「", "」"), pair("『", "』"), pair("〈", "〉"), pair("〔", "〕"), pair("〖", "〗"),
@@ -116,6 +133,7 @@ object SymbolCatalog {
         SymbolCategory(
             id = "misc",
             title = "特殊",
+            titleEn = "Misc",
             items = listOf(
                 text("→"), text("←"), text("↑"), text("↓"), text("↔"), text("✓"),
                 text("✗"), text("★"), text("☆"), text("♥"), text("♦"), text("♠"),

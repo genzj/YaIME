@@ -48,9 +48,16 @@ class SymbolPanelView @JvmOverloads constructor(
     var onBackspaceClick: (() -> Unit)? = null
     var onReturnClick: (() -> Unit)? = null
 
-    private sealed class PanelTab(val title: String) {
-        data class Symbols(val category: SymbolCategory) : PanelTab(category.title)
-        data object Emoji : PanelTab("表情")
+    private sealed class PanelTab {
+        data class Symbols(val category: SymbolCategory) : PanelTab() {
+            override fun displayTitle(english: Boolean): String = category.displayTitle(english)
+        }
+
+        data object Emoji : PanelTab() {
+            override fun displayTitle(english: Boolean): String = if (english) "Emoji" else "表情"
+        }
+
+        abstract fun displayTitle(english: Boolean): String
     }
 
     private val tabs: List<PanelTab> = buildList {
@@ -84,6 +91,7 @@ class SymbolPanelView @JvmOverloads constructor(
     private var selectedTabIndex = 0
     private var selectedEmojiCategory: EmojiCategory = EmojiCategory.ALL
     private var isLocked = false
+    private var useEnglishUi = false
 
     private val symbolAdapter = SymbolGridAdapter { item ->
         onSymbolSelected?.invoke(item.action, isLocked)
@@ -107,7 +115,7 @@ class SymbolPanelView @JvmOverloads constructor(
         }
         tabs.forEachIndexed { idx, tab ->
             val tv = TextView(context).apply {
-                text = tab.title
+                text = tab.displayTitle(useEnglishUi)
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 setPadding(dp(12), dp(6), dp(12), dp(6))
@@ -374,8 +382,34 @@ class SymbolPanelView @JvmOverloads constructor(
         }
     }
 
+    fun setEnglishUi(english: Boolean) {
+        if (useEnglishUi == english) return
+        useEnglishUi = english
+        emojiAdapter.useEnglishUi = english
+        emojiAdapter.notifyDataSetChanged()
+        updateLocalizedLabels()
+    }
+
+    private fun updateLocalizedLabels() {
+        tabViews.forEachIndexed { idx, tv ->
+            tv.text = tabs[idx].displayTitle(useEnglishUi)
+        }
+        emojiSearchButton.text = if (useEnglishUi) "🔍 Search" else "🔍 搜索"
+        emojiSearchButton.contentDescription = if (useEnglishUi) "Search emoji" else "搜索表情"
+        for ((cat, tv) in emojiCategoryViews) {
+            tv.text = cat.displayIcon(useEnglishUi)
+            tv.contentDescription = cat.displayTitle(useEnglishUi)
+        }
+        returnButton.text = if (useEnglishUi) "Back" else "返回"
+        updateLockStyle()
+    }
+
     private fun updateLockStyle() {
-        lockButton.text = if (isLocked) "已锁定" else "单次输入"
+        lockButton.text = if (useEnglishUi) {
+            if (isLocked) "Locked" else "Single"
+        } else {
+            if (isLocked) "已锁定" else "单次输入"
+        }
         styleActionButton(lockButton, isLocked)
     }
 
@@ -459,6 +493,7 @@ class SymbolPanelView @JvmOverloads constructor(
     ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
         var palette: ThemePalette = ThemeCatalog.DEFAULT.light
+        var useEnglishUi: Boolean = false
         private var frequentEmojis: List<String> = emptyList()
         private var category: EmojiCategory = EmojiCategory.ALL
         private var entries: List<EmojiEntry> = emptyList()
@@ -563,6 +598,7 @@ class SymbolPanelView @JvmOverloads constructor(
             val d = holder.itemView.resources.displayMetrics.density
             when (holder) {
                 is FrequentVH -> {
+                    holder.title.text = if (useEnglishUi) "Frequent" else "常用"
                     holder.card.background = GradientDrawable().apply {
                         cornerRadius = 8f * d
                         setColor(palette.punctStripFill)
@@ -584,7 +620,7 @@ class SymbolPanelView @JvmOverloads constructor(
                 }
 
                 is HeaderVH -> {
-                    holder.title.text = "${category.title} (${entries.size})"
+                    holder.title.text = "${category.displayTitle(useEnglishUi)} (${entries.size})"
                     holder.title.setTextColor(palette.secondaryText)
                 }
 

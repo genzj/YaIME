@@ -2722,6 +2722,61 @@ def sc_en_auto_capitalize(d: AvdImeDriver) -> None:
     d.tap_key("en_qwerty26", "lang", state=s_end, pause_s=0.25)
 
 
+def sc_en_sym_panel_l10n(d: AvdImeDriver) -> None:
+    """Issue #41: Verify English 'Sym' key label, default 'English' symbol tab, Numpad inheritance, and localized panel UI."""
+    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", english_auto_cap=False, height_portrait_dp=268)
+    s = d.open_harness(mode="text", clear=True)
+
+    # 1. Switch to English 26-key -> verify 'Sym' key label beside '123' and ','
+    d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
+    d.checkpoint("issue41_01_en26_sym_key")
+
+    # 2. Tap 'Sym' -> opens localized English symbol panel on 'English' tab
+    d.tap_key("en_qwerty26", "sym", state=s, pause_s=0.45)
+    d.checkpoint("issue41_02_en_symbols_panel_light")
+
+    # Row 0 col 0 on 'English' tab is half-width ',' (closes panel in single-shot mode)
+    dl, dt, dr, db = d.keyboard_deck_bounds(s)
+    d.tap(dl + int((dr - dl) * (1.0 / 12.0)), dt + int(60 * s.density), pause_s=0.3)
+    assert_eq(d.query_state().text, ",", "First tile on English symbol tab must commit half-width ','")
+
+    # 3. Flick up on 'Sym' -> opens localized English Emoji tab
+    d.flick_key("en_qwerty26", "sym", direction="up", state=s)
+    time.sleep(0.4)
+    d.checkpoint("issue41_03_en_emoji_panel_light")
+    # Tap 'Back' button (left bottom bar)
+    d.tap(dl + int((dr - dl) * 0.2), db - int(22 * s.density), pause_s=0.3)
+
+    # 4. Numpad entered from English shows 'Sym' and opens 'English' symbol tab
+    d.tap_key("en_qwerty26", "123", state=s, pause_s=0.3)
+    d.checkpoint("issue41_04_numpad_from_en_sym_key")
+    d.tap_key("numpad9", "sym", state=s, pause_s=0.45)
+    d.tap(dl + int((dr - dl) * (1.0 / 12.0)), dt + int(60 * s.density), pause_s=0.3)
+    assert_eq(d.query_state().text, ",,", "Numpad Sym opened from English must default to English tab (',')")
+
+    # 5. Dark mode English symbol panel
+    d.set_night_mode(True)
+    time.sleep(0.45)
+    d.tap_key("en_qwerty26", "sym", state=s, pause_s=0.45)
+    d.checkpoint("issue41_05_en_symbols_panel_dark")
+    d.tap(dl + int((dr - dl) * 0.2), db - int(22 * s.density), pause_s=0.3)
+    d.set_night_mode(False)
+    time.sleep(0.4)
+
+    # 6. English T9 shows 'Sym' label
+    d.set_pref(english_mode="T9_9")
+    s_t9 = d.open_harness(mode="text", clear=True)
+    d.checkpoint("issue41_06_ent9_sym_key")
+
+    # 7. Switch back to Chinese and confirm symbol panel reverts to Chinese labels on '常用'
+    d.tap_key("en_t9", "lang", state=s_t9, pause_s=0.3)
+    d.set_pref(english_mode="QWERTY_26")
+    d.tap_key("luanxu17_uniform", "sym", state=s_t9, pause_s=0.45)
+    d.checkpoint("issue41_07_cn_symbols_restored")
+    d.tap(dl + int((dr - dl) * 0.2), db - int(22 * s_t9.density), pause_s=0.3)
+    d.set_pref(english_auto_cap=True)
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -2755,6 +2810,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "rime_redeploy": sc_rime_redeploy,
     "en_auto_space_punct": sc_en_auto_space_punct,
     "en_auto_capitalize": sc_en_auto_capitalize,
+    "en_sym_panel_l10n": sc_en_sym_panel_l10n,
 }
 
 

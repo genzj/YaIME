@@ -242,7 +242,7 @@ object EnglishLayouts {
         keys.add(
             KeySpec(
                 id = "en26_sym",
-                primaryLabel = "符",
+                primaryLabel = "Sym",
                 flickUpLabel = "😀",
                 flickUpAction = KeyAction.OpenEmoji,
                 flickDownAction = KeyAction.OpenEmoji,
@@ -503,7 +503,7 @@ object EnglishLayouts {
         keys.add(
             KeySpec(
                 id = "ent9_sym",
-                primaryLabel = "符",
+                primaryLabel = "Sym",
                 flickUpLabel = "😀",
                 flickUpAction = KeyAction.OpenEmoji,
                 flickDownAction = KeyAction.OpenEmoji,

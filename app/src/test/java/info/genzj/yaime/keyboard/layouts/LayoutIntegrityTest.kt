@@ -57,6 +57,7 @@ class LayoutIntegrityTest {
         assertEquals(('a'..'z').toSet(), chars)
         assertEquals(KeyAction.ToggleCapsLock, lower.keys.first { it.id == "en26_shift" }.longPressAction)
         assertEquals(KeyAction.ToggleLanguage, lower.keys.first { it.id == "en26_space" }.longPressAction)
+        assertEquals("Sym", lower.keys.first { it.id == "en26_sym" }.primaryLabel)
         assertTrue(lower.showCapsLockLed)
         assertTrue(!lower.capsLockActive)
 
@@ -77,6 +78,7 @@ class LayoutIntegrityTest {
         assertEquals(('2'..'9').toSet(), t9Codes)
         assertEquals(KeyAction.ToggleCapsLock, t9.keys.first { it.id == "ent9_shift" }.longPressAction)
         assertEquals(KeyAction.ToggleLanguage, t9.keys.first { it.id == "ent9_space" }.longPressAction)
+        assertEquals("Sym", t9.keys.first { it.id == "ent9_sym" }.primaryLabel)
 
         val t9Keys = t9.keys.filter { it.primaryAction is KeyAction.RimeKey }
         assertTrue(t9Keys.all { it.longPressOptions.size >= 7 })
@@ -107,6 +109,19 @@ class LayoutIntegrityTest {
             .toSet()
         assertEquals(('0'..'9').map { it.toString() }.toSet(), digits)
         assertNull(num.keys.find { it.primaryAction is KeyAction.RimeKey })
+        assertEquals("符", num.keys.first { it.id == "num_sym" }.primaryLabel)
+        assertEquals("空格", num.keys.first { it.id == "num_space" }.primaryLabel)
+        assertEquals("返回", num.keys.first { it.id == "num_return" }.primaryLabel)
+        val numEn = Numpad9Layout.build(
+            enterLabel = "Enter",
+            symbolLabel = "Sym",
+            spaceLabel = "Space",
+            returnLabel = "Back"
+        )
+        assertEquals("Sym", numEn.keys.first { it.id == "num_sym" }.primaryLabel)
+        assertEquals("Space", numEn.keys.first { it.id == "num_space" }.primaryLabel)
+        assertEquals("Back", numEn.keys.first { it.id == "num_return" }.primaryLabel)
+        assertEquals("Enter", numEn.keys.first { it.id == "num_enter" }.primaryLabel)
     }
 
     @Test
@@ -125,6 +140,27 @@ class LayoutIntegrityTest {
 
         val en = SymbolCatalog.categories.first { it.id == "en" }
         assertTrue(en.items.none { it.label == ".com" || it.label == "https://" })
+        assertTrue(SymbolCatalog.categories.all { it.titleEn.isNotBlank() && it.displayTitle(true) == it.titleEn })
+        assertEquals(
+            SymbolCatalog.categories.size,
+            SymbolCatalog.categories.map { it.titleEn }.distinct().size
+        )
+        assertEquals(
+            SymbolCatalog.WEB_CATEGORY_ID,
+            SymbolCatalog.defaultCategoryId(usesWebSymbolTab = true, isEnglishMode = true)
+        )
+        assertEquals(
+            SymbolCatalog.WEB_CATEGORY_ID,
+            SymbolCatalog.defaultCategoryId(usesWebSymbolTab = true, isEnglishMode = false)
+        )
+        assertEquals(
+            SymbolCatalog.ENGLISH_CATEGORY_ID,
+            SymbolCatalog.defaultCategoryId(usesWebSymbolTab = false, isEnglishMode = true)
+        )
+        assertEquals(
+            SymbolCatalog.COMMON_CATEGORY_ID,
+            SymbolCatalog.defaultCategoryId(usesWebSymbolTab = false, isEnglishMode = false)
+        )
     }
 
     @Test

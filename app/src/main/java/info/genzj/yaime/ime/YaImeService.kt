@@ -111,7 +111,6 @@ class YaImeService : InputMethodService() {
     private var isEmojiTabActive: Boolean = false
     private var isEmojiSearchActive: Boolean = false
     private var emojiSearchQuery: String = ""
-    private var currentEnterLabel: String = "换行"
     private var currentImeAction: Int = EditorInfo.IME_ACTION_NONE
     private var currentRimeState: RimeUiState = RimeUiState()
     private var selectedPinyinFilter: String? = null
@@ -399,7 +398,7 @@ class YaImeService : InputMethodService() {
                     refreshEmojiPanelData()
                 }
                 if (currentMode == InputMode.SYMBOLS) {
-                    candidateBar?.setModeBadge(if (emojiTab) "表情" else "符号")
+                    candidateBar?.setModeBadge(symbolPanelBadge(emojiTab))
                 }
             }
             onBackspaceClick = {
@@ -687,14 +686,6 @@ class YaImeService : InputMethodService() {
         )
 
         currentImeAction = (info?.imeOptions ?: 0) and EditorInfo.IME_MASK_ACTION
-        currentEnterLabel = when (currentImeAction) {
-            EditorInfo.IME_ACTION_SEARCH -> "搜索"
-            EditorInfo.IME_ACTION_SEND -> "发送"
-            EditorInfo.IME_ACTION_GO -> "前往"
-            EditorInfo.IME_ACTION_NEXT -> "下一项"
-            EditorInfo.IME_ACTION_DONE -> "完成"
-            else -> if (currentMode == InputMode.ENGLISH) "Enter" else "换行"
-        }
 
         val transition = EditorInputPolicy.resolveEditorTransition(
             inputType = inputType,
@@ -1328,22 +1319,32 @@ class YaImeService : InputMethodService() {
         candidateBar?.setQuickPasteText(preview, suppressed = suppressed)
     }
 
+    private fun isEnglishMainMode(): Boolean = previousMainMode == InputMode.ENGLISH
+
+    private fun symbolPanelBadge(emojiTab: Boolean): String = if (isEnglishMainMode()) {
+        if (emojiTab) "Emoji" else "Symbols"
+    } else {
+        if (emojiTab) "表情" else "符号"
+    }
+
     private fun openSymbolPanel(selectEmoji: Boolean) {
         switchToMode(InputMode.SYMBOLS, rememberAsMainMode = false)
         val sym = symbolPanelView ?: return
+        val englishUi = isEnglishMainMode()
+        sym.setEnglishUi(englishUi)
         if (selectEmoji) {
             isEmojiTabActive = true
             refreshEmojiPanelData()
             sym.selectEmojiTab()
-            candidateBar?.setModeBadge("表情")
+            candidateBar?.setModeBadge(symbolPanelBadge(emojiTab = true))
         } else {
             isEmojiTabActive = false
-            if (currentEditorKind.usesWebSymbolTab) {
-                sym.selectSymbolCategoryById(SymbolCatalog.WEB_CATEGORY_ID)
-            } else {
-                sym.selectDefaultSymbolTab()
-            }
-            candidateBar?.setModeBadge("符号")
+            val targetCategoryId = SymbolCatalog.defaultCategoryId(
+                usesWebSymbolTab = currentEditorKind.usesWebSymbolTab,
+                isEnglishMode = englishUi
+            )
+            sym.selectSymbolCategoryById(targetCategoryId)
+            candidateBar?.setModeBadge(symbolPanelBadge(emojiTab = false))
         }
     }
 
@@ -1844,24 +1845,32 @@ class YaImeService : InputMethodService() {
         }
     }
 
+    private fun resolveEnterLabel(englishUi: Boolean): String {
+        if (isEmojiSearchActive) return if (englishUi) "Search" else "搜索"
+        return when (currentImeAction) {
+            EditorInfo.IME_ACTION_SEARCH -> if (englishUi) "Search" else "搜索"
+            EditorInfo.IME_ACTION_SEND -> if (englishUi) "Send" else "发送"
+            EditorInfo.IME_ACTION_GO -> if (englishUi) "Go" else "前往"
+            EditorInfo.IME_ACTION_NEXT -> if (englishUi) "Next" else "下一项"
+            EditorInfo.IME_ACTION_DONE -> if (englishUi) "Done" else "完成"
+            else -> if (englishUi) "Enter" else "换行"
+        }
+    }
+
     private fun refreshKeyboardLayout() {
         val kb = keyboardView ?: return
         val settings = preferences.current()
+        val englishUi = currentMode == InputMode.ENGLISH ||
+            (currentMode != InputMode.LUANXU_17 && isEnglishMainMode())
 
-        val enterLabel = when {
-            isEmojiSearchActive -> "搜索"
-            currentImeAction == EditorInfo.IME_ACTION_NONE ||
-                currentImeAction == EditorInfo.IME_ACTION_UNSPECIFIED ->
-                if (currentMode == InputMode.ENGLISH) "Enter" else "换行"
-            else -> currentEnterLabel
-        }
+        val enterLabel = resolveEnterLabel(englishUi)
 
         val badge = when {
-            isEmojiSearchActive -> "搜表情"
+            isEmojiSearchActive -> if (englishUi) "Emoji Search" else "搜表情"
             currentMode == InputMode.LUANXU_17 -> "拼音"
-            currentMode == InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, currentEditorKind.forceEnglishQwerty)) "EN 9键" else "EN 26键"
-            currentMode == InputMode.NUMPAD_9 -> "数字"
-            currentMode == InputMode.SYMBOLS -> if (isEmojiTabActive) "表情" else "符号"
+            currentMode == InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, currentEditorKind.forceEnglishQwerty)) "EN T9" else "EN 26"
+            currentMode == InputMode.NUMPAD_9 -> if (englishUi) "Numbers" else "数字"
+            currentMode == InputMode.SYMBOLS -> symbolPanelBadge(isEmojiTabActive)
             currentMode == InputMode.CLIPBOARD -> "剪贴板"
             else -> "拼音"
         }
@@ -1899,7 +1908,12 @@ class YaImeService : InputMethodService() {
                     isHeightResizeActive = isResizingInline
                 )
             }
-            InputMode.NUMPAD_9 -> Numpad9Layout.build(enterLabel)
+            InputMode.NUMPAD_9 -> Numpad9Layout.build(
+                enterLabel = enterLabel,
+                symbolLabel = if (englishUi) "Sym" else "符",
+                spaceLabel = if (englishUi) "Space" else "空格",
+                returnLabel = if (englishUi) "Back" else "返回"
+            )
             InputMode.SYMBOLS, InputMode.CLIPBOARD -> return
         }
 

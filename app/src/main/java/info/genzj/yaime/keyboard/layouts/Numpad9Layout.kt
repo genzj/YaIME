@@ -17,7 +17,12 @@ object Numpad9Layout {
     private fun opt(text: String) = PopupOption(text, KeyAction.CommitText(text))
     private fun col(text: String) = CrossPopupColumn(opt(text))
 
-    fun build(enterLabel: String = "换行"): KeyboardLayout {
+    fun build(
+        enterLabel: String = "换行",
+        symbolLabel: String = "符",
+        spaceLabel: String = "空格",
+        returnLabel: String = "返回"
+    ): KeyboardLayout {
         val keys = mutableListOf<KeySpec>()
         val rowH = 0.25f
         val leftW = 0.18f
@@ -140,7 +145,7 @@ object Numpad9Layout {
         keys.add(
             KeySpec(
                 id = "num_space",
-                primaryLabel = "空格",
+                primaryLabel = spaceLabel,
                 primaryAction = KeyAction.Space,
                 style = KeyStyle.SPACE,
                 left = leftW + 2 * colW, top = r4Top, right = 1f - rightW, bottom = r4Bot
@@ -162,7 +167,7 @@ object Numpad9Layout {
         keys.add(
             KeySpec(
                 id = "num_sym",
-                primaryLabel = "符",
+                primaryLabel = symbolLabel,
                 flickUpLabel = "😀",
                 flickUpAction = KeyAction.OpenEmoji,
                 flickDownAction = KeyAction.OpenEmoji,
@@ -175,7 +180,7 @@ object Numpad9Layout {
         keys.add(
             KeySpec(
                 id = "num_return",
-                primaryLabel = "返回",
+                primaryLabel = returnLabel,
                 primaryAction = KeyAction.ReturnPreviousMode,
                 style = KeyStyle.FUNCTION,
                 left = rightL, top = 2 * rowH, right = 1f, bottom = 3 * rowH
