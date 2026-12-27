@@ -68,6 +68,8 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var btnThemeForceDark: MaterialButton
     private var isSyncingThemeAppearanceUi: Boolean = false
     private lateinit var heightSummaryText: TextView
+    private lateinit var englishAutoCapSwitch: MaterialSwitch
+    private var isSyncingEnglishUi: Boolean = false
     private lateinit var hapticSwitch: MaterialSwitch
     private lateinit var hapticThemeSummaryText: TextView
     private lateinit var hapticThemeBadge: TextView
@@ -318,8 +320,8 @@ class SettingsActivity : AppCompatActivity() {
         switches.add(finalsSwitch)
         lxCard.addView(finalsSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        // --- 4. English Layout Settings ---
-        val enCard = makeSectionCard(content, "英文输入布局")
+        // --- 4. English Input Settings ---
+        val enCard = makeSectionCard(content, "英文输入")
         val enGroup = MaterialButtonToggleGroup(this).apply {
             isSingleSelection = true
             isSelectionRequired = true
@@ -341,7 +343,27 @@ class SettingsActivity : AppCompatActivity() {
             preferences.setEnglishMode(mode)
         }
         toggleGroups.add(enGroup)
-        enCard.addView(enGroup, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        enCard.addView(
+            enGroup,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        )
+
+        englishAutoCapSwitch = MaterialSwitch(this).apply {
+            text = "句首自动大写"
+            isChecked = current.englishAutoCapitalize
+            setOnCheckedChangeListener { _, isChecked ->
+                if (!isSyncingEnglishUi) {
+                    preferences.setEnglishAutoCapitalize(isChecked)
+                }
+            }
+        }
+        switches.add(englishAutoCapSwitch)
+        enCard.addView(
+            englishAutoCapSwitch,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
 
         // --- 5. Keyboard Height Preview ---
         val heightCard = makeSectionCard(content, "键盘高度")
@@ -750,6 +772,9 @@ class SettingsActivity : AppCompatActivity() {
         )
         isSyncingThemeAppearanceUi = false
         heightSummaryText.text = "竖屏：${s.keyboardHeightPortraitDp} dp · 横屏：${s.keyboardHeightLandscapeDp} dp"
+        isSyncingEnglishUi = true
+        englishAutoCapSwitch.isChecked = s.englishAutoCapitalize
+        isSyncingEnglishUi = false
         hapticController.applySettings(s)
         isSyncingHapticUi = true
         hapticSwitch.isChecked = s.hapticEnabled

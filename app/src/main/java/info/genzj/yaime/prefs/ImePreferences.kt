@@ -17,6 +17,7 @@ data class ImeSettings(
     val luanxu17GridStyle: Luanxu17GridStyle = Luanxu17GridStyle.UNIFORM_6COL,
     val showLuanxuFinalsHint: Boolean = true,
     val englishMode: EnglishLayoutMode = EnglishLayoutMode.QWERTY_26,
+    val englishAutoCapitalize: Boolean = true,
     val keyboardHeightPortraitDp: Int = ImePreferences.DEFAULT_HEIGHT_PORTRAIT_DP,
     val keyboardHeightLandscapeDp: Int = ImePreferences.DEFAULT_HEIGHT_LANDSCAPE_DP,
     val hapticEnabled: Boolean = true,
@@ -60,6 +61,10 @@ class ImePreferences(context: Context) {
 
     fun setEnglishMode(mode: EnglishLayoutMode) {
         prefs.edit().putString(KEY_ENGLISH_MODE, mode.name).apply()
+    }
+
+    fun setEnglishAutoCapitalize(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ENGLISH_AUTO_CAPITALIZE, enabled).apply()
     }
 
     fun setKeyboardHeightDp(heightDp: Int, isLandscape: Boolean) {
@@ -142,6 +147,7 @@ class ImePreferences(context: Context) {
             luanxu17GridStyle = gridStyle,
             showLuanxuFinalsHint = prefs.getBoolean(KEY_SHOW_FINALS_HINT, true),
             englishMode = englishMode,
+            englishAutoCapitalize = prefs.getBoolean(KEY_ENGLISH_AUTO_CAPITALIZE, true),
             keyboardHeightPortraitDp = clampPortraitHeight(
                 prefs.getInt(KEY_HEIGHT_PORTRAIT, DEFAULT_HEIGHT_PORTRAIT_DP)
             ),
@@ -165,6 +171,7 @@ class ImePreferences(context: Context) {
         private const val KEY_GRID_STYLE = "luanxu17_grid_style"
         private const val KEY_SHOW_FINALS_HINT = "show_luanxu_finals_hint"
         private const val KEY_ENGLISH_MODE = "english_layout_mode"
+        private const val KEY_ENGLISH_AUTO_CAPITALIZE = "english_auto_capitalize"
         private const val KEY_HEIGHT_PORTRAIT = "keyboard_height_portrait_dp"
         private const val KEY_HEIGHT_LANDSCAPE = "keyboard_height_landscape_dp"
         private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
