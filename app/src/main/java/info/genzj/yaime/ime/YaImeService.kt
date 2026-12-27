@@ -29,6 +29,7 @@ import info.genzj.yaime.keyboard.emoji.EmojiRepository
 import info.genzj.yaime.keyboard.layouts.EnglishLayouts
 import info.genzj.yaime.keyboard.layouts.Luanxu17Layouts
 import info.genzj.yaime.keyboard.layouts.Numpad9Layout
+import info.genzj.yaime.keyboard.layouts.SymbolCatalog
 import info.genzj.yaime.keyboard.model.EnglishLayoutMode
 import info.genzj.yaime.keyboard.model.InputMode
 import info.genzj.yaime.keyboard.model.KeyAction
@@ -100,6 +101,7 @@ class YaImeService : InputMethodService() {
     private var autoCapSuppressedCursor: Int = -1
     private var currentCursorPos: Int = -1
     private var lastShiftTapMs: Long = 0L
+    private var currentEditorKind: EditorInputPolicy.EditorKind = EditorInputPolicy.EditorKind.TEXT
     private var directCommitEnglish: Boolean = false
     private var wasAutoSwitchedForEditor: Boolean = false
     private var lastEditorSignature: EditorInputPolicy.EditorSignature? = null
@@ -704,6 +706,7 @@ class YaImeService : InputMethodService() {
             wasAutoSwitchedForEditor = wasAutoSwitchedForEditor
         )
         lastEditorSignature = signature
+        currentEditorKind = transition.kind
         directCommitEnglish = transition.directCommitEnglish
         wasAutoSwitchedForEditor = transition.wasAutoSwitchedForEditor
 
@@ -870,6 +873,20 @@ class YaImeService : InputMethodService() {
         }
         if (!isEmojiSearchActive) {
             autoSpaceTracker.reset()
+            if (currentMode == InputMode.ENGLISH &&
+                !currentRimeState.isComposing &&
+                isEnglishQwertyMode()
+            ) {
+                val textBefore = currentInputConnection?.getTextBeforeCursor(
+                    EnglishInlineDirectCommitPolicy.MAX_LOOKBACK,
+                    0
+                )
+                if (EnglishInlineDirectCommitPolicy.isInsideLiteralToken(textBefore)) {
+                    currentInputConnection?.commitText(action.rawChar.toString(), 1)
+                    consumeSingleShift()
+                    return
+                }
+            }
         }
 
         val isQwertyEn = isEnglishQwertyMode()
@@ -1161,6 +1178,7 @@ class YaImeService : InputMethodService() {
         val settings = preferences.current()
         if (currentMode != InputMode.ENGLISH ||
             directCommitEnglish ||
+            currentEditorKind == EditorInputPolicy.EditorKind.URI ||
             isEmojiSearchActive ||
             !settings.englishAutoCapitalize
         ) {
@@ -1190,7 +1208,8 @@ class YaImeService : InputMethodService() {
             isEmojiSearchActive = isEmojiSearchActive,
             isComposing = currentRimeState.isComposing,
             shiftState = shiftState,
-            textBeforeCursor = textBefore
+            textBeforeCursor = textBefore,
+            isUriEditor = currentEditorKind == EditorInputPolicy.EditorKind.URI
         )
         if (shouldCap) {
             if (shiftState == ShiftState.LOWER) {
@@ -1319,7 +1338,11 @@ class YaImeService : InputMethodService() {
             candidateBar?.setModeBadge("表情")
         } else {
             isEmojiTabActive = false
-            sym.selectDefaultSymbolTab()
+            if (currentEditorKind.usesWebSymbolTab) {
+                sym.selectSymbolCategoryById(SymbolCatalog.WEB_CATEGORY_ID)
+            } else {
+                sym.selectDefaultSymbolTab()
+            }
             candidateBar?.setModeBadge("符号")
         }
     }
@@ -1467,7 +1490,7 @@ class YaImeService : InputMethodService() {
         val settings = preferences.current()
         val targetSchema = when (currentMode) {
             InputMode.LUANXU_17 -> RimeSchema.LUANXU_17
-            InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, directCommitEnglish)) {
+            InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, currentEditorKind.forceEnglishQwerty)) {
                 RimeSchema.ENGLISH_T9
             } else {
                 RimeSchema.ENGLISH_QWERTY
@@ -1567,22 +1590,11 @@ class YaImeService : InputMethodService() {
             }
             val directText = directTextToAppend
             if (directText != null) {
-                val appendSpace = EnglishPunctuationSpacingPolicy.shouldAppendAutoSpace(
-                    committedText = word,
-                    currentMode = currentMode,
-                    directCommitEnglish = directCommitEnglish,
-                    isEmojiSearchActive = false
-                ) && EnglishPunctuationSpacingPolicy.shouldRetractAutoSpaceBefore(directText)
-                val finalOut = if (appendSpace) "$word$directText " else "$word$directText"
-                if (appendSpace) {
-                    autoSpaceTracker.onAutoSpaceCommitted(finalOut)
-                } else {
-                    autoSpaceTracker.reset()
-                }
+                autoSpaceTracker.reset()
                 composingTracker.onComposingClearedByIme()
                 // Single atomic commitText avoids emitting an intermediate onUpdateSelection echo
-                // for `word` that would falsely disarm autoSpaceTracker before `directText` arrives.
-                currentInputConnection?.commitText(finalOut, 1)
+                // for `word` before `directText` arrives.
+                currentInputConnection?.commitText("$word$directText", 1)
                 clearAutoCapSuppression()
                 return true
             }
@@ -1638,7 +1650,6 @@ class YaImeService : InputMethodService() {
             setCandidateExpanded(false)
             if (directTextAppended) {
                 consumeSingleShift()
-                refreshAutoCapsIfNeeded()
             }
             after(directTextAppended)
         }
@@ -1698,24 +1709,18 @@ class YaImeService : InputMethodService() {
         clearAutoCapSuppression()
         val shouldRetract = autoSpaceTracker.isArmed &&
             EnglishPunctuationSpacingPolicy.shouldRetractAutoSpaceBefore(text)
+        autoSpaceTracker.reset()
         if (shouldRetract) {
             ic.beginBatchEdit()
             val hasTrailingSpace = ic.getTextBeforeCursor(1, 0)?.toString() == " "
             if (hasTrailingSpace) {
-                val out = "$text "
-                autoSpaceTracker.onRetractAndAutoSpaceCommitted(out, deletedChars = 1)
                 ic.deleteSurroundingText(1, 0)
-                ic.commitText(out, 1)
-            } else {
-                autoSpaceTracker.reset()
-                ic.commitText(text, 1)
             }
+            ic.commitText(text, 1)
             ic.endBatchEdit()
         } else {
-            autoSpaceTracker.reset()
             ic.commitText(text, 1)
         }
-        refreshAutoCapsIfNeeded()
     }
 
     private fun finalizeActiveCompositionInBackground(
@@ -1748,7 +1753,7 @@ class YaImeService : InputMethodService() {
 
     private fun isEnglishQwertyMode(): Boolean {
         return currentMode == InputMode.ENGLISH &&
-            (directCommitEnglish || preferences.current().englishMode == EnglishLayoutMode.QWERTY_26)
+            (currentEditorKind.forceEnglishQwerty || preferences.current().englishMode == EnglishLayoutMode.QWERTY_26)
     }
 
     private fun applyEnglishCasingIfNeeded(text: String): String {
@@ -1854,7 +1859,7 @@ class YaImeService : InputMethodService() {
         val badge = when {
             isEmojiSearchActive -> "搜表情"
             currentMode == InputMode.LUANXU_17 -> "拼音"
-            currentMode == InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, directCommitEnglish)) "EN 9键" else "EN 26键"
+            currentMode == InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, currentEditorKind.forceEnglishQwerty)) "EN 9键" else "EN 26键"
             currentMode == InputMode.NUMPAD_9 -> "数字"
             currentMode == InputMode.SYMBOLS -> if (isEmojiTabActive) "表情" else "符号"
             currentMode == InputMode.CLIPBOARD -> "剪贴板"
@@ -1877,7 +1882,7 @@ class YaImeService : InputMethodService() {
                         isHeightResizeActive = isResizingInline
                     )
             }
-            InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, directCommitEnglish)) {
+            InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, currentEditorKind.forceEnglishQwerty)) {
                 EnglishLayouts.buildT9(
                     shiftState = shiftState,
                     enterLabel = enterLabel,

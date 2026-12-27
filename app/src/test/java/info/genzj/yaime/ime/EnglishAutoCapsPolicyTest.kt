@@ -123,5 +123,29 @@ class EnglishAutoCapsPolicyTest {
                 textBeforeCursor = ""
             )
         )
+        assertFalse(
+            EnglishAutoCapsPolicy.shouldAutoCapitalize(
+                enabled = true,
+                currentMode = InputMode.ENGLISH,
+                directCommitEnglish = false,
+                isEmojiSearchActive = false,
+                isComposing = false,
+                shiftState = ShiftState.LOWER,
+                textBeforeCursor = "",
+                isUriEditor = true
+            )
+        )
+        assertFalse(
+            EnglishAutoCapsPolicy.shouldAutoCapitalize(
+                enabled = true,
+                currentMode = InputMode.ENGLISH,
+                directCommitEnglish = false,
+                isEmojiSearchActive = false,
+                isComposing = false,
+                shiftState = ShiftState.LOWER,
+                textBeforeCursor = "Hello. ",
+                isUriEditor = true
+            )
+        )
     }
 }

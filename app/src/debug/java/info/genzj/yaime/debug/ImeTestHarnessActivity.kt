@@ -203,6 +203,18 @@ class ImeTestHarnessActivity : AppCompatActivity() {
             textSize = 20f
             gravity = Gravity.TOP or Gravity.START
             minLines = 3
+            setOnEditorActionListener { v, actionId, _ ->
+                if (actionId != EditorInfo.IME_ACTION_NONE &&
+                    actionId != EditorInfo.IME_ACTION_UNSPECIFIED
+                ) {
+                    lastSubmittedText = v.text?.toString().orEmpty()
+                    updateHud()
+                    Log.i(TAG, "editorAction=$actionId submit=$lastSubmittedText state=${buildStateJson()}")
+                    true
+                } else {
+                    false
+                }
+            }
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -325,6 +337,10 @@ class ImeTestHarnessActivity : AppCompatActivity() {
                 editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                 editText.imeOptions = EditorInfo.IME_ACTION_SEARCH
             }
+            "email" -> {
+                editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                editText.imeOptions = EditorInfo.IME_ACTION_NEXT
+            }
             "multi_focus" -> {
                 editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 editText.imeOptions = EditorInfo.IME_ACTION_NONE
@@ -343,6 +359,8 @@ class ImeTestHarnessActivity : AppCompatActivity() {
             lastSubmittedText = ""
         }
         editText.requestFocus()
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        imm.restartInput(editText)
         showSoftKeyboard()
         updateHud()
     }

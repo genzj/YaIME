@@ -55,11 +55,13 @@ object EnglishAutoCapsPolicy {
         isEmojiSearchActive: Boolean,
         isComposing: Boolean,
         shiftState: ShiftState,
-        textBeforeCursor: CharSequence?
+        textBeforeCursor: CharSequence?,
+        isUriEditor: Boolean = false
     ): Boolean {
         if (!enabled ||
             currentMode != InputMode.ENGLISH ||
             directCommitEnglish ||
+            isUriEditor ||
             isEmojiSearchActive ||
             isComposing ||
             shiftState == ShiftState.CAPS_LOCK

@@ -16,10 +16,17 @@ object EditorInputPolicy {
         TEXT,
         NUMERIC,
         PASSWORD,
-        URI_OR_EMAIL;
+        EMAIL,
+        URI;
 
         val prefersDirectCommitEnglish: Boolean
-            get() = this == PASSWORD || this == URI_OR_EMAIL
+            get() = this == PASSWORD || this == EMAIL
+
+        val forceEnglishQwerty: Boolean
+            get() = this == PASSWORD || this == EMAIL || this == URI
+
+        val usesWebSymbolTab: Boolean
+            get() = this == URI || this == EMAIL
     }
 
     data class EditorSignature(
@@ -51,10 +58,11 @@ object EditorInputPolicy {
                 variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
             if (isPassword) return EditorKind.PASSWORD
 
-            val isUriOrEmail = variation == InputType.TYPE_TEXT_VARIATION_URI ||
-                variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+            val isEmail = variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
                 variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
-            if (isUriOrEmail) return EditorKind.URI_OR_EMAIL
+            if (isEmail) return EditorKind.EMAIL
+
+            if (variation == InputType.TYPE_TEXT_VARIATION_URI) return EditorKind.URI
         }
 
         return EditorKind.TEXT
@@ -90,14 +98,14 @@ object EditorInputPolicy {
                 wasAutoSwitchedForEditor = true,
                 isSameRestartingEditor = false
             )
-            EditorKind.PASSWORD, EditorKind.URI_OR_EMAIL -> EditorModeTransition(
+            EditorKind.PASSWORD, EditorKind.EMAIL -> EditorModeTransition(
                 kind = kind,
                 directCommitEnglish = true,
                 targetMode = InputMode.ENGLISH,
                 wasAutoSwitchedForEditor = true,
                 isSameRestartingEditor = false
             )
-            EditorKind.TEXT -> {
+            EditorKind.TEXT, EditorKind.URI -> {
                 val shouldRestore = wasAutoSwitchedForEditor ||
                     currentMode == InputMode.NUMPAD_9 ||
                     currentMode == InputMode.SYMBOLS ||
@@ -135,8 +143,8 @@ object EditorInputPolicy {
 
     fun shouldUseEnglishT9(
         preferredEnglishMode: EnglishLayoutMode,
-        directCommitEnglish: Boolean
+        forceEnglishQwerty: Boolean
     ): Boolean {
-        return preferredEnglishMode == EnglishLayoutMode.T9_9 && !directCommitEnglish
+        return preferredEnglishMode == EnglishLayoutMode.T9_9 && !forceEnglishQwerty
     }
 }

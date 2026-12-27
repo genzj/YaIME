@@ -1,28 +1,29 @@
 package info.genzj.yaime.ime
 
+import info.genzj.yaime.keyboard.layouts.SymbolCatalog
 import info.genzj.yaime.keyboard.model.InputMode
 
 /**
  * Pure-Kotlin spacing policy for English auto-inserted trailing spaces and punctuation retraction
- * (Issue #26).
+ * (Issues #26 & #28).
  */
 object EnglishPunctuationSpacingPolicy {
 
     /**
-     * Halfwidth/domain punctuation tokens that retract a preceding IME-inserted English
-     * auto-space, append a new trailing auto-space, and re-arm retraction
-     * (e.g. "Hey " + "." -> "Hey. " -> "." -> "Hey.. ").
+     * Halfwidth/domain/email punctuation tokens that retract a preceding IME-inserted English
+     * auto-space WITHOUT appending a new trailing auto-space (users add spaces manually after
+     * punctuation, matching Gboard's simplified URL-safe rule).
      *
      * Intentionally excludes (keeps preceding space):
      * - Opening brackets and paired insertions: "(", "[", "{", "<", "（", "【", "《", CommitPair(...)
      * - Quotes and borderline symbols per review: "'", "\"", "‘", "’", "“", "”", "%", "-", "—"
      * - Fullwidth CJK punctuation (per PR #34 review)
-     * - Other symbols: "@", "#", "$", "^", "&", "*", "+", "=", "_", "/", "\\", "~", "|"
+     * - URL prefixes ("https://", "http://", "www.") and standalone "@"
+     * - Other symbols: "#", "$", "^", "&", "*", "+", "=", "_", "/", "\\", "~", "|"
      */
     private val RETRACT_TOKENS: Set<String> = setOf(
-        ",", ".", "?", "!", ":", ";", "…", ")", "]", "}", ">",
-        ".com"
-    )
+        ",", ".", "?", "!", ":", ";", "…", ")", "]", "}", ">"
+    ) + SymbolCatalog.RETRACT_SPACE_WEB_TOKENS
 
     fun shouldAppendAutoSpace(
         committedText: String,
@@ -96,31 +97,6 @@ class AutoSpaceTracker {
         reset()
         lastSelStart = -1
         lastSelEnd = -1
-        lastCandidatesStart = -1
-        lastCandidatesEnd = -1
-    }
-
-    /**
-     * Re-arms the tracker after deleting [deletedChars] (the previous auto-space) and committing
-     * [committedText] ending with a newly auto-inserted space (e.g. `". "`).
-     * Call immediately before/during the `InputConnection` batch edit.
-     */
-    fun onRetractAndAutoSpaceCommitted(committedText: String, deletedChars: Int = 1) {
-        if (committedText.isEmpty() || !committedText.endsWith(' ')) {
-            reset()
-            return
-        }
-        val baseCursor = when {
-            awaitingCommitEcho && expectedCursor != null -> expectedCursor
-            armedCursor != null -> armedCursor
-            lastCandidatesStart >= 0 -> lastCandidatesEnd.takeIf { it >= 0 }
-            lastSelStart >= 0 && lastSelEnd >= 0 -> minOf(lastSelStart, lastSelEnd)
-            else -> null
-        }
-        isArmed = true
-        awaitingCommitEcho = true
-        expectedCursor = baseCursor?.let { (it - deletedChars).coerceAtLeast(0) + committedText.length }
-        armedCursor = null
         lastCandidatesStart = -1
         lastCandidatesEnd = -1
     }

@@ -111,8 +111,20 @@ class LayoutIntegrityTest {
 
     @Test
     fun symbolCatalogCategoriesAreNonEmpty() {
-        assertTrue(SymbolCatalog.categories.size >= 5)
+        assertTrue(SymbolCatalog.categories.size >= 7)
         assertTrue(SymbolCatalog.categories.all { it.items.isNotEmpty() })
+
+        val webIdx = SymbolCatalog.categories.indexOfFirst { it.id == SymbolCatalog.WEB_CATEGORY_ID }
+        val mathIdx = SymbolCatalog.categories.indexOfFirst { it.id == "math" }
+        assertTrue("web category should exist", webIdx >= 0)
+        assertEquals("web category should sit immediately before math", mathIdx - 1, webIdx)
+        val web = SymbolCatalog.categories[webIdx]
+        assertEquals("网络", web.title)
+        assertEquals(web.items.size, web.items.map { it.label }.distinct().size)
+        assertEquals(0, web.items.sumOf { it.span } % 6)
+
+        val en = SymbolCatalog.categories.first { it.id == "en" }
+        assertTrue(en.items.none { it.label == ".com" || it.label == "https://" })
     }
 
     @Test
