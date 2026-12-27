@@ -2417,6 +2417,166 @@ def sc_rime_redeploy(d: AvdImeDriver) -> None:
     assert_eq(d.query_state().text, "龘", "After redeploy, ltltlt+space should commit 龘")
 
 
+def sc_en_auto_space_punct(d: AvdImeDriver) -> None:
+    """Regression test for Issue #26 (English auto-space retraction on punctuation)."""
+    d.set_pref(grid_style="UNIFORM_6COL", english_mode="QWERTY_26", height_portrait_dp=268)
+    s = d.open_harness(mode="text", clear=True)
+    d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
+
+    cl, ct, cr, cb = d.candidate_bar_bounds(s)
+    cand_y = cb - int(17 * s.density)
+
+    # 1. QWERTY candidate tap -> 'hello ' -> ',' retracts and re-appends space -> 'hello, '
+    d.tap_keys("en_qwerty26", ["h", "e", "l", "l", "o"], state=s)
+    time.sleep(0.25)
+    d.tap(cl + int(34 * s.density), cand_y, pause_s=0.25)
+    assert_eq(d.query_state().text, "hello ", "Issue #26: Candidate tap should insert trailing space")
+    d.tap_key("en_qwerty26", "comma", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hello, ", "Issue #26: ',' after candidate tap must retract auto-space and re-append space")
+    d.checkpoint("issue26_01_qwerty_cand_comma")
+
+    # 2. Chained ellipsis: 'Hey' + '.' + '.' + '.' -> 'Hey. ' -> 'Hey.. ' -> 'Hey... '
+    d.clear_text()
+    d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.12)
+    d.tap_keys("en_qwerty26", ["h", "e", "y"], state=s)
+    time.sleep(0.25)
+    d.tap(cl + int(28 * s.density), cand_y, pause_s=0.25)
+    assert_eq(d.query_state().text, "Hey ", "Issue #26: Candidate tap 'Hey' should insert trailing space")
+    d.tap_key("en_qwerty26", "period", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "Hey. ", "Issue #26: First '.' should produce 'Hey. '")
+    d.tap_key("en_qwerty26", "period", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "Hey.. ", "Issue #26: Second '.' should produce 'Hey.. '")
+    d.tap_key("en_qwerty26", "period", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "Hey... ", "Issue #26: Third '.' should produce 'Hey... '")
+    d.checkpoint("issue26_02_hey_ellipsis")
+
+    # 2b. Following word after 'Hey... ' keeps the trailing space cleanly
+    d.tap_keys("en_qwerty26", ["w", "o", "r", "l", "d"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "Hey... world ", "Issue #26: Typing after 'Hey... ' should yield 'Hey... world '")
+
+    # 2c. Re-armed auto-space after 'Hey... ' still respects manual Space & cursor move
+    d.clear_text()
+    d.tap_keys("en_qwerty26", ["h", "e", "y"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    d.tap_key("en_qwerty26", "period", state=s, pause_s=0.25)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    d.tap_key("en_qwerty26", "comma", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hey.  ,", "Issue #26: Manual Space after 'hey. ' must not be retracted")
+
+    # 2d. Composing word directly into triggering symbol (no candidate tap): 'Good' + ',' -> 'Good, ' -> '.' -> 'Good,. '
+    d.clear_text()
+    d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.12)
+    d.tap_keys("en_qwerty26", ["g", "o", "o", "d"], state=s)
+    d.tap_key("en_qwerty26", "comma", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "Good, ", "Issue #26: 'Good' + ',' without candidate tap must commit 'Good, '")
+    d.tap_key("en_qwerty26", "period", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "Good,. ", "Issue #26: '.' after 'Good, ' must retract and re-append space")
+    d.checkpoint("issue26_02b_good_direct_comma_dot")
+
+    # 2e. Composing word directly into non-triggering symbol keeps no space: 'Good' + '-' -> 'Good-'
+    d.clear_text()
+    d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.12)
+    d.tap_keys("en_qwerty26", ["g", "o", "o", "d"], state=s)
+    d.flick_key("en_qwerty26", "s", direction="down", state=s)
+    time.sleep(0.25)
+    assert_eq(d.query_state().text, "Good-", "Issue #26: 'Good' + '-' without candidate tap must not add trailing space")
+
+    # 3. QWERTY composing + Space -> 'hello ' -> '.' retracts and re-appends space -> 'hello. '
+    d.clear_text()
+    d.tap_keys("en_qwerty26", ["h", "e", "l", "l", "o"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hello ", "Issue #26: QWERTY Space should insert trailing space")
+    d.tap_key("en_qwerty26", "period", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hello. ", "Issue #26: '.' after QWERTY Space must retract and re-append space")
+
+    # 4. QWERTY candidate tap + flick '?' retracts and re-appends space -> 'hello? '
+    d.clear_text()
+    d.tap_keys("en_qwerty26", ["h", "e", "l", "l", "o"], state=s)
+    time.sleep(0.25)
+    d.tap(cl + int(34 * s.density), cand_y, pause_s=0.25)
+    d.flick_key("en_qwerty26", "comma", direction="up", state=s)
+    time.sleep(0.25)
+    assert_eq(d.query_state().text, "hello? ", "Issue #26: '?' flick after candidate tap must produce 'hello? '")
+
+    # 5. Keep-space symbols: '-', '%', '(', "'" must NOT retract auto-space
+    for key, direction, expected, label in [
+        ("s", "down", "hello -", "-"),
+        ("t", "down", "hello %", "%"),
+        ("o", "down", "hello (", "("),
+        ("comma", "down", "hello '", "'"),
+    ]:
+        d.clear_text()
+        d.tap_keys("en_qwerty26", ["h", "e", "l", "l", "o"], state=s)
+        d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+        d.flick_key("en_qwerty26", key, direction=direction, state=s)
+        time.sleep(0.25)
+        assert_eq(d.query_state().text, expected, f"Issue #26: '{label}' must keep auto-space")
+
+    # 6. Manual Space after word must NOT be retracted by ','
+    d.clear_text()
+    d.tap_keys("en_qwerty26", ["h", "e", "l", "l", "o"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    d.tap_key("en_qwerty26", "comma", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hello  ,", "Issue #26: Manual Space must NOT be retracted by ','")
+
+    # 7. Switching to Chinese and back to English resets auto-space state
+    d.clear_text()
+    d.tap_keys("en_qwerty26", ["h", "e", "l", "l", "o"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.3)
+    d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
+    d.tap_key("en_qwerty26", "comma", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hello ,", "Issue #26: Switching EN->ZH->EN must reset auto-space state")
+
+    # 8. External cursor movement resets auto-space state (DPAD_LEFT then DPAD_RIGHT)
+    d.clear_text()
+    d.tap_keys("en_qwerty26", ["h", "e", "l", "l", "o"], state=s)
+    d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
+    d.shell("input", "keyevent", "21")  # KEYCODE_DPAD_LEFT
+    time.sleep(0.15)
+    d.shell("input", "keyevent", "22")  # KEYCODE_DPAD_RIGHT
+    time.sleep(0.15)
+    d.tap_key("en_qwerty26", "comma", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hello ,", "Issue #26: Cursor move must reset auto-space state")
+
+    # 9. Mid-text candidate tap + ',' retracts space and re-appends space cleanly
+    d.set_text("foo-bar", cursor=4)
+    time.sleep(0.2)
+    d.tap_keys("en_qwerty26", ["h", "e", "l", "l", "o"], state=s)
+    time.sleep(0.2)
+    d.tap(cl + int(34 * s.density), cand_y, pause_s=0.25)
+    assert_eq(d.query_state().text, "foo-hello bar", "Issue #26: Mid-text candidate tap should commit 'foo-hello bar'")
+    d.tap_key("en_qwerty26", "comma", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "foo-hello, bar", "Issue #26: Mid-text ',' should retract and re-append auto-space")
+
+    # 10. T9 English: 43556 + Space + ',' -> 'hello, ' -> '.' -> 'hello,. '
+    d.set_pref(english_mode="T9_9")
+    d.clear_text()
+    time.sleep(0.3)
+    d.tap_keys("en_t9", ["4", "3", "5", "5", "6"], state=s)
+    d.tap_key("en_t9", "space", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hello ", "Issue #26: T9 Space should insert trailing space")
+    d.tap_key("en_t9", "p0", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hello, ", "Issue #26: T9 ',' after Space must produce 'hello, '")
+    d.tap_key("en_t9", "p1", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hello,. ", "Issue #26: T9 chained '.' after ', ' must produce 'hello,. '")
+    d.checkpoint("issue26_03_t9_chained_punct")
+
+    # 11. T9 English composing directly into ',' commits 'hello, ' and chains '.' -> 'hello,. '
+    d.clear_text()
+    d.tap_keys("en_t9", ["4", "3", "5", "5", "6"], state=s)
+    d.tap_key("en_t9", "p0", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hello, ", "Issue #26: T9 composing directly into ',' must commit 'hello, '")
+    d.tap_key("en_t9", "p1", state=s, pause_s=0.25)
+    assert_eq(d.query_state().text, "hello,. ", "Issue #26: T9 '.' after 'hello, ' must retract and re-append space")
+
+    # Restore default modes
+    d.tap_key("en_t9", "lang", state=s, pause_s=0.25)
+    d.set_pref(english_mode="QWERTY_26")
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -2448,6 +2608,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "cross_popup_2d": sc_cross_popup_2d,
     "focus_cursor_autocommit": sc_focus_cursor_autocommit,
     "rime_redeploy": sc_rime_redeploy,
+    "en_auto_space_punct": sc_en_auto_space_punct,
 }
 
 
