@@ -36,8 +36,8 @@ rime-data/
 third_party/
 ├── fcitx5-prebuilt.lock            # Pinned repo & commit SHA for prebuilt Android librime + deps
 └── fcitx5-prebuilt/                # Sparse-fetched static libs (gitignored; fetched via script from lockfile)
-scripts/                            # update_rime_ice.sh, fetch_librime_prebuilt.sh, verify_rime_schemas.py, avd_setup.sh, avd_session.sh, avd_ctl.py, avd_driver.py
-tests/e2e/run_e2e.py                # Baseline AVD E2E + visual-loopback suite
+scripts/                            # update_rime_ice.sh, fetch_librime_prebuilt.sh, verify_rime_schemas.py, avd_*, release/ (signing, check_footprint.py, footprint-baseline.json)
+tests/                              # tests/e2e/run_e2e.py (AVD E2E + visual loopback), tests/test_check_footprint.py
 .agents/skills/yaime-avd-e2e/       # Project-level skill for autonomous AVD E2E testing & triage
 ```
 
@@ -58,6 +58,11 @@ tests/e2e/run_e2e.py                # Baseline AVD E2E + visual-loopback suite
    - **Default UP commit & compact wings**: Default selection targets `up[0]` so hold-and-release commits the top symbol. Side wings stay `<= 2` columns on sparse/2-letter keys, wrap `> 2` items into compact 2-row grids (preserving uppercase/lowercase letter pairs in the same column), and automatically flip blocked horizontal/vertical arms at screen edges.
    - **Frosted blur + unblurred preview layering**: `KeyboardView` applies the darkening scrim and GPU `RenderEffect.createBlurEffect` (API 31+, scrim-only fallback on API 26–30) while a floating popup is open; sibling `KeyPopupOverlayView` draws the razor-sharp live center preview key and floating arm cards unblurred on top.
    - **Chinese-mode English symbol badges & linear menu**: Half-width ASCII symbols in `Luanxu17Layouts` carry `badge = "EN"` (rendered in both wing cells and center preview); `中/En` keeps `PopupLayoutMode.LINEAR_MENU`.
+9. **Release Build Size (`>= 5 MiB`) & Flash Disk Usage (`> 10 MiB`) Guardrails**:
+   - `scripts/release/footprint-baseline.json` is the committed baseline (anchored to PR #32's post-prune optimization).
+   - `assembleRelease` and `bundleRelease` automatically run `verifyReleaseApkSize` / `verifyReleaseBundleSize` (`scripts/release/check_footprint.py --mode build`) and **abort the build** if any release artifact grows by **`>= 5.00 MiB` (`5,242,880 B`)** over baseline.
+   - `.github/workflows/release.yml` runs `verify-flash-usage` (`scripts/release/check_footprint.py --mode flash`) on every tagged release (blocking signing/drafting) and can be triggered manually on any commit (`workflow_dispatch`, `mode=flash_usage_only`, `ref=main` or `<sha>`); it **aborts** if deterministic post-deploy flash usage increases by **`> 10.00 MiB` (`10,485,760 B`)**.
+   - **Never silently update `scripts/release/footprint-baseline.json`** when either guardrail aborts: stop, share the component/file delta breakdown, ask the user / release manager for explicit confirmation, and either fix the regression or raise a commit updating the baseline file.
 
 ## 4. Three-Tier Test Pyramid
 
@@ -68,6 +73,7 @@ Always run the fastest tier that covers your change before escalating to heavier
 | **Tier 1: Host RIME Schema Verification** | `yaime_luanxu17`, `yaime_en_t9`, `yaime_en_qwerty` algebra, dictionaries, real-pinyin comments | `python3 scripts/verify_rime_schemas.py` | ~5s |
 | **Tier 2: JVM Unit Tests** | `KeyGestureDetector`, `CrossPopupLayout`, `RealPinyinFormatter`, `LayoutIntegrity`, `ImePreferences` | `./gradlew testDebugUnitTest` | ~2–5s |
 | **Tier 3: AVD E2E + Visual Loopback** | Real touch/flick/long-press-slide gestures, Android 15 window insets, `InputConnection`, visual rendering (Light/Dark, popups, height resize), `logcat` crash audit | Activate skill **`yaime-avd-e2e`** (`.agents/skills/yaime-avd-e2e/SKILL.md`):<br>`python3 scripts/avd_ctl.py start`<br>`python3 tests/e2e/run_e2e.py --scenario all`<br>`python3 scripts/avd_ctl.py stop` | ~30s |
+| **Post-E2E: Release Build & Footprint Gate** | Full R8/ProGuard minified release build (`app-release.apk` ready for physical device install) + `>= 5 MiB` build-size check (and optional host flash check) | `./gradlew assembleRelease -PyaimeSignReleaseWithDebug=true`<br>*(optional flash check: `python3 scripts/release/check_footprint.py --mode flash`)* | ~45s |
 
 ## 5. Iterative Development Methodology
 
@@ -84,7 +90,11 @@ Always run the fastest tier that covers your change before escalating to heavier
    - Follow `.agents/skills/yaime-avd-e2e/SKILL.md`.
    - Add a scenario (or extend an existing one) in `tests/e2e/run_e2e.py` with functional assertions (`query_state()` text/cursor/height) **and** `driver.checkpoint(...)` screenshots for every visual state.
    - Run the targeted scenario (`--scenario <name>`), inspect the PNG checkpoints via `read_file` to verify alignment, typography, popups, insets, and Light/Dark contrast, fix any defects, and repeat until clean.
-5. **Final Verification**: Run full Tiers 1, 2, and 3 (`--scenario all`), verify zero crash markers in `logcat.txt`, and stop the AVD (`python3 scripts/avd_ctl.py stop`).
+5. **Final Verification & Release Build**:
+   - Run full Tiers 1, 2, and 3 (`--scenario all`), verify zero crash markers in `logcat.txt`, and stop the AVD (`python3 scripts/avd_ctl.py stop`).
+   - **Always build the release APK right after E2E passes**: run `./gradlew assembleRelease -PyaimeSignReleaseWithDebug=true`. This verifies release packaging/R8 shrinking, enforces the `>= 5 MiB` release size guardrail, and leaves `app/build/outputs/apk/release/app-release.apk` ready to install onto the developer's physical device without extra wait time.
+   - If the release build aborts because the size delta is `>= 5 MiB`, **stop and ask the user for confirmation** with the printed component/file delta breakdown, then either fix the regression or (once confirmed) update `scripts/release/footprint-baseline.json`.
+   - For changes touching RIME dictionaries, overlays, assets, or native libraries, also run `python3 scripts/release/check_footprint.py --mode flash` locally to catch any `> 10 MiB` flash disk usage regression before pushing.
 
 ### B. Fixing a Bug (Reproduce -> Diagnose -> Fix -> Lock Regression)
 
@@ -99,8 +109,9 @@ Always run the fastest tier that covers your change before escalating to heavier
    - Fix the underlying defect cleanly (avoid sleep hacks or fragile pixel workarounds).
 4. **Promote Repro to Permanent Regression Test**:
    - Add the assertion + visual checkpoint to `tests/e2e/run_e2e.py` (and/or Tier 1/2 unit tests) so the bug cannot regress silently.
-5. **Re-Verify & Clean Up**:
+5. **Re-Verify, Release Build & Clean Up**:
    - Rebuild (`./gradlew testDebugUnitTest assembleDebug`), re-run the failing scenario and `--scenario all`, visually inspect the updated PNG checkpoints via `read_file`, and stop the AVD cleanly.
+   - **Always build the release APK right after E2E passes**: run `./gradlew assembleRelease -PyaimeSignReleaseWithDebug=true` to verify release packaging + the `>= 5 MiB` size guardrail and keep `app/build/outputs/apk/release/app-release.apk` ready for physical device verification. If the size guardrail aborts, stop and ask the user for confirmation before fixing or updating `scripts/release/footprint-baseline.json`.
 
 ## 6. GitHub Attribution Convention
 

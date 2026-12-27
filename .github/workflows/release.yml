@@ -6,20 +6,33 @@ on:
       - 'v*.*.*'
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'Run flash-usage verification on a commit/branch, or a full tagged release'
+        type: choice
+        default: flash_usage_only
+        options:
+          - flash_usage_only
+          - release
+      ref:
+        description: 'Commit SHA, branch, or tag to verify (used when mode=flash_usage_only; defaults to main)'
+        required: false
+        default: 'main'
+        type: string
       tag:
-        description: 'Existing Git release tag (e.g. v0.1.0)'
-        required: true
+        description: 'Existing Git release tag (e.g. v1.0.0; required when mode=release)'
+        required: false
         type: string
 
 permissions: {}
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event_name }}-${{ inputs.mode || 'release' }}-${{ inputs.ref || inputs.tag || github.ref }}
   cancel-in-progress: false
 
 jobs:
   verify:
     name: Verify Tag, Schemas & Unit Tests
+    if: github.event_name == 'push' || inputs.mode == 'release'
     runs-on: ubuntu-26.04
     timeout-minutes: 25
     permissions:
@@ -32,9 +45,15 @@ jobs:
     steps:
       - name: Resolve target release tag
         id: resolve
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            TAG="${{ inputs.tag }}"
+            TAG="$INPUT_TAG"
+            if [ -z "$TAG" ]; then
+              echo "Error: 'tag' input is required when mode=release." >&2
+              exit 1
+            fi
           else
             TAG="${GITHUB_REF_NAME}"
           fi
@@ -104,9 +123,124 @@ jobs:
       - name: Tier 2 — Run JVM unit tests, release compile, and lint
         run: ./gradlew testDebugUnitTest compileReleaseKotlin lintRelease --no-daemon --stacktrace
 
+  verify-flash-usage:
+    name: Verify Flash Disk Usage
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - name: Resolve target ref for flash usage verification
+        id: resolve
+        env:
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "ref_type=tag" >> "$GITHUB_OUTPUT"
+            echo "target_ref=refs/tags/${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "display_ref=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          elif [ "$INPUT_MODE" = "release" ]; then
+            if [ -z "$INPUT_TAG" ]; then
+              echo "Error: 'tag' input is required when mode=release." >&2
+              exit 1
+            fi
+            echo "ref_type=tag" >> "$GITHUB_OUTPUT"
+            echo "target_ref=refs/tags/${INPUT_TAG}" >> "$GITHUB_OUTPUT"
+            echo "display_ref=${INPUT_TAG}" >> "$GITHUB_OUTPUT"
+          else
+            REF="${INPUT_REF:-main}"
+            echo "ref_type=commit" >> "$GITHUB_OUTPUT"
+            echo "target_ref=${REF}" >> "$GITHUB_OUTPUT"
+            echo "display_ref=${REF}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout exact release tag (with rime-ice submodule)
+        if: steps.resolve.outputs.ref_type == 'tag'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.resolve.outputs.target_ref }}
+          submodules: true
+          fetch-depth: 1
+
+      - name: Checkout repository for single-commit flash check
+        if: steps.resolve.outputs.ref_type == 'commit'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Checkout requested commit and pinned rime-ice submodule
+        if: steps.resolve.outputs.ref_type == 'commit'
+        env:
+          TARGET_REF: ${{ steps.resolve.outputs.target_ref }}
+        run: |
+          if git rev-parse --verify --quiet "refs/remotes/origin/${TARGET_REF}^{commit}" >/dev/null; then
+            COMMIT="$(git rev-parse "refs/remotes/origin/${TARGET_REF}^{commit}")"
+          elif git rev-parse --verify --quiet "${TARGET_REF}^{commit}" >/dev/null; then
+            COMMIT="$(git rev-parse "${TARGET_REF}^{commit}")"
+          else
+            git fetch origin "$TARGET_REF"
+            COMMIT="$(git rev-parse FETCH_HEAD)"
+          fi
+          git checkout --detach "$COMMIT"
+          git submodule sync --recursive
+          git submodule update --init --recursive --depth 1
+          echo "Verified checkout of '${TARGET_REF}' -> ${COMMIT}"
+          git log -1 --oneline
+
+      - name: Install host librime for flash deployment simulation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends librime-bin librime-plugin-lua
+
+      - name: Cache prebuilt librime (keyed on lockfile)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: third_party/fcitx5-prebuilt
+          key: fcitx5-prebuilt-${{ hashFiles('third_party/fcitx5-prebuilt.lock') }}
+
+      - name: Fetch pinned prebuilt librime
+        run: ./scripts/fetch_librime_prebuilt.sh
+
+      - name: Set up JDK 17 for Gradle / AGP 8.9
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Ensure pinned Android NDK & CMake are installed
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;28.0.13004108" \
+            "cmake;3.22.1"
+
+      - name: Build universal release APK (enforces >= 5 MiB build-size gate)
+        id: build_apk
+        run: |
+          ./gradlew assembleRelease \
+            -PyaimeOfficialRelease=true \
+            --no-daemon --stacktrace
+
+      - name: Verify flash disk usage against baseline (aborts if > +10 MiB)
+        if: ${{ !cancelled() && (steps.build_apk.outcome == 'success' || steps.build_apk.outcome == 'failure') }}
+        run: |
+          if [ ! -f app/build/outputs/apk/release/app-release-unsigned.apk ] && [ ! -f app/build/outputs/apk/release/app-release.apk ]; then
+            echo "Error: Universal release APK was not produced; cannot verify flash disk usage." >&2
+            exit 1
+          fi
+          python3 scripts/release/check_footprint.py \
+            --mode flash \
+            --apk-dir app/build/outputs/apk/release \
+            --github-step-summary
+
   build-sign-publish:
     name: Build, Hybrid PQC Sign & Draft Release
-    needs: verify
+    needs: [verify, verify-flash-usage]
+    if: github.event_name == 'push' || inputs.mode == 'release'
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     environment: release
