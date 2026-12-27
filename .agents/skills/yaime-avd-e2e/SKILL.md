@@ -111,3 +111,4 @@ Before closing the loop:
 1. Add or update an automated assertion + screenshot checkpoint in `tests/e2e/run_e2e.py` (and a JVM unit test if pure logic).
 2. Rebuild (`./gradlew testDebugUnitTest assembleDebug`), re-run the failing scenario and `all`, and visually re-verify the updated screenshot checkpoint.
 3. Stop the AVD (`./scripts/avd_session.sh stop`) when finished.
+4. **Always build the release APK after E2E passes**: run `./gradlew assembleRelease -PyaimeSignReleaseWithDebug=true` to verify release compilation/R8 shrinking + the `>= 5 MiB` release size guardrail, and leave `app/build/outputs/apk/release/app-release.apk` ready for physical device installation. If the size guardrail aborts, stop and ask the developer for confirmation before fixing or updating `scripts/release/footprint-baseline.json`.

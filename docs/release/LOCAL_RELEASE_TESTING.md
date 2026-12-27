@@ -56,3 +56,24 @@ source .local-signing/env.sh
 ```
 
 > **Note on Local Build Version Format:** Local builds automatically stamp `versionName` as `<version>-local+<gitSha>[.dirty]` (e.g., `0.1.0-local+cabbd9d`) and display a **本地构建** badge in **YaIME Settings → 关于与开源许可**, keeping local test builds visually distinct from official CI releases (`-PyaimeOfficialRelease=true`).
+
+---
+
+## Release Size & Flash Footprint Guardrails
+
+Both `./gradlew assembleRelease` and `./gradlew bundleRelease` automatically run `scripts/release/check_footprint.py --mode build` against `scripts/release/footprint-baseline.json`:
+
+- **Release build size gate (`>= 5.00 MiB`)**: If any built release APK or AAB grows by `>= 5.00 MiB` over baseline, Gradle prints a component + top-file delta breakdown and **aborts the build**. Confirm whether the growth is intentional before either fixing the regression or updating the baseline.
+- **Flash disk usage gate (`> 10.00 MiB`)**: Verify post-deploy flash footprint locally (requires host `rime_deployer`):
+  ```bash
+  python3 scripts/release/check_footprint.py --mode flash
+  ```
+- **Updating the baseline (only after confirmation)**:
+  ```bash
+  ./gradlew bundleRelease -PyaimeOfficialRelease=true
+  ./gradlew assembleRelease -PyaimeOfficialRelease=true -PyaimeEnableAbiSplits=true
+  python3 scripts/release/check_footprint.py --update-baseline \
+    --apk-dir app/build/outputs/apk/release \
+    --aab app/build/outputs/bundle/release/app-release.aab
+  ```
+  Commit the updated `scripts/release/footprint-baseline.json`.

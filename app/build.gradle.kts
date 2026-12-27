@@ -313,6 +313,60 @@ tasks.named("preBuild") {
     dependsOn(prepareRimeAssets, prepareLegalAssets)
 }
 
+val verifyReleaseApkSize by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Verify release APK size delta against scripts/release/footprint-baseline.json (aborts if >= 5 MiB)."
+    val scriptFile = rootProject.file("scripts/release/check_footprint.py")
+    val baselineFile = rootProject.file("scripts/release/footprint-baseline.json")
+    val apkOutDir = layout.buildDirectory.dir("outputs/apk/release")
+
+    onlyIf {
+        tasks.findByName("assembleRelease")?.state?.failure == null
+    }
+
+    workingDir = rootProject.projectDir
+    doFirst {
+        commandLine(
+            "python3",
+            scriptFile.absolutePath,
+            "--mode", "build",
+            "--baseline", baselineFile.absolutePath,
+            "--apk-dir", apkOutDir.get().asFile.absolutePath
+        )
+    }
+}
+
+val verifyReleaseBundleSize by tasks.registering(Exec::class) {
+    group = "verification"
+    description = "Verify release AAB size delta against scripts/release/footprint-baseline.json (aborts if >= 5 MiB)."
+    val scriptFile = rootProject.file("scripts/release/check_footprint.py")
+    val baselineFile = rootProject.file("scripts/release/footprint-baseline.json")
+    val aabFile = layout.buildDirectory.file("outputs/bundle/release/app-release.aab")
+
+    onlyIf {
+        tasks.findByName("bundleRelease")?.state?.failure == null
+    }
+
+    workingDir = rootProject.projectDir
+    doFirst {
+        commandLine(
+            "python3",
+            scriptFile.absolutePath,
+            "--mode", "build",
+            "--baseline", baselineFile.absolutePath,
+            "--aab", aabFile.get().asFile.absolutePath
+        )
+    }
+}
+
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    finalizedBy(verifyReleaseApkSize)
+}
+
+tasks.matching { it.name == "bundleRelease" }.configureEach {
+    finalizedBy(verifyReleaseBundleSize)
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)

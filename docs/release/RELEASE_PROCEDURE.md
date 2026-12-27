@@ -137,7 +137,7 @@ None of the CI signing keys from `generate_keys_offline.sh` is used for `git tag
 
 ## 3. Standard Release Checklist (Every Release)
 
-1. **Pre-release testing (Tiers 1, 2, and 3)**:
+1. **Pre-release testing (Tiers 1, 2, 3, release build & flash footprint)**:
    ```bash
    python3 scripts/verify_rime_schemas.py
    ./gradlew testDebugUnitTest lintRelease
@@ -145,7 +145,16 @@ None of the CI signing keys from `generate_keys_offline.sh` is used for `git tag
    python3 scripts/avd_ctl.py start
    python3 tests/e2e/run_e2e.py --scenario all
    python3 scripts/avd_ctl.py stop
+   # Always build the release APK after E2E passes (enforces >= 5 MiB build-size gate
+   # and leaves app-release.apk ready for physical device verification)
+   ./gradlew assembleRelease -PyaimeSignReleaseWithDebug=true
+   # Verify post-deploy flash disk usage locally (enforces > 10 MiB flash gate)
+   python3 scripts/release/check_footprint.py --mode flash
    ```
+   > You can also run the GitHub Actions flash verification on any single commit (such as `main` HEAD) before tagging via **Actions → Release → Run workflow** (`mode: flash_usage_only`, `ref: main` or `<commit-sha>`), or via CLI:
+   > ```bash
+   > gh workflow run release.yml -f mode=flash_usage_only -f ref=main
+   > ```
 2. **Bump version in `app/build.gradle.kts`**:
    - Increment `baseVersionCode` strictly monotonically (e.g., `1` → `2`).
    - Update `baseVersionName` (e.g., `"0.1.0"` → `"0.2.0"`).
@@ -157,7 +166,9 @@ None of the CI signing keys from `generate_keys_offline.sh` is used for `git tag
    ```
 4. **Approve the GitHub Actions `release` Environment gate**:
    - Job 1 (`verify`) runs Tier 1 + Tier 2 tests and checks tag == `baseVersionName`.
-   - Review Job 1 output, then click **Approve and deploy** on Job 2 (`build-sign-publish`).
+   - Job 2 (`verify-flash-usage`) builds the universal release APK (enforcing the `>= 5 MiB` build-size gate) and simulates post-deploy RIME flash usage against `scripts/release/footprint-baseline.json` (aborting if total flash usage grows by **`> 10 MiB`**, with a component and file delta breakdown in the logs and Job Summary).
+   - If either size or flash guardrail aborts, **do not bypass it**: inspect the component delta table, confirm whether the increase is expected, and raise a new commit on `main` either fixing the regression or updating `scripts/release/footprint-baseline.json` (`python3 scripts/release/check_footprint.py --update-baseline ...`).
+   - Review Job 1 & Job 2 outputs, then click **Approve and deploy** on Job 3 (`build-sign-publish`).
 5. **Review & Publish Draft GitHub Release**:
    - Inspect the generated Draft Release on GitHub:
      - `YaIME-v0.2.0-arm64-v8a.apk`
