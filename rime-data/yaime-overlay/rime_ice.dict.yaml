@@ -1,0 +1,69 @@
+# Rime dictionary overlay for YaIME (never edits upstream rime-ice files).
+# Excludes upstream cn_dicts/tencent (bulk 3+ char auto-pinyin corpus) and
+# cn_dicts/41448 (optional rare Unihan table) to dramatically reduce APK and
+# on-flash footprint, and mounts yaime_extras for stacked/novelty chars and
+# selected opencc/others.txt mappings.
+# encoding: utf-8
+
+---
+name: rime_ice
+version: "yaime-2026-12-26"
+import_tables:
+  - cn_dicts/8105     # 常用字表
+  - cn_dicts/base     # 基础词库（含两字词及调频）
+  - cn_dicts/ext      # 扩展词库（含多音字注音）
+  - cn_dicts/others   # 一些杂项
+  - yaime_extras      # YaIME 叠加词库（叠字/趣味字/精选符号与化学式，低权重）
+...
+
+# Preserve upstream inline entries for uppercase letters, digits, and mixed tokens
+A	A
+B	B
+C	C
+D	D
+E	E
+F	F
+G	G
+H	H
+I	I
+J	J
+K	K
+L	L
+M	M
+N	N
+O	O
+P	P
+Q	Q
+R	R
+S	S
+T	T
+U	U
+V	V
+W	W
+X	X
+Y	Y
+Z	Z
+
+0	ling
+1	yi
+1	yao
+2	er
+3	san
+4	si
+5	wu
+6	liu
+7	qi
+8	ba
+9	jiu
+
+M1
+M2
+M3
+M4
+3G
+4G
+5G
+2D
+3D
+4D
+3D打印

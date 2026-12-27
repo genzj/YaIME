@@ -1,0 +1,433 @@
+# Rime dictionary: YaIME Extras Overlay
+# Provides:
+#   1. Intuitive repeated-pinyin inputs for stacked/novelty chars (e.g. longlonglong -> 龘).
+#   2. Descriptive stacked-char phrases covered by upstream opencc/others.txt
+#      (e.g. 三个小 -> 尛, 三个龙 -> 龘, 四个水 -> 㵘).
+#   3. Curated math, unit, keyboard, Greek-letter, and basic chemical-formula mappings
+#      adapted from upstream opencc/others.txt.
+#
+# All entries use explicit standard pinyin so every Pinyin-based YaIME schema
+# (including Luanxu 17) automatically transforms them through speller/algebra.
+# Weights are kept at 0 so ordinary words in base/ext/others always rank ahead.
+# encoding: utf-8
+
+---
+name: yaime_extras
+version: "2026-12-26"
+sort: by_weight
+...
+
+# --- 叠字：重复组件拼音（低权重）---
+# 二叠字
+昌	ri ri	0
+昍	ri ri	0
+朋	yue yue	0
+林	mu mu	0
+炎	huo huo	0
+圭	tu tu	0
+吕	kou kou	0
+双	you you	0
+从	ren ren	0
+羽	xi xi	0
+多	xi xi	0
+喆	ji ji	0
+孖	zi zi	0
+槑	dai dai	0
+囍	xi xi	0
+牪	niu niu	0
+皕	bai bai	0
+沝	shui shui	0
+砳	shi shi	0
+奻	nv nv	0
+騳	ma ma	0
+誩	yan yan	0
+龖	long long	0
+虤	hu hu	0
+秝	he he	0
+幵	gan gan	0
+斦	jin jin	0
+弜	gong gong	0
+玨	wang wang	0
+兓	ji ji	0
+玆	xuan xuan	0
+竝	li li	0
+辡	xin xin	0
+兟	xian xian	0
+祘	shi shi	0
+踀	zu zu	0
+雔	zhui zhui	0
+豩	shi shi	0
+鍂	jin jin	0
+䖵	chong chong	0
+䀠	mu mu	0
+聑	er er	0
+艸	che che	0
+卌	nian nian	0
+㹜	quan quan	0
+㹜	gou gou	0
+屾	shan shan	0
+畕	tian tian	0
+戔	ge ge	0
+爻	yi yi	0
+亖	er er	0
+
+# 三叠字
+龘	long long long	0
+靐	lei lei lei	0
+犇	niu niu niu	0
+猋	quan quan quan	0
+猋	gou gou gou	0
+麤	lu lu lu	0
+羴	yang yang yang	0
+鱻	yu yu yu	0
+尛	xiao xiao xiao	0
+鑫	jin jin jin	0
+森	mu mu mu	0
+淼	shui shui shui	0
+焱	huo huo huo	0
+垚	tu tu tu	0
+磊	shi shi shi	0
+晶	ri ri ri	0
+品	kou kou kou	0
+众	ren ren ren	0
+矗	zhi zhi zhi	0
+皛	bai bai bai	0
+骉	ma ma ma	0
+馫	xiang xiang xiang	0
+飍	feng feng feng	0
+飝	fei fei fei	0
+轟	che che che	0
+蟲	chong chong chong	0
+聶	er er er	0
+姦	nv nv nv	0
+惢	xin xin xin	0
+掱	shou shou shou	0
+毳	mao mao mao	0
+畾	tian tian tian	0
+瞐	mu mu mu	0
+壵	shi shi shi	0
+厽	si si si	0
+劦	li li li	0
+叒	you you you	0
+卉	shi shi shi	0
+歮	zhi zhi zhi	0
+孨	zi zi zi	0
+嚞	ji ji ji	0
+赑	bei bei bei	0
+譶	yan yan yan	0
+雥	zhui zhui zhui	0
+灥	quan quan quan	0
+䨺	yun yun yun	0
+刕	dao dao dao	0
+厵	yuan yuan yuan	0
+舙	she she she	0
+芔	che che che	0
+㽓	sheng sheng sheng	0
+㐂	qi qi qi	0
+
+# 四叠字
+叕	you you you you	0
+燚	huo huo huo huo	0
+㗊	kou kou kou kou	0
+㵘	shui shui shui shui	0
+朤	yue yue yue yue	0
+䨻	lei lei lei lei	0
+𪚥	long long long long	0
+䲜	yu yu yu yu	0
+㙓	tu tu tu tu	0
+㠭	gong gong gong gong	0
+茻	cao cao cao cao	0
+𨰻	jin jin jin jin	0
+𤛭	niu niu niu niu	0
+𩙡	feng feng feng feng	0
+𨏿	che che che che	0
+㸚	yi yi yi yi	0
+𣊫	ri ri ri ri	0
+𣡽	lin lin lin lin	0
+𥗉	shi shi shi shi	0
+𤳳	tian tian tian tian	0
+𧮦	yan yan yan yan	0
+𩇔	yun yun yun yun	0
+
+# --- 叠字：描述性短语（替代 opencc/others.txt 中二/三/四叠字映射）---
+# 二叠字描述
+炎	liang ge huo	0
+圭	liang ge tu	0
+二	liang ge yi	0
+亖	liang ge er	0
+岀	liang ge shan	0
+屾	liang ge shan	0
+吕	liang ge kou	0
+畕	liang ge tian	0
+戔	liang ge ge	0
+多	liang ge xi	0
+棘	liang ge ci	0
+爻	liang ge yi	0
+昌	liang ge ri	0
+鍂	liang ge jin	0
+林	liang ge mu	0
+沝	liang ge shui	0
+砳	liang ge shi	0
+昍	liang ge ri	0
+朋	liang ge yue	0
+䀠	liang ge mu	0
+㿟	liang ge bai	0
+皕	liang ge bai	0
+聑	liang ge er	0
+艸	liang ge che	0
+卌	liang ge nian	0
+䖵	liang ge chong	0
+牪	liang ge niu	0
+虤	liang ge hu	0
+龖	liang ge long	0
+騳	liang ge ma	0
+㹜	liang ge quan	0
+从	liang ge ren	0
+羽	liang ge xi	0
+夶	liang ge da	0
+秝	liang ge he	0
+幵	liang ge gan	0
+斦	liang ge jin	0
+弜	liang ge gong	0
+玨	liang ge wang	0
+奻	liang ge nv	0
+双	liang ge you	0
+喆	liang ge ji	0
+誩	liang ge yan	0
+竝	liang ge li	0
+孖	liang ge zi	0
+辡	liang ge xin	0
+槑	liang ge dai	0
+兟	liang ge xian	0
+祘	liang ge shi	0
+甡	liang ge sheng	0
+踀	liang ge zu	0
+雔	liang ge zhui	0
+豩	liang ge shi	0
+囍	liang ge xi	0
+
+# 三叠字描述
+众	san ge ren	0
+刕	san ge dao	0
+卉	san ge shi	0
+劦	san ge li	0
+厵	san ge yuan	0
+厽	san ge si	0
+叒	san ge you	0
+品	san ge kou	0
+㐂	san ge qi	0
+嚞	san ge ji	0
+垚	san ge tu	0
+壵	san ge shi	0
+姦	san ge nv	0
+孨	san ge zi	0
+尛	san ge xiao	0
+惢	san ge xin	0
+掱	san ge shou	0
+晶	san ge ri	0
+森	san ge mu	0
+歮	san ge zhi	0
+毳	san ge mao	0
+淼	san ge shui	0
+灥	san ge quan	0
+焱	san ge huo	0
+犇	san ge niu	0
+猋	san ge quan	0
+畾	san ge tian	0
+皛	san ge bai	0
+瞐	san ge mu	0
+矗	san ge zhi	0
+磊	san ge shi	0
+羴	san ge yang	0
+聶	san ge er	0
+舙	san ge she	0
+芔	san ge che	0
+蟲	san ge chong	0
+譶	san ge yan	0
+赑	san ge bei	0
+轟	san ge che	0
+鑫	san ge jin	0
+雥	san ge zhui	0
+靐	san ge lei	0
+飍	san ge feng	0
+飝	san ge fei	0
+馫	san ge xiang	0
+骉	san ge ma	0
+鱻	san ge yu	0
+麤	san ge lu	0
+龘	san ge long	0
+䨺	san ge yun	0
+
+# 四叠字描述
+㸚	si ge yi	0
+叕	si ge you	0
+㠭	si ge gong	0
+㗊	si ge kou	0
+茻	si ge cao	0
+燚	si ge huo	0
+䲜	si ge yu	0
+朤	si ge yue	0
+㵘	si ge shui	0
+𨰻	si ge jin	0
+𧮦	si ge yan	0
+䨻	si ge lei	0
+𩇔	si ge yun	0
+𪚥	si ge long	0
+㙓	si ge tu	0
+𤛭	si ge niu	0
+𩙡	si ge feng	0
+𨏿	si ge che	0
+𥗉	si ge shi	0
+𤳳	si ge tian	0
+
+# --- 常见趣味/合体/方言字 ---
+嫑	bu yao	0
+巭	gong fu	0
+烎	kai huo	0
+兲	wang ba	0
+
+# --- 常见数学符号（来自 opencc/others.txt）---
++	jia hao	0
+-	jian hao	0
+×	cheng hao	0
+÷	chu hao	0
+=	deng hao	0
+=	deng yu hao	0
+±	zheng fu	0
+±	zheng fu hao	0
+∓	fu zheng	0
+≡	heng deng	0
+≈	yue deng	0
+≈	yue deng yu	0
+≠	bu deng	0
+≠	bu deng yu	0
+≠	bu deng hao	0
+≤	xiao yu deng yu	0
+≥	da yu deng yu	0
+≮	bu xiao yu	0
+≯	bu da yu	0
+≌	quan deng yu	0
+∝	zheng bi yu	0
+∑	qiu he	0
+∏	qiu ji	0
+∫	ji fen	0
+∬	er chong ji fen	0
+∭	san chong ji fen	0
+∮	huan lu ji fen	0
+∂	pian wei fen	0
+∅	kong ji	0
+∩	jiao ji	0
+∪	bing ji	0
+∈	shu yu	0
+∉	bu shu yu	0
+⊃	bao han	0
+⊆	bao han yu	0
+∀	ren yi	0
+∃	cun zai	0
+∄	bu cun zai	0
+∞	wu xian	0
+∞	wu xian da	0
+∞	wu qiong da	0
++∞	zheng wu qiong	0
+-∞	fu wu qiong	0
+π	yuan zhou lv	0
+∇	ti du	0
+√	gen hao	0
+√	ping fang gen	0
+∛	li fang gen	0
+∜	si ci fang gen	0
+∠	jiao	0
+∥	ping xing	0
+⊥	chui zhi	0
+½	er fen zhi yi	0
+⅓	san fen zhi yi	0
+⅔	san fen zhi er	0
+¼	si fen zhi yi	0
+¾	si fen zhi san	0
+‰	qian fen hao	0
+‱	wan fen hao	0
+²	ping fang	0
+³	li fang	0
+ⁿ	n ci fang	0
+
+# --- 常见单位符号 ---
+°	du	0
+°C	she shi du	0
+°F	hua shi du	0
+mm²	ping fang hao mi	0
+cm²	ping fang li mi	0
+dm²	ping fang fen mi	0
+m²	ping fang mi	0
+mm³	li fang hao mi	0
+cm³	li fang li mi	0
+dm³	li fang fen mi	0
+m³	li fang mi	0
+
+# --- 常见希腊字母（中文名）---
+α	a er fa	0
+Α	a er fa	0
+β	bei ta	0
+Β	bei ta	0
+γ	ga ma	0
+Γ	ga ma	0
+δ	de er ta	0
+Δ	de er ta	0
+ε	ai pu xi long	0
+Ε	ai pu xi long	0
+ζ	ze ta	0
+Ζ	ze ta	0
+η	yi ta	0
+Η	yi ta	0
+θ	xi ta	0
+Θ	xi ta	0
+λ	la mu da	0
+Λ	la mu da	0
+μ	miu	0
+Μ	miu	0
+ν	niu	0
+Ν	niu	0
+ξ	ke xi	0
+Ξ	ke xi	0
+π	pai	0
+Π	pai	0
+ρ	rou	0
+Ρ	rou	0
+σ	xi ge ma	0
+Σ	xi ge ma	0
+τ	tao	0
+Τ	tao	0
+φ	fei	0
+Φ	fei	0
+ψ	pu xi	0
+Ψ	pu xi	0
+ω	ao mi ga	0
+ω	ao mi jia	0
+Ω	ao mi ga	0
+Ω	ao mi jia	0
+
+# --- 常见化学式（基础常用）---
+H₂O	shui	0
+H₂O₂	shuang yang shui	0
+H₂O₂	guo yang hua qing	0
+CO	yi yang hua tan	0
+CO₂	er yang hua tan	0
+SO₂	er yang hua liu	0
+NO₂	er yang hua dan	0
+SiO₂	er yang hua gui	0
+NaCl	lv hua na	0
+HCl	yan suan	0
+H₂SO₄	liu suan	0
+HNO₃	xiao suan	0
+H₂CO₃	tan suan	0
+NaOH	qing yang hua na	0
+Ca(OH)₂	qing yang hua gai	0
+CaCO₃	tan suan gai	0
+Na₂CO₃	tan suan na	0
+NaHCO₃	tan suan qing na	0
+CH₄	jia wan	0
+C₂H₆O	yi chun	0
+C₂H₆O	jiu jing	0
+C₆H₁₂O₆	pu tao tang	0
+CuSO₄	liu suan tong	0
+Fe₂O₃	yang hua tie	0
+Fe₃O₄	si yang hua san tie	0

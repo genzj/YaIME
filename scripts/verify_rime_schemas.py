@@ -21,6 +21,7 @@ CPP_VERIFIER = r"""
 #include <iostream>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 struct TestCase {
@@ -63,9 +64,13 @@ int main(int argc, char** argv) {
     traits.min_log_level = 2; // ERROR only
     traits.log_dir = "";
 
+    bool full_check = true;
+    if (argc >= 4 && std::string(argv[3]) == "--no-full-check") {
+        full_check = false;
+    }
     api->setup(&traits);
     api->initialize(&traits);
-    if (api->start_maintenance(True)) {
+    if (api->start_maintenance(full_check ? True : False)) {
         api->join_maintenance_thread();
     }
 
@@ -87,6 +92,23 @@ int main(int argc, char** argv) {
         {"yaime_luanxu17", "jx", "卷", "juan"},     // j + uan(X)
         {"yaime_luanxu17", "lx", "绿", "lü"},       // l + v(X) -> formatted ü
         {"yaime_luanxu17", "hsyy", "拼音", "pin yin"}, // p(H)+in(S) y(Y)+in(S) -> wait: hs + ys!
+        // YaIME extras overlay: stacked/novelty chars (repeated pinyin + descriptive opencc/others style)
+        {"yaime_luanxu17", "ltltlt", "龘", "long long long"},
+        {"yaime_luanxu17", "ltlt", "龖", "long long"},
+        {"yaime_luanxu17", "lglglg", "靐", "lei lei lei"},
+        {"yaime_luanxu17", "nfnfnf", "犇", "niu niu niu"},
+        {"yaime_luanxu17", "yzyzyz", "羴", "yang yang yang"},
+        {"yaime_luanxu17", "ydydyd", "鱻", "yu yu yu"},
+        {"yaime_luanxu17", "xzxzxz", "尛", "xiao xiao xiao"},
+        {"yaime_luanxu17", "mngwxz", "尛", "san ge xiao"},
+        {"yaime_luanxu17", "mngwlt", "龘", "san ge long"},
+        {"yaime_luanxu17", "lcgwlt", "龖", "liang ge long"},
+        {"yaime_luanxu17", "mjgwsc", "㵘", "si ge shui"},
+        {"yaime_luanxu17", "bdyb", "嫑", "bu yao"},
+        {"yaime_luanxu17", "gtfd", "巭", "gong fu"},
+        {"yaime_luanxu17", "dldl", "槑", "dai dai"},
+        {"yaime_luanxu17", "swsjdd", "°C", "she shi du"},
+        {"yaime_luanxu17", "jhhb", "+", "jia hao"},
         // English 9-key T9 checks
         {"yaime_en_t9", "43556", "hello", ""},
         {"yaime_en_t9", "96753", "world", ""},
@@ -282,6 +304,66 @@ int main(int argc, char** argv) {
                 failures++;
             }
         }
+        // Low-weight overlay invariant: ordinary words in base/ext MUST rank ahead of yaime_extras entries.
+        std::vector<std::tuple<std::string, std::string, std::string>> weight_checks = {
+            {"bdyb", "不要", "嫑"},
+            {"gtfd", "功夫", "巭"},
+            {"dldl", "呆呆", "槑"},
+            {"swsjdd", "摄氏度", "°C"},
+            {"jhhb", "加号", "+"},
+        };
+        for (const auto& [keys, expected_primary, overlay_cand] : weight_checks) {
+            api->clear_composition(sid);
+            api->simulate_key_sequence(sid, keys.c_str());
+            int primary_idx = -1;
+            int overlay_idx = -1;
+            RimeCandidateListIterator it = {};
+            if (api->candidate_list_begin(sid, &it)) {
+                int i = 0;
+                while (api->candidate_list_next(&it) && i < 60) {
+                    std::string t = it.candidate.text ? it.candidate.text : "";
+                    if (t == expected_primary && primary_idx == -1) primary_idx = i;
+                    if (t == overlay_cand && overlay_idx == -1) overlay_idx = i;
+                    i++;
+                }
+                api->candidate_list_end(&it);
+            }
+            if (primary_idx >= 0 && overlay_idx > primary_idx) {
+                std::cout << "[PASS] overlay weight '" << keys << "': '" << expected_primary
+                          << "'(idx=" << primary_idx << ") > '" << overlay_cand
+                          << "'(idx=" << overlay_idx << ")\n";
+            } else {
+                std::cerr << "[FAIL] overlay weight '" << keys << "': expected '" << expected_primary
+                          << "' before '" << overlay_cand << "', got primary_idx=" << primary_idx
+                          << " overlay_idx=" << overlay_idx << "\n";
+                failures++;
+            }
+        }
+        // For weight-0 others.dict.yaml descriptive phrases (e.g. 三个小), verify both sit in top 2
+        {
+            api->clear_composition(sid);
+            api->simulate_key_sequence(sid, "mngwxz");
+            int idx_phrase = -1, idx_char = -1;
+            RimeCandidateListIterator it = {};
+            if (api->candidate_list_begin(sid, &it)) {
+                int i = 0;
+                while (api->candidate_list_next(&it) && i < 10) {
+                    std::string t = it.candidate.text ? it.candidate.text : "";
+                    if (t == "三个小" && idx_phrase == -1) idx_phrase = i;
+                    if (t == "尛" && idx_char == -1) idx_char = i;
+                    i++;
+                }
+                api->candidate_list_end(&it);
+            }
+            if (idx_phrase >= 0 && idx_phrase <= 1 && idx_char >= 0 && idx_char <= 1) {
+                std::cout << "[PASS] overlay tie 'mngwxz': '三个小'(idx=" << idx_phrase
+                          << "), '尛'(idx=" << idx_char << ")\n";
+            } else {
+                std::cerr << "[FAIL] overlay tie 'mngwxz': '三个小'(idx=" << idx_phrase
+                          << "), '尛'(idx=" << idx_char << ")\n";
+                failures++;
+            }
+        }
     }
 
     // User dictionary deletion check: create a custom user phrase ("钟果" via ztgm -> 钟 + 果),
@@ -361,6 +443,11 @@ def stage_rime_dir(target: Path) -> None:
         src = UPSTREAM / rel
         if src.exists():
             shutil.copytree(src, target / rel, dirs_exist_ok=True)
+    # Match app/build.gradle.kts prepareRimeAssets exclusions
+    for excluded in ("cn_dicts/tencent.dict.yaml", "cn_dicts/41448.dict.yaml"):
+        excluded_path = target / excluded
+        if excluded_path.exists():
+            excluded_path.unlink()
     for rel in (
         "default.yaml",
         "rime_ice.dict.yaml",
@@ -372,6 +459,15 @@ def stage_rime_dir(target: Path) -> None:
         if src.exists():
             shutil.copy2(src, target / rel)
     shutil.copytree(OVERLAY, target, dirs_exist_ok=True)
+
+
+def prune_raw_dict_sources(shared_dir: Path) -> None:
+    for dir_name in ("cn_dicts", "en_dicts"):
+        d = shared_dir / dir_name
+        if d.exists():
+            shutil.rmtree(d)
+    for f in shared_dir.glob("*.dict.yaml"):
+        f.unlink()
 
 
 def main() -> int:
@@ -415,9 +511,19 @@ def main() -> int:
             print(comp.stderr, file=sys.stderr)
             return comp.returncode
 
-        print("Running live librime schema assertions ...")
+        print("Running live librime schema assertions (with raw dict sources present) ...")
         res = subprocess.run([str(bin_path), str(shared_dir), str(user_dir)])
-        return res.returncode
+        if res.returncode != 0:
+            return res.returncode
+
+        # Verify runtime works identically after raw dict sources are pruned (matching RimeAssetManager)
+        prune_raw_dict_sources(shared_dir)
+        assert not (shared_dir / "cn_dicts").exists()
+        assert not (shared_dir / "en_dicts").exists()
+        assert not list(shared_dir.glob("*.dict.yaml"))
+        print("Running live librime schema assertions (after pruning raw dict sources, fullCheck=false) ...")
+        res2 = subprocess.run([str(bin_path), str(shared_dir), str(user_dir), "--no-full-check"])
+        return res2.returncode
 
 
 if __name__ == "__main__":

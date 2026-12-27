@@ -50,6 +50,9 @@ class RimeEngine(context: Context) {
                 )
                 return@withContext false
             }
+            if (assetManager.pruneDeployedDictionarySources(dirs.sharedDir, dirs.userDir)) {
+                Log.i(TAG, "Pruned raw dictionary sources after successful deployment")
+            }
             sessionId = RimeNative.nativeCreateSession()
             if (sessionId == 0L) {
                 _uiState.value = _uiState.value.copy(
@@ -93,6 +96,9 @@ class RimeEngine(context: Context) {
                 logDir = dirs.logDir.absolutePath
             )
             if (ok) {
+                if (assetManager.pruneDeployedDictionarySources(dirs.sharedDir, dirs.userDir)) {
+                    Log.i(TAG, "Pruned raw dictionary sources after successful redeploy")
+                }
                 sessionId = RimeNative.nativeCreateSession()
                 if (sessionId != 0L) {
                     RimeNative.nativeSelectSchema(sessionId, currentSchema.schemaId)
