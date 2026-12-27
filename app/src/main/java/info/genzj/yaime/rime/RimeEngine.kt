@@ -199,6 +199,31 @@ class RimeEngine(context: Context) {
         publishSnapshot()
     }
 
+    /**
+     * Finalizes the active RIME composition purely inside the engine after the host editor has
+     * already auto-committed the inline preview (via `finishComposingText()` or focus loss).
+     * Records user-dictionary frequency for [candidateIndex] when [commitToLearn] is true,
+     * discards any commit text (never writes back to InputConnection), and leaves RIME idle.
+     */
+    suspend fun finalizeCompositionForAutoCommit(
+        candidateIndex: Int? = null,
+        commitToLearn: Boolean = true
+    ): RimeUiState = withContext(rimeDispatcher) {
+        if (!initialized || sessionId == 0L) {
+            return@withContext publishSnapshot()
+        }
+        if (commitToLearn) {
+            if (candidateIndex != null) {
+                RimeNative.nativeSelectCandidate(sessionId, candidateIndex)
+                RimeNative.nativeGetCommitText(sessionId)
+            } else if (RimeNative.nativeCommitComposition(sessionId)) {
+                RimeNative.nativeGetCommitText(sessionId)
+            }
+        }
+        RimeNative.nativeClearComposition(sessionId)
+        publishSnapshot()
+    }
+
     suspend fun loadMoreCandidates(currentCount: Int): RimeUiState = withContext(rimeDispatcher) {
         publishSnapshot(maxCandidates = (currentCount + 60).coerceAtMost(300))
     }

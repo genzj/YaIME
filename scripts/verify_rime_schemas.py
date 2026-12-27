@@ -256,6 +256,32 @@ int main(int argc, char** argv) {
                 failures++;
             }
         }
+
+        // Issue #27 Option B checks: incomplete single/odd Luanxu 17 keys must expose
+        // expected high-frequency top candidates ('d' -> "的", 'wxd' -> "我的").
+        std::vector<std::pair<std::string, std::string>> option_b_top_cases = {
+            {"d", "的"},
+            {"wxd", "我的"},
+        };
+        for (const auto& [keys, expected_top] : option_b_top_cases) {
+            api->clear_composition(sid);
+            api->simulate_key_sequence(sid, keys.c_str());
+            std::string top_text;
+            RimeCandidateListIterator it = {};
+            if (api->candidate_list_begin(sid, &it)) {
+                if (api->candidate_list_next(&it) && it.candidate.text) {
+                    top_text = it.candidate.text;
+                }
+                api->candidate_list_end(&it);
+            }
+            if (top_text == expected_top) {
+                std::cout << "[PASS] issue27 option-b top candidate '" << keys << "' -> " << top_text << "\n";
+            } else {
+                std::cerr << "[FAIL] issue27 option-b '" << keys << "' expected top '"
+                          << expected_top << "', got '" << top_text << "'\n";
+                failures++;
+            }
+        }
     }
 
     // User dictionary deletion check: create a custom user phrase ("钟果" via ztgm -> 钟 + 果),
