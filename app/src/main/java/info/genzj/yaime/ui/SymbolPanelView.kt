@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import info.genzj.yaime.R
 import info.genzj.yaime.keyboard.emoji.EmojiCategory
 import info.genzj.yaime.keyboard.emoji.EmojiEntry
 import info.genzj.yaime.keyboard.layouts.SymbolCatalog
@@ -50,14 +51,14 @@ class SymbolPanelView @JvmOverloads constructor(
 
     private sealed class PanelTab {
         data class Symbols(val category: SymbolCategory) : PanelTab() {
-            override fun displayTitle(english: Boolean): String = category.displayTitle(english)
+            override fun resolveTitle(resContext: Context): String = resContext.getString(category.titleRes)
         }
 
         data object Emoji : PanelTab() {
-            override fun displayTitle(english: Boolean): String = if (english) "Emoji" else "表情"
+            override fun resolveTitle(resContext: Context): String = resContext.getString(R.string.symbol_tab_emoji)
         }
 
-        abstract fun displayTitle(english: Boolean): String
+        abstract fun resolveTitle(resContext: Context): String
     }
 
     private val tabs: List<PanelTab> = buildList {
@@ -91,7 +92,8 @@ class SymbolPanelView @JvmOverloads constructor(
     private var selectedTabIndex = 0
     private var selectedEmojiCategory: EmojiCategory = EmojiCategory.ALL
     private var isLocked = false
-    private var useEnglishUi = false
+    private var localizedContext: Context = context
+    private var localizedLocaleKey: String = context.resources.configuration.locales.toLanguageTags()
 
     private val symbolAdapter = SymbolGridAdapter { item ->
         onSymbolSelected?.invoke(item.action, isLocked)
@@ -115,7 +117,7 @@ class SymbolPanelView @JvmOverloads constructor(
         }
         tabs.forEachIndexed { idx, tab ->
             val tv = TextView(context).apply {
-                text = tab.displayTitle(useEnglishUi)
+                text = tab.resolveTitle(localizedContext)
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
                 setPadding(dp(12), dp(6), dp(12), dp(6))
@@ -182,8 +184,8 @@ class SymbolPanelView @JvmOverloads constructor(
         }
 
         emojiSearchButton = TextView(context).apply {
-            text = "🔍 搜索"
-            contentDescription = "搜索表情"
+            text = localizedContext.getString(R.string.emoji_search_button)
+            contentDescription = localizedContext.getString(R.string.emoji_search_content_desc)
             gravity = Gravity.CENTER
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.DEFAULT_BOLD
@@ -215,8 +217,8 @@ class SymbolPanelView @JvmOverloads constructor(
         }
         for (cat in EmojiCategory.browsingCategories) {
             val btn = TextView(context).apply {
-                text = cat.icon
-                contentDescription = cat.title
+                text = if (cat.iconRes != 0) localizedContext.getString(cat.iconRes) else cat.icon
+                contentDescription = localizedContext.getString(cat.titleRes)
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, if (cat == EmojiCategory.ALL) 12f else 14.5f)
@@ -243,8 +245,8 @@ class SymbolPanelView @JvmOverloads constructor(
             orientation = HORIZONTAL
             setPadding(dp(6), dp(4), dp(6), dp(6))
         }
-        returnButton = makeBottomButton("返回") { onReturnClick?.invoke() }
-        lockButton = makeBottomButton("单次输入") {
+        returnButton = makeBottomButton(localizedContext.getString(R.string.symbol_action_back)) { onReturnClick?.invoke() }
+        lockButton = makeBottomButton(localizedContext.getString(R.string.symbol_action_single)) {
             isLocked = !isLocked
             updateLockStyle()
         }
@@ -382,34 +384,34 @@ class SymbolPanelView @JvmOverloads constructor(
         }
     }
 
-    fun setEnglishUi(english: Boolean) {
-        if (useEnglishUi == english) return
-        useEnglishUi = english
-        emojiAdapter.useEnglishUi = english
+    fun setLocalizedContext(newContext: Context) {
+        val newKey = newContext.resources.configuration.locales.toLanguageTags()
+        if (localizedLocaleKey == newKey) return
+        localizedContext = newContext
+        localizedLocaleKey = newKey
+        emojiAdapter.localizedContext = newContext
         emojiAdapter.notifyDataSetChanged()
         updateLocalizedLabels()
     }
 
     private fun updateLocalizedLabels() {
         tabViews.forEachIndexed { idx, tv ->
-            tv.text = tabs[idx].displayTitle(useEnglishUi)
+            tv.text = tabs[idx].resolveTitle(localizedContext)
         }
-        emojiSearchButton.text = if (useEnglishUi) "🔍 Search" else "🔍 搜索"
-        emojiSearchButton.contentDescription = if (useEnglishUi) "Search emoji" else "搜索表情"
+        emojiSearchButton.text = localizedContext.getString(R.string.emoji_search_button)
+        emojiSearchButton.contentDescription = localizedContext.getString(R.string.emoji_search_content_desc)
         for ((cat, tv) in emojiCategoryViews) {
-            tv.text = cat.displayIcon(useEnglishUi)
-            tv.contentDescription = cat.displayTitle(useEnglishUi)
+            tv.text = if (cat.iconRes != 0) localizedContext.getString(cat.iconRes) else cat.icon
+            tv.contentDescription = localizedContext.getString(cat.titleRes)
         }
-        returnButton.text = if (useEnglishUi) "Back" else "返回"
+        returnButton.text = localizedContext.getString(R.string.symbol_action_back)
         updateLockStyle()
     }
 
     private fun updateLockStyle() {
-        lockButton.text = if (useEnglishUi) {
-            if (isLocked) "Locked" else "Single"
-        } else {
-            if (isLocked) "已锁定" else "单次输入"
-        }
+        lockButton.text = localizedContext.getString(
+            if (isLocked) R.string.symbol_action_locked else R.string.symbol_action_single
+        )
         styleActionButton(lockButton, isLocked)
     }
 
@@ -493,7 +495,7 @@ class SymbolPanelView @JvmOverloads constructor(
     ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
         var palette: ThemePalette = ThemeCatalog.DEFAULT.light
-        var useEnglishUi: Boolean = false
+        var localizedContext: Context? = null
         private var frequentEmojis: List<String> = emptyList()
         private var category: EmojiCategory = EmojiCategory.ALL
         private var entries: List<EmojiEntry> = emptyList()
@@ -538,7 +540,7 @@ class SymbolPanelView @JvmOverloads constructor(
                         }
                     }
                     val title = TextView(ctx).apply {
-                        text = "常用"
+                        text = (localizedContext ?: ctx).getString(R.string.emoji_frequent_header)
                         setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
                         typeface = Typeface.DEFAULT_BOLD
                         setPadding(dp(6), 0, dp(6), dp(1))
@@ -598,7 +600,7 @@ class SymbolPanelView @JvmOverloads constructor(
             val d = holder.itemView.resources.displayMetrics.density
             when (holder) {
                 is FrequentVH -> {
-                    holder.title.text = if (useEnglishUi) "Frequent" else "常用"
+                    holder.title.text = (localizedContext ?: holder.itemView.context).getString(R.string.emoji_frequent_header)
                     holder.card.background = GradientDrawable().apply {
                         cornerRadius = 8f * d
                         setColor(palette.punctStripFill)
@@ -620,7 +622,12 @@ class SymbolPanelView @JvmOverloads constructor(
                 }
 
                 is HeaderVH -> {
-                    holder.title.text = "${category.displayTitle(useEnglishUi)} (${entries.size})"
+                    val resCtx = localizedContext ?: holder.itemView.context
+                    holder.title.text = resCtx.getString(
+                        R.string.emoji_category_header_fmt,
+                        resCtx.getString(category.titleRes),
+                        entries.size
+                    )
                     holder.title.setTextColor(palette.secondaryText)
                 }
 

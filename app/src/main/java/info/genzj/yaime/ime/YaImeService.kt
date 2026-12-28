@@ -1,6 +1,7 @@
 package info.genzj.yaime.ime
 
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.RectF
@@ -17,6 +18,7 @@ import android.widget.LinearLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import info.genzj.yaime.R
 import info.genzj.yaime.YaImeApplication
 import info.genzj.yaime.clipboard.ClipObservationResult
 import info.genzj.yaime.clipboard.ClipboardRepository
@@ -60,7 +62,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 /**
  * Main Android InputMethodService for YaIME (Yet Another IME).
@@ -1322,36 +1323,28 @@ class YaImeService : InputMethodService() {
 
     private fun isEnglishMainMode(): Boolean = previousMainMode == InputMode.ENGLISH
 
-    private fun systemLocaleLanguage(): String {
-        val locales = resources.configuration.locales
-        return if (!locales.isEmpty) locales[0].language else Locale.getDefault().language
-    }
-
-    private fun resolveEnglishUi(forMode: InputMode = currentMode): Boolean {
+    private fun resolveLocalizedContext(forMode: InputMode = currentMode): Context {
         val isEnglishInputLayout = forMode == InputMode.ENGLISH ||
             (forMode != InputMode.LUANXU_17 && isEnglishMainMode())
-        return preferences.current().uiLabelLanguage.resolveEnglishUi(
-            isEnglishInputLayout = isEnglishInputLayout,
-            systemLocaleLanguage = systemLocaleLanguage()
+        return preferences.current().uiLabelLanguage.localizedContext(
+            base = this,
+            isEnglishInputLayout = isEnglishInputLayout
         )
     }
 
-    private fun symbolPanelBadge(emojiTab: Boolean): String = if (resolveEnglishUi(InputMode.SYMBOLS)) {
-        if (emojiTab) "Emoji" else "Symbols"
-    } else {
-        if (emojiTab) "表情" else "符号"
-    }
+    private fun symbolPanelBadge(emojiTab: Boolean, resContext: Context = resolveLocalizedContext(InputMode.SYMBOLS)): String =
+        resContext.getString(if (emojiTab) R.string.badge_emoji else R.string.badge_symbols)
 
     private fun openSymbolPanel(selectEmoji: Boolean) {
         switchToMode(InputMode.SYMBOLS, rememberAsMainMode = false)
         val sym = symbolPanelView ?: return
-        val englishUi = resolveEnglishUi(InputMode.SYMBOLS)
-        sym.setEnglishUi(englishUi)
+        val resContext = resolveLocalizedContext(InputMode.SYMBOLS)
+        sym.setLocalizedContext(resContext)
         if (selectEmoji) {
             isEmojiTabActive = true
             refreshEmojiPanelData()
             sym.selectEmojiTab()
-            candidateBar?.setModeBadge(symbolPanelBadge(emojiTab = true))
+            candidateBar?.setModeBadge(symbolPanelBadge(emojiTab = true, resContext = resContext))
         } else {
             isEmojiTabActive = false
             val targetCategoryId = SymbolCatalog.defaultCategoryId(
@@ -1359,7 +1352,7 @@ class YaImeService : InputMethodService() {
                 isEnglishMode = isEnglishMainMode()
             )
             sym.selectSymbolCategoryById(targetCategoryId)
-            candidateBar?.setModeBadge(symbolPanelBadge(emojiTab = false))
+            candidateBar?.setModeBadge(symbolPanelBadge(emojiTab = false, resContext = resContext))
         }
     }
 
@@ -1860,39 +1853,36 @@ class YaImeService : InputMethodService() {
         }
     }
 
-    private fun resolveEnterLabel(englishUi: Boolean): String {
-        if (isEmojiSearchActive) return if (englishUi) "Search" else "搜索"
-        return when (currentImeAction) {
-            EditorInfo.IME_ACTION_SEARCH -> if (englishUi) "Search" else "搜索"
-            EditorInfo.IME_ACTION_SEND -> if (englishUi) "Send" else "发送"
-            EditorInfo.IME_ACTION_GO -> if (englishUi) "Go" else "前往"
-            EditorInfo.IME_ACTION_NEXT -> if (englishUi) "Next" else "下一项"
-            EditorInfo.IME_ACTION_DONE -> if (englishUi) "Done" else "完成"
-            else -> if (englishUi) "Enter" else "换行"
+    private fun resolveEnterLabel(resContext: Context): String {
+        if (isEmojiSearchActive) return resContext.getString(R.string.key_action_search)
+        val resId = when (currentImeAction) {
+            EditorInfo.IME_ACTION_SEARCH -> R.string.key_action_search
+            EditorInfo.IME_ACTION_SEND -> R.string.key_action_send
+            EditorInfo.IME_ACTION_GO -> R.string.key_action_go
+            EditorInfo.IME_ACTION_NEXT -> R.string.key_action_next
+            EditorInfo.IME_ACTION_DONE -> R.string.key_action_done
+            else -> R.string.key_enter
         }
+        return resContext.getString(resId)
     }
 
     private fun refreshKeyboardLayout() {
         val kb = keyboardView ?: return
         val settings = preferences.current()
-        val englishUi = resolveEnglishUi(currentMode)
-        val symbolLabel = if (englishUi) "Sym" else "符"
+        val resContext = resolveLocalizedContext(currentMode)
+        val symbolLabel = resContext.getString(R.string.key_sym)
 
-        val enterLabel = resolveEnterLabel(englishUi)
+        val enterLabel = resolveEnterLabel(resContext)
 
         val badge = when {
-            isEmojiSearchActive -> if (englishUi) "Emoji Search" else "搜表情"
+            isEmojiSearchActive -> resContext.getString(R.string.badge_emoji_search)
             currentMode == InputMode.LUANXU_17 -> "拼音"
             currentMode == InputMode.ENGLISH -> {
                 val isT9 = EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, currentEditorKind.forceEnglishQwerty)
-                if (englishUi) {
-                    if (isT9) "EN T9" else "EN 26"
-                } else {
-                    if (isT9) "EN 9键" else "EN 26键"
-                }
+                resContext.getString(if (isT9) R.string.badge_en_t9 else R.string.badge_en_qwerty)
             }
-            currentMode == InputMode.NUMPAD_9 -> if (englishUi) "Numbers" else "数字"
-            currentMode == InputMode.SYMBOLS -> symbolPanelBadge(isEmojiTabActive)
+            currentMode == InputMode.NUMPAD_9 -> resContext.getString(R.string.badge_numbers)
+            currentMode == InputMode.SYMBOLS -> symbolPanelBadge(isEmojiTabActive, resContext)
             currentMode == InputMode.CLIPBOARD -> "剪贴板"
             else -> "拼音"
         }
@@ -1937,11 +1927,11 @@ class YaImeService : InputMethodService() {
             InputMode.NUMPAD_9 -> Numpad9Layout.build(
                 enterLabel = enterLabel,
                 symbolLabel = symbolLabel,
-                spaceLabel = if (englishUi) "Space" else "空格",
-                returnLabel = if (englishUi) "Back" else "返回"
+                spaceLabel = resContext.getString(R.string.key_space),
+                returnLabel = resContext.getString(R.string.key_back)
             )
             InputMode.SYMBOLS -> {
-                symbolPanelView?.setEnglishUi(englishUi)
+                symbolPanelView?.setLocalizedContext(resContext)
                 return
             }
             InputMode.CLIPBOARD -> return

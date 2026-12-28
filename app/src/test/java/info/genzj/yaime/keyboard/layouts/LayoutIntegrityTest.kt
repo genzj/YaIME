@@ -1,5 +1,6 @@
 package info.genzj.yaime.keyboard.layouts
 
+import info.genzj.yaime.R
 import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.KeyboardLayout
 import info.genzj.yaime.keyboard.model.LanguageIndicatorState
@@ -144,16 +145,16 @@ class LayoutIntegrityTest {
         assertTrue("web category should exist", webIdx >= 0)
         assertEquals("web category should sit immediately before math", mathIdx - 1, webIdx)
         val web = SymbolCatalog.categories[webIdx]
-        assertEquals("网络", web.title)
+        assertEquals(R.string.symbol_cat_web, web.titleRes)
         assertEquals(web.items.size, web.items.map { it.label }.distinct().size)
         assertEquals(0, web.items.sumOf { it.span } % 6)
 
         val en = SymbolCatalog.categories.first { it.id == "en" }
         assertTrue(en.items.none { it.label == ".com" || it.label == "https://" })
-        assertTrue(SymbolCatalog.categories.all { it.titleEn.isNotBlank() && it.displayTitle(true) == it.titleEn })
+        assertTrue(SymbolCatalog.categories.all { it.titleRes != 0 })
         assertEquals(
             SymbolCatalog.categories.size,
-            SymbolCatalog.categories.map { it.titleEn }.distinct().size
+            SymbolCatalog.categories.map { it.titleRes }.distinct().size
         )
         assertEquals(
             SymbolCatalog.WEB_CATEGORY_ID,

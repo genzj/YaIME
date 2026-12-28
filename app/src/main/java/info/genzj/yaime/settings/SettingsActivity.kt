@@ -25,6 +25,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
+import info.genzj.yaime.R
 import info.genzj.yaime.YaImeApplication
 import info.genzj.yaime.haptics.HapticController
 import info.genzj.yaime.haptics.HapticEvent
@@ -375,7 +376,7 @@ class SettingsActivity : AppCompatActivity() {
         )
 
         // --- 4b. Symbol & Numpad Label Language ---
-        val uiLangCard = makeSectionCard(content, "符号与数字键盘标签语言")
+        val uiLangCard = makeSectionCard(content, getString(R.string.settings_ui_label_language_title))
         uiLabelLangRow1 = MaterialButtonToggleGroup(this).apply {
             isSingleSelection = true
             isSelectionRequired = false
@@ -386,19 +387,19 @@ class SettingsActivity : AppCompatActivity() {
         }
         btnUiLangFollowLayout = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             id = View.generateViewId()
-            text = UiLabelLanguage.FOLLOW_INPUT_LAYOUT.displayName
+            text = getString(UiLabelLanguage.FOLLOW_INPUT_LAYOUT.displayNameRes)
         }
         btnUiLangFollowSystem = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             id = View.generateViewId()
-            text = UiLabelLanguage.FOLLOW_SYSTEM.displayName
+            text = getString(UiLabelLanguage.FOLLOW_SYSTEM.displayNameRes)
         }
         btnUiLangForceChinese = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             id = View.generateViewId()
-            text = UiLabelLanguage.FORCE_CHINESE.displayName
+            text = getString(UiLabelLanguage.FORCE_CHINESE.displayNameRes)
         }
         btnUiLangForceEnglish = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             id = View.generateViewId()
-            text = UiLabelLanguage.FORCE_ENGLISH.displayName
+            text = getString(UiLabelLanguage.FORCE_ENGLISH.displayNameRes)
         }
         uiLabelLangRow1.addView(btnUiLangFollowLayout, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         uiLabelLangRow1.addView(btnUiLangFollowSystem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -875,7 +876,7 @@ class SettingsActivity : AppCompatActivity() {
             UiLabelLanguage.FORCE_CHINESE -> uiLabelLangRow2.check(btnUiLangForceChinese.id)
             UiLabelLanguage.FORCE_ENGLISH -> uiLabelLangRow2.check(btnUiLangForceEnglish.id)
         }
-        uiLabelLangSummaryText.text = lang.summary
+        uiLabelLangSummaryText.text = getString(lang.summaryRes)
         isSyncingUiLabelLangUi = false
     }
 

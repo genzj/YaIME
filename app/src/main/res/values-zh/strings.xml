@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Localized IME auxiliary keys & mode badges (Chinese) -->
+    <string name="key_sym">符</string>
+    <string name="key_space">空格</string>
+    <string name="key_back">返回</string>
+    <string name="key_enter">换行</string>
+    <string name="key_action_search">搜索</string>
+    <string name="key_action_send">发送</string>
+    <string name="key_action_go">前往</string>
+    <string name="key_action_next">下一项</string>
+    <string name="key_action_done">完成</string>
+
+    <string name="badge_en_qwerty">EN 26键</string>
+    <string name="badge_en_t9">EN 9键</string>
+    <string name="badge_numbers">数字</string>
+    <string name="badge_symbols">符号</string>
+    <string name="badge_emoji">表情</string>
+    <string name="badge_emoji_search">搜表情</string>
+
+    <!-- Symbol panel -->
+    <string name="symbol_tab_emoji">表情</string>
+    <string name="symbol_cat_common">常用</string>
+    <string name="symbol_cat_cn">中文</string>
+    <string name="symbol_cat_en">英文</string>
+    <string name="symbol_cat_web">网络</string>
+    <string name="symbol_cat_math">数学</string>
+    <string name="symbol_cat_brackets">括号</string>
+    <string name="symbol_cat_misc">特殊</string>
+    <string name="symbol_action_back">返回</string>
+    <string name="symbol_action_single">单次输入</string>
+    <string name="symbol_action_locked">已锁定</string>
+
+    <!-- Emoji panel -->
+    <string name="emoji_search_button">🔍 搜索</string>
+    <string name="emoji_search_content_desc">搜索表情</string>
+    <string name="emoji_frequent_header">常用</string>
+    <string name="emoji_category_header_fmt">%1$s (%2$d)</string>
+    <string name="emoji_icon_all">全部</string>
+    <string name="emoji_cat_all">全部表情</string>
+    <string name="emoji_cat_smileys">表情与情感</string>
+    <string name="emoji_cat_people">人物与手势</string>
+    <string name="emoji_cat_nature">动物与自然</string>
+    <string name="emoji_cat_food">食物与饮品</string>
+    <string name="emoji_cat_travel">旅行与地点</string>
+    <string name="emoji_cat_activities">活动与娱乐</string>
+    <string name="emoji_cat_objects">日常物品</string>
+    <string name="emoji_cat_symbols">符号标志</string>
+    <string name="emoji_cat_flags">旗帜</string>
+</resources>
