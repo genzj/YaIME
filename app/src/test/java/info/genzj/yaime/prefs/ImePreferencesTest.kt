@@ -70,4 +70,41 @@ class ImePreferencesTest {
         assertEquals(ThemeAppearanceMode.FOLLOW_SYSTEM, ThemeAppearanceMode.fromName("FOLLOW_SYSTEM"))
         assertEquals(ThemeAppearanceMode.FORCE_DARK, ThemeAppearanceMode.fromName("FORCE_DARK"))
     }
+
+    @Test
+    fun uiLabelLanguageDefaultsParsesAndResolvesCorrectly() {
+        assertEquals(UiLabelLanguage.FOLLOW_INPUT_LAYOUT, UiLabelLanguage.DEFAULT)
+        assertEquals(UiLabelLanguage.FOLLOW_INPUT_LAYOUT, ImeSettings().uiLabelLanguage)
+        assertEquals(
+            listOf(
+                UiLabelLanguage.FOLLOW_INPUT_LAYOUT,
+                UiLabelLanguage.FOLLOW_SYSTEM,
+                UiLabelLanguage.FORCE_CHINESE,
+                UiLabelLanguage.FORCE_ENGLISH
+            ),
+            UiLabelLanguage.entries
+        )
+
+        assertEquals(UiLabelLanguage.FOLLOW_INPUT_LAYOUT, UiLabelLanguage.fromName(null))
+        assertEquals(UiLabelLanguage.FOLLOW_INPUT_LAYOUT, UiLabelLanguage.fromName("UNKNOWN"))
+        assertEquals(UiLabelLanguage.FOLLOW_SYSTEM, UiLabelLanguage.fromName("FOLLOW_SYSTEM"))
+        assertEquals(UiLabelLanguage.FORCE_CHINESE, UiLabelLanguage.fromName("FORCE_CHINESE"))
+        assertEquals(UiLabelLanguage.FORCE_ENGLISH, UiLabelLanguage.fromName("FORCE_ENGLISH"))
+
+        // FOLLOW_INPUT_LAYOUT ignores system locale
+        assertFalse(UiLabelLanguage.FOLLOW_INPUT_LAYOUT.resolveEnglishUi(isEnglishInputLayout = false, systemLocaleLanguage = "en"))
+        assertTrue(UiLabelLanguage.FOLLOW_INPUT_LAYOUT.resolveEnglishUi(isEnglishInputLayout = true, systemLocaleLanguage = "zh"))
+
+        // FOLLOW_SYSTEM ignores input layout
+        assertFalse(UiLabelLanguage.FOLLOW_SYSTEM.resolveEnglishUi(isEnglishInputLayout = true, systemLocaleLanguage = "zh"))
+        assertFalse(UiLabelLanguage.FOLLOW_SYSTEM.resolveEnglishUi(isEnglishInputLayout = true, systemLocaleLanguage = "zh-CN"))
+        assertTrue(UiLabelLanguage.FOLLOW_SYSTEM.resolveEnglishUi(isEnglishInputLayout = false, systemLocaleLanguage = "en"))
+        assertTrue(UiLabelLanguage.FOLLOW_SYSTEM.resolveEnglishUi(isEnglishInputLayout = false, systemLocaleLanguage = "ja"))
+
+        // FORCE_CHINESE / FORCE_ENGLISH ignore both input layout and system locale
+        assertFalse(UiLabelLanguage.FORCE_CHINESE.resolveEnglishUi(isEnglishInputLayout = true, systemLocaleLanguage = "en"))
+        assertFalse(UiLabelLanguage.FORCE_CHINESE.resolveEnglishUi(isEnglishInputLayout = false, systemLocaleLanguage = "zh"))
+        assertTrue(UiLabelLanguage.FORCE_ENGLISH.resolveEnglishUi(isEnglishInputLayout = false, systemLocaleLanguage = "zh"))
+        assertTrue(UiLabelLanguage.FORCE_ENGLISH.resolveEnglishUi(isEnglishInputLayout = true, systemLocaleLanguage = "en"))
+    }
 }

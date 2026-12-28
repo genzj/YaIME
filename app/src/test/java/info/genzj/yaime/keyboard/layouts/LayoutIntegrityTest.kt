@@ -32,6 +32,9 @@ class LayoutIntegrityTest {
         val uniformSpace = layoutWithHints.keys.first { it.id == "lx_space" }
         assertEquals(KeyAction.ToggleLanguage, uniformSpace.longPressAction)
         assertEquals("拼音", uniformSpace.secondaryLabel)
+        assertEquals("符", layoutWithHints.keys.first { it.id == "lx_sym" }.primaryLabel)
+        val uniformEnSym = Luanxu17Layouts.buildUniform6Col(showFinalsHint = true, symbolLabel = "Sym")
+        assertEquals("Sym", uniformEnSym.keys.first { it.id == "lx_sym" }.primaryLabel)
     }
 
     @Test
@@ -43,6 +46,9 @@ class LayoutIntegrityTest {
         val splitSpace = layout.keys.first { it.id == "lx_split_space" }
         assertEquals(KeyAction.ToggleLanguage, splitSpace.longPressAction)
         assertEquals("拼音", splitSpace.secondaryLabel)
+        assertEquals("符", layout.keys.first { it.id == "lx_split_sym" }.primaryLabel)
+        val splitEnSym = Luanxu17Layouts.buildSplit3x3(showFinalsHint = true, symbolLabel = "Sym")
+        assertEquals("Sym", splitEnSym.keys.first { it.id == "lx_split_sym" }.primaryLabel)
 
         val centerPuncts = layout.keys.filter { it.id.startsWith("lx_split_p") }
         assertEquals(4, centerPuncts.size)
@@ -58,6 +64,8 @@ class LayoutIntegrityTest {
         assertEquals(KeyAction.ToggleCapsLock, lower.keys.first { it.id == "en26_shift" }.longPressAction)
         assertEquals(KeyAction.ToggleLanguage, lower.keys.first { it.id == "en26_space" }.longPressAction)
         assertEquals("Sym", lower.keys.first { it.id == "en26_sym" }.primaryLabel)
+        val lowerCnSym = EnglishLayouts.buildQwerty26(ShiftState.LOWER, symbolLabel = "符")
+        assertEquals("符", lowerCnSym.keys.first { it.id == "en26_sym" }.primaryLabel)
         assertTrue(lower.showCapsLockLed)
         assertTrue(!lower.capsLockActive)
 
@@ -79,6 +87,8 @@ class LayoutIntegrityTest {
         assertEquals(KeyAction.ToggleCapsLock, t9.keys.first { it.id == "ent9_shift" }.longPressAction)
         assertEquals(KeyAction.ToggleLanguage, t9.keys.first { it.id == "ent9_space" }.longPressAction)
         assertEquals("Sym", t9.keys.first { it.id == "ent9_sym" }.primaryLabel)
+        val t9CnSym = EnglishLayouts.buildT9(ShiftState.LOWER, symbolLabel = "符")
+        assertEquals("符", t9CnSym.keys.first { it.id == "ent9_sym" }.primaryLabel)
 
         val t9Keys = t9.keys.filter { it.primaryAction is KeyAction.RimeKey }
         assertTrue(t9Keys.all { it.longPressOptions.size >= 7 })

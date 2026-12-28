@@ -2777,6 +2777,67 @@ def sc_en_sym_panel_l10n(d: AvdImeDriver) -> None:
     d.set_pref(english_auto_cap=True)
 
 
+def sc_ui_label_language(d: AvdImeDriver) -> None:
+    """Verify UiLabelLanguage preference: FOLLOW_INPUT_LAYOUT, FORCE_ENGLISH, FORCE_CHINESE, FOLLOW_SYSTEM + Settings UI."""
+    d.set_pref(
+        grid_style="UNIFORM_6COL",
+        english_mode="QWERTY_26",
+        english_auto_cap=False,
+        ui_label_language="FOLLOW_INPUT_LAYOUT",
+        height_portrait_dp=268,
+    )
+    s = d.open_harness(mode="text", clear=True)
+    assert_eq(s.ui_label_language, "FOLLOW_INPUT_LAYOUT", "Default uiLabelLanguage must be FOLLOW_INPUT_LAYOUT")
+    dl, dt, dr, db = d.keyboard_deck_bounds(s)
+
+    # 1. FORCE_ENGLISH while typing in Chinese Luanxu 17
+    d.set_pref(ui_label_language="FORCE_ENGLISH")
+    time.sleep(0.35)
+    assert_eq(d.query_state().ui_label_language, "FORCE_ENGLISH", "uiLabelLanguage should persist FORCE_ENGLISH")
+    d.checkpoint("uilang_01_lx17_force_en")
+    # Symbol panel UI is English while default tab stays 'Common' (input layout is Chinese)
+    d.tap_key("luanxu17_uniform", "sym", state=s, pause_s=0.45)
+    d.checkpoint("uilang_02_lx17_sym_force_en")
+    d.tap(dl + int((dr - dl) * (1.0 / 12.0)), dt + int(60 * s.density), pause_s=0.3)
+    assert_eq(d.query_state().text, "，", "FORCE_ENGLISH on Chinese layout must still default symbol tab to Common ('，')")
+    # Numpad from Luanxu 17 renders English labels
+    d.tap_key("luanxu17_uniform", "123", state=s, pause_s=0.35)
+    d.checkpoint("uilang_03_numpad_force_en")
+    d.tap_key("numpad9", "return", state=s, pause_s=0.3)
+
+    # 2. FORCE_CHINESE while typing in English 26-key
+    d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
+    d.set_pref(ui_label_language="FORCE_CHINESE")
+    time.sleep(0.35)
+    d.checkpoint("uilang_04_en26_force_cn")
+    # Symbol panel UI is Chinese while default tab stays '英文' (input layout is English)
+    d.tap_key("en_qwerty26", "sym", state=s, pause_s=0.45)
+    d.checkpoint("uilang_05_en26_sym_force_cn")
+    d.tap(dl + int((dr - dl) * (1.0 / 12.0)), dt + int(60 * s.density), pause_s=0.3)
+    assert_eq(d.query_state().text, "，,", "FORCE_CHINESE on English layout must still default symbol tab to 英文 (',')")
+    # Numpad from English renders Chinese labels
+    d.tap_key("en_qwerty26", "123", state=s, pause_s=0.35)
+    d.checkpoint("uilang_06_numpad_force_cn")
+    d.tap_key("numpad9", "return", state=s, pause_s=0.3)
+
+    # 3. FOLLOW_SYSTEM (emulator OS locale is en-US) while typing in Chinese Luanxu 17
+    d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.3)
+    d.set_pref(ui_label_language="FOLLOW_SYSTEM")
+    time.sleep(0.35)
+    d.checkpoint("uilang_07_lx17_follow_system_en")
+
+    # 4. Settings UI renders the 4-option card cleanly
+    d.open_settings()
+    time.sleep(0.6)
+    d.shell("input", "swipe", "540", "1800", "540", "750", "250")
+    time.sleep(0.4)
+    d.checkpoint("uilang_08_settings_card")
+    d.press_back(pause_s=0.4)
+
+    # Restore defaults
+    d.set_pref(ui_label_language="FOLLOW_INPUT_LAYOUT", english_auto_cap=True)
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -2811,6 +2872,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "en_auto_space_punct": sc_en_auto_space_punct,
     "en_auto_capitalize": sc_en_auto_capitalize,
     "en_sym_panel_l10n": sc_en_sym_panel_l10n,
+    "ui_label_language": sc_ui_label_language,
 }
 
 

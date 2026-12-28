@@ -60,6 +60,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 /**
  * Main Android InputMethodService for YaIME (Yet Another IME).
@@ -1321,7 +1322,21 @@ class YaImeService : InputMethodService() {
 
     private fun isEnglishMainMode(): Boolean = previousMainMode == InputMode.ENGLISH
 
-    private fun symbolPanelBadge(emojiTab: Boolean): String = if (isEnglishMainMode()) {
+    private fun systemLocaleLanguage(): String {
+        val locales = resources.configuration.locales
+        return if (!locales.isEmpty) locales[0].language else Locale.getDefault().language
+    }
+
+    private fun resolveEnglishUi(forMode: InputMode = currentMode): Boolean {
+        val isEnglishInputLayout = forMode == InputMode.ENGLISH ||
+            (forMode != InputMode.LUANXU_17 && isEnglishMainMode())
+        return preferences.current().uiLabelLanguage.resolveEnglishUi(
+            isEnglishInputLayout = isEnglishInputLayout,
+            systemLocaleLanguage = systemLocaleLanguage()
+        )
+    }
+
+    private fun symbolPanelBadge(emojiTab: Boolean): String = if (resolveEnglishUi(InputMode.SYMBOLS)) {
         if (emojiTab) "Emoji" else "Symbols"
     } else {
         if (emojiTab) "表情" else "符号"
@@ -1330,7 +1345,7 @@ class YaImeService : InputMethodService() {
     private fun openSymbolPanel(selectEmoji: Boolean) {
         switchToMode(InputMode.SYMBOLS, rememberAsMainMode = false)
         val sym = symbolPanelView ?: return
-        val englishUi = isEnglishMainMode()
+        val englishUi = resolveEnglishUi(InputMode.SYMBOLS)
         sym.setEnglishUi(englishUi)
         if (selectEmoji) {
             isEmojiTabActive = true
@@ -1341,7 +1356,7 @@ class YaImeService : InputMethodService() {
             isEmojiTabActive = false
             val targetCategoryId = SymbolCatalog.defaultCategoryId(
                 usesWebSymbolTab = currentEditorKind.usesWebSymbolTab,
-                isEnglishMode = englishUi
+                isEnglishMode = isEnglishMainMode()
             )
             sym.selectSymbolCategoryById(targetCategoryId)
             candidateBar?.setModeBadge(symbolPanelBadge(emojiTab = false))
@@ -1860,15 +1875,22 @@ class YaImeService : InputMethodService() {
     private fun refreshKeyboardLayout() {
         val kb = keyboardView ?: return
         val settings = preferences.current()
-        val englishUi = currentMode == InputMode.ENGLISH ||
-            (currentMode != InputMode.LUANXU_17 && isEnglishMainMode())
+        val englishUi = resolveEnglishUi(currentMode)
+        val symbolLabel = if (englishUi) "Sym" else "符"
 
         val enterLabel = resolveEnterLabel(englishUi)
 
         val badge = when {
             isEmojiSearchActive -> if (englishUi) "Emoji Search" else "搜表情"
             currentMode == InputMode.LUANXU_17 -> "拼音"
-            currentMode == InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, currentEditorKind.forceEnglishQwerty)) "EN T9" else "EN 26"
+            currentMode == InputMode.ENGLISH -> {
+                val isT9 = EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, currentEditorKind.forceEnglishQwerty)
+                if (englishUi) {
+                    if (isT9) "EN T9" else "EN 26"
+                } else {
+                    if (isT9) "EN 9键" else "EN 26键"
+                }
+            }
             currentMode == InputMode.NUMPAD_9 -> if (englishUi) "Numbers" else "数字"
             currentMode == InputMode.SYMBOLS -> symbolPanelBadge(isEmojiTabActive)
             currentMode == InputMode.CLIPBOARD -> "剪贴板"
@@ -1882,20 +1904,23 @@ class YaImeService : InputMethodService() {
                     Luanxu17Layouts.buildUniform6Col(
                         showFinalsHint = settings.showLuanxuFinalsHint,
                         enterLabel = enterLabel,
-                        isHeightResizeActive = isResizingInline
+                        isHeightResizeActive = isResizingInline,
+                        symbolLabel = symbolLabel
                     )
                 Luanxu17GridStyle.SPLIT_3X3 ->
                     Luanxu17Layouts.buildSplit3x3(
                         showFinalsHint = settings.showLuanxuFinalsHint,
                         enterLabel = enterLabel,
-                        isHeightResizeActive = isResizingInline
+                        isHeightResizeActive = isResizingInline,
+                        symbolLabel = symbolLabel
                     )
             }
             InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, currentEditorKind.forceEnglishQwerty)) {
                 EnglishLayouts.buildT9(
                     shiftState = shiftState,
                     enterLabel = enterLabel,
-                    isHeightResizeActive = isResizingInline
+                    isHeightResizeActive = isResizingInline,
+                    symbolLabel = symbolLabel
                 )
             } else {
                 EnglishLayouts.buildQwerty26(
@@ -1905,16 +1930,21 @@ class YaImeService : InputMethodService() {
                         directCommitEnglish = directCommitEnglish,
                         isEmojiSearchActive = isEmojiSearchActive
                     ),
-                    isHeightResizeActive = isResizingInline
+                    isHeightResizeActive = isResizingInline,
+                    symbolLabel = symbolLabel
                 )
             }
             InputMode.NUMPAD_9 -> Numpad9Layout.build(
                 enterLabel = enterLabel,
-                symbolLabel = if (englishUi) "Sym" else "符",
+                symbolLabel = symbolLabel,
                 spaceLabel = if (englishUi) "Space" else "空格",
                 returnLabel = if (englishUi) "Back" else "返回"
             )
-            InputMode.SYMBOLS, InputMode.CLIPBOARD -> return
+            InputMode.SYMBOLS -> {
+                symbolPanelView?.setEnglishUi(englishUi)
+                return
+            }
+            InputMode.CLIPBOARD -> return
         }
 
         kb.setKeyboardLayout(layout)

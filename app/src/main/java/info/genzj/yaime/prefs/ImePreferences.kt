@@ -18,6 +18,7 @@ data class ImeSettings(
     val showLuanxuFinalsHint: Boolean = true,
     val englishMode: EnglishLayoutMode = EnglishLayoutMode.QWERTY_26,
     val englishAutoCapitalize: Boolean = true,
+    val uiLabelLanguage: UiLabelLanguage = UiLabelLanguage.DEFAULT,
     val keyboardHeightPortraitDp: Int = ImePreferences.DEFAULT_HEIGHT_PORTRAIT_DP,
     val keyboardHeightLandscapeDp: Int = ImePreferences.DEFAULT_HEIGHT_LANDSCAPE_DP,
     val hapticEnabled: Boolean = true,
@@ -65,6 +66,10 @@ class ImePreferences(context: Context) {
 
     fun setEnglishAutoCapitalize(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_ENGLISH_AUTO_CAPITALIZE, enabled).apply()
+    }
+
+    fun setUiLabelLanguage(language: UiLabelLanguage) {
+        prefs.edit().putString(KEY_UI_LABEL_LANGUAGE, language.name).apply()
     }
 
     fun setKeyboardHeightDp(heightDp: Int, isLandscape: Boolean) {
@@ -143,11 +148,16 @@ class ImePreferences(context: Context) {
             prefs.getString(KEY_THEME_APPEARANCE_MODE, ThemeAppearanceMode.DEFAULT.name)
         )
 
+        val uiLabelLanguage = UiLabelLanguage.fromName(
+            prefs.getString(KEY_UI_LABEL_LANGUAGE, UiLabelLanguage.DEFAULT.name)
+        )
+
         return ImeSettings(
             luanxu17GridStyle = gridStyle,
             showLuanxuFinalsHint = prefs.getBoolean(KEY_SHOW_FINALS_HINT, true),
             englishMode = englishMode,
             englishAutoCapitalize = prefs.getBoolean(KEY_ENGLISH_AUTO_CAPITALIZE, true),
+            uiLabelLanguage = uiLabelLanguage,
             keyboardHeightPortraitDp = clampPortraitHeight(
                 prefs.getInt(KEY_HEIGHT_PORTRAIT, DEFAULT_HEIGHT_PORTRAIT_DP)
             ),
@@ -172,6 +182,7 @@ class ImePreferences(context: Context) {
         private const val KEY_SHOW_FINALS_HINT = "show_luanxu_finals_hint"
         private const val KEY_ENGLISH_MODE = "english_layout_mode"
         private const val KEY_ENGLISH_AUTO_CAPITALIZE = "english_auto_capitalize"
+        private const val KEY_UI_LABEL_LANGUAGE = "ui_label_language"
         private const val KEY_HEIGHT_PORTRAIT = "keyboard_height_portrait_dp"
         private const val KEY_HEIGHT_LANDSCAPE = "keyboard_height_landscape_dp"
         private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
