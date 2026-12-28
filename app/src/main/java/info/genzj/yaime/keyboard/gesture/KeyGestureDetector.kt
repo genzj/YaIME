@@ -61,7 +61,7 @@ interface GestureCallbacks {
 /**
  * Pure state-machine gesture engine decoupled from Android MotionEvent for deterministic testing.
  * Supports tap, flick up/down, long-press popup with finger slide-and-release,
- * multi-touch rollover for rapid two-thumb typing, and hold-to-repeat on Backspace.
+ * multi-touch rollover for rapid two-thumb typing, and hold-to-repeat on Backspace/Space.
  */
 class KeyGestureDetector(
     private val callbacks: GestureCallbacks,
@@ -70,8 +70,8 @@ class KeyGestureDetector(
     private val popupBoundsProvider: ((key: KeySpec, optionCount: Int) -> Pair<Float, Float>)? = null,
     private val crossPopupGeometryProvider: ((key: KeySpec) -> CrossPopupGeometry?)? = null,
     private val longPressTimeoutMs: Long = 290L,
-    private val repeatInitialDelayMs: Long = 350L,
-    private val repeatIntervalMs: Long = 55L
+    private val repeatInitialDelayMs: Long = DEFAULT_REPEAT_INITIAL_DELAY_MS,
+    private val repeatIntervalMs: Long = DEFAULT_REPEAT_INTERVAL_MS
 ) {
     private var activePointerId: Int = -1
     private var activeKey: KeySpec? = null
@@ -314,7 +314,7 @@ class KeyGestureDetector(
                 callbacks.onKeyAction(key.flickDownAction)
             }
             wasRepeating -> {
-                // Repeats already fired during hold; avoid extra trailing delete on lift
+                // Repeats already fired during hold; avoid extra trailing action on lift
             }
             else -> {
                 callbacks.onKeyAction(key.primaryAction)
@@ -349,5 +349,10 @@ class KeyGestureDetector(
                 popupCrossGeometry = if (popupActive) activeCrossGeometry else null
             )
         )
+    }
+
+    companion object {
+        const val DEFAULT_REPEAT_INITIAL_DELAY_MS = 350L
+        const val DEFAULT_REPEAT_INTERVAL_MS = 55L
     }
 }

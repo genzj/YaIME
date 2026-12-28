@@ -274,11 +274,9 @@ object Luanxu17Layouts {
                 id = "lx_space",
                 primaryLabel = "空格",
                 secondaryLabel = "拼音",
-                flickUpLabel = "中/En",
-                flickUpAction = KeyAction.ToggleLanguage,
-                longPressAction = KeyAction.ToggleLanguage,
                 primaryAction = KeyAction.Space,
                 style = KeyStyle.SPACE,
+                repeatable = true,
                 left = l3, top = r4Top, right = r3, bottom = r4Bot
             )
         )
@@ -458,11 +456,9 @@ object Luanxu17Layouts {
                 id = "lx_split_space",
                 primaryLabel = "空格",
                 secondaryLabel = "拼音",
-                flickUpLabel = "中/En",
-                flickUpAction = KeyAction.ToggleLanguage,
-                longPressAction = KeyAction.ToggleLanguage,
                 primaryAction = KeyAction.Space,
                 style = KeyStyle.SPACE,
+                repeatable = true,
                 left = l2, top = r4Top, right = r2, bottom = r4Bot
             )
         )

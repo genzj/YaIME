@@ -120,6 +120,8 @@ class YaImeService : InputMethodService() {
         PinyinCandidateFilter.compute(RimeUiState(), null)
     private val composingTracker = ComposingSessionTracker()
     private val autoSpaceTracker = AutoSpaceTracker()
+    private val autoCapsRefreshGuard = AutoCapsRefreshGuard()
+    private var isSpaceCommitInFlight: Boolean = false
 
     override fun onCreate() {
         super.onCreate()
@@ -345,6 +347,11 @@ class YaImeService : InputMethodService() {
             onKeyActionListener = { action -> handleKeyAction(action) }
             onVisualStateListener = { state, keyRect ->
                 updatePopupOverlay(state, keyRect)
+                autoCapsRefreshGuard.onKeyPressedStateChanged(
+                    pressed = state.pressedKey != null,
+                    onFlushAutoCaps = { refreshAutoCapsIfNeeded() },
+                    onFlushLayout = { refreshKeyboardLayout() }
+                )
             }
             popupTopHeadroomPxProvider = {
                 (deck.top + this.top).toFloat()
@@ -608,6 +615,10 @@ class YaImeService : InputMethodService() {
         expandedCandidatesView?.cancelActiveCandidateDrag()
         candidateDeleteOverlay?.dismiss()
         clipboardPanelView?.dismissActionPopup()
+        autoCapsRefreshGuard.reset()
+        isSpaceCommitInFlight = false
+        symbolPanelView?.cancelActiveTouches()
+        clipboardPanelView?.cancelActiveTouches()
         keyboardView?.cancelActiveTouches()
         emojiRepository.reloadFrequencies()
         clipboardRepository.reload()
@@ -654,6 +665,10 @@ class YaImeService : InputMethodService() {
         expandedCandidatesView?.cancelActiveCandidateDrag()
         candidateDeleteOverlay?.dismiss()
         clipboardPanelView?.dismissActionPopup()
+        autoCapsRefreshGuard.reset()
+        isSpaceCommitInFlight = false
+        symbolPanelView?.cancelActiveTouches()
+        clipboardPanelView?.cancelActiveTouches()
         keyboardView?.cancelActiveTouches()
         setCandidateExpanded(false)
         setInlineResizeMode(false)
@@ -933,6 +948,7 @@ class YaImeService : InputMethodService() {
             val token = composingTracker.captureToken()
             serviceScope.launch {
                 val result = rimeEngine.processKey(RimeEngine.KEY_BACKSPACE)
+                currentRimeState = result.uiState
                 if (!isEmojiSearchActive && !composingTracker.isUninterruptedByExternalEvent(token)) {
                     return@launch
                 }
@@ -951,8 +967,7 @@ class YaImeService : InputMethodService() {
         }
         if (isEmojiSearchActive) {
             if (emojiSearchQuery.isNotEmpty()) {
-                val prevIndex = emojiSearchQuery.offsetByCodePoints(emojiSearchQuery.length, -1)
-                emojiSearchQuery = emojiSearchQuery.substring(0, prevIndex)
+                emojiSearchQuery = BackwardDeletePolicy.deleteLastCluster(emojiSearchQuery)
                 refreshEmojiSearchBar(currentRimeState)
             }
             return
@@ -962,30 +977,42 @@ class YaImeService : InputMethodService() {
         if (!selected.isNullOrEmpty()) {
             ic.commitText("", 1)
         } else {
-            ic.deleteSurroundingText(1, 0)
+            val textBefore = ic.getTextBeforeCursor(BackwardDeletePolicy.MAX_LOOKBACK, 0)
+            val deleteChars = BackwardDeletePolicy.computeDeleteLengthBeforeCursor(textBefore)
+            if (deleteChars > 0) {
+                ic.deleteSurroundingText(deleteChars, 0)
+            } else {
+                ic.deleteSurroundingTextInCodePoints(1, 0)
+            }
         }
         refreshAutoCapsIfNeeded()
     }
 
     private fun handleSpace() {
+        if (isSpaceCommitInFlight) return
         if (isEmojiSearchActive) {
             if (currentRimeState.isComposing) {
                 val state = currentRimeState
                 if (isEnglishQwertyMode() || state.candidates.isEmpty()) {
+                    isSpaceCommitInFlight = true
                     serviceScope.launch {
-                        val raw = state.rawInput
-                        rimeEngine.clearComposition()
-                        if (raw.isNotEmpty()) {
-                            appendEmojiSearchText("$raw ")
-                            consumeSingleShift()
+                        try {
+                            val raw = state.rawInput
+                            currentRimeState = rimeEngine.clearComposition()
+                            if (raw.isNotEmpty()) {
+                                appendEmojiSearchText("$raw ")
+                                consumeSingleShift()
+                            }
+                            setCandidateExpanded(false)
+                        } finally {
+                            isSpaceCommitInFlight = false
                         }
-                        setCandidateExpanded(false)
                     }
                     return
                 }
                 val targetIdx = currentSelectorState.filteredCandidates.firstOrNull()?.originalIndex
                     ?: state.highlightedIndex
-                selectRimeCandidate(targetIdx)
+                selectRimeCandidate(targetIdx, trackSpaceCommit = true)
                 return
             }
             if (emojiSearchQuery.isNotEmpty() && !emojiSearchQuery.endsWith(' ')) {
@@ -997,53 +1024,63 @@ class YaImeService : InputMethodService() {
             val state = currentRimeState
             if (isEnglishQwertyMode()) {
                 val token = composingTracker.captureToken()
+                isSpaceCommitInFlight = true
                 serviceScope.launch {
-                    val raw = state.rawInput
-                    rimeEngine.clearComposition()
-                    if (!composingTracker.isUninterruptedByExternalEvent(token)) return@launch
-                    if (raw.isNotEmpty()) {
-                        val appendSpace = EnglishPunctuationSpacingPolicy.shouldAppendAutoSpace(
-                            committedText = raw,
-                            currentMode = currentMode,
-                            directCommitEnglish = directCommitEnglish,
-                            isEmojiSearchActive = false
-                        )
-                        composingTracker.onComposingClearedByIme()
-                        commitWithOptionalAutoSpace(raw, appendSpace)
-                    } else {
-                        clearComposingSpan()
+                    try {
+                        val raw = state.rawInput
+                        currentRimeState = rimeEngine.clearComposition()
+                        if (!composingTracker.isUninterruptedByExternalEvent(token)) return@launch
+                        if (raw.isNotEmpty()) {
+                            val appendSpace = EnglishPunctuationSpacingPolicy.shouldAppendAutoSpace(
+                                committedText = raw,
+                                currentMode = currentMode,
+                                directCommitEnglish = directCommitEnglish,
+                                isEmojiSearchActive = false
+                            )
+                            composingTracker.onComposingClearedByIme()
+                            commitWithOptionalAutoSpace(raw, appendSpace)
+                        } else {
+                            clearComposingSpan()
+                        }
+                        setCandidateExpanded(false)
+                    } finally {
+                        isSpaceCommitInFlight = false
                     }
-                    setCandidateExpanded(false)
                 }
                 return
             }
             if (state.candidates.isEmpty()) {
                 val token = composingTracker.captureToken()
+                isSpaceCommitInFlight = true
                 serviceScope.launch {
-                    val raw = state.rawInput
-                    rimeEngine.clearComposition()
-                    if (!composingTracker.isUninterruptedByExternalEvent(token)) return@launch
-                    if (raw.isNotEmpty()) {
-                        val out = applyEnglishCasingIfNeeded(raw)
-                        val appendSpace = EnglishPunctuationSpacingPolicy.shouldAppendAutoSpace(
-                            committedText = out,
-                            currentMode = currentMode,
-                            directCommitEnglish = directCommitEnglish,
-                            isEmojiSearchActive = false
-                        )
-                        composingTracker.onComposingClearedByIme()
-                        commitWithOptionalAutoSpace(out, appendSpace)
-                        consumeSingleShift()
-                    } else {
-                        clearComposingSpan()
+                    try {
+                        val raw = state.rawInput
+                        currentRimeState = rimeEngine.clearComposition()
+                        if (!composingTracker.isUninterruptedByExternalEvent(token)) return@launch
+                        if (raw.isNotEmpty()) {
+                            val out = applyEnglishCasingIfNeeded(raw)
+                            val appendSpace = EnglishPunctuationSpacingPolicy.shouldAppendAutoSpace(
+                                committedText = out,
+                                currentMode = currentMode,
+                                directCommitEnglish = directCommitEnglish,
+                                isEmojiSearchActive = false
+                            )
+                            composingTracker.onComposingClearedByIme()
+                            commitWithOptionalAutoSpace(out, appendSpace)
+                            consumeSingleShift()
+                        } else {
+                            clearComposingSpan()
+                        }
+                        setCandidateExpanded(false)
+                    } finally {
+                        isSpaceCommitInFlight = false
                     }
-                    setCandidateExpanded(false)
                 }
                 return
             }
             val targetIdx = currentSelectorState.filteredCandidates.firstOrNull()?.originalIndex
                 ?: state.highlightedIndex
-            selectRimeCandidate(targetIdx)
+            selectRimeCandidate(targetIdx, trackSpaceCommit = true)
             return
         }
         autoSpaceTracker.reset()
@@ -1158,7 +1195,9 @@ class YaImeService : InputMethodService() {
         if (shiftState == ShiftState.SHIFTED) {
             shiftState = ShiftState.LOWER
             isAutoShifted = false
-            refreshKeyboardLayout()
+            if (autoCapsRefreshGuard.tryRunDeferredLayoutRefresh()) {
+                refreshKeyboardLayout()
+            }
         }
     }
 
@@ -1168,6 +1207,9 @@ class YaImeService : InputMethodService() {
     }
 
     private fun refreshAutoCapsIfNeeded() {
+        if (!autoCapsRefreshGuard.tryRunAutoCapsRefresh()) {
+            return
+        }
         val settings = preferences.current()
         if (currentMode != InputMode.ENGLISH ||
             directCommitEnglish ||
@@ -1243,6 +1285,10 @@ class YaImeService : InputMethodService() {
         setCandidateExpanded(false)
         popupOverlay?.clear()
         clipboardPanelView?.dismissActionPopup()
+        autoCapsRefreshGuard.reset()
+        isSpaceCommitInFlight = false
+        symbolPanelView?.cancelActiveTouches()
+        clipboardPanelView?.cancelActiveTouches()
         keyboardView?.cancelActiveTouches()
 
         val showSymbols = mode == InputMode.SYMBOLS
@@ -1515,37 +1561,47 @@ class YaImeService : InputMethodService() {
         }
     }
 
-    private fun selectRimeCandidate(index: Int) {
+    private fun selectRimeCandidate(index: Int, trackSpaceCommit: Boolean = false) {
         candidateDeleteOverlay?.dismissToastIfShowing()
         val isQwertyEn = isEnglishQwertyMode()
         selectedPinyinFilter = null
         val token = composingTracker.captureToken()
+        if (trackSpaceCommit) {
+            isSpaceCommitInFlight = true
+        }
         serviceScope.launch {
-            val result = rimeEngine.selectCandidate(index)
-            if (!isEmojiSearchActive && !composingTracker.isUninterruptedByExternalEvent(token)) {
-                return@launch
-            }
-            var committedNow = false
-            if (!result.committedText.isNullOrEmpty()) {
-                val out = if (isQwertyEn) result.committedText else applyEnglishCasingIfNeeded(result.committedText)
-                if (isEmojiSearchActive) {
-                    appendEmojiSearchText(out)
-                } else {
-                    val appendSpace = EnglishPunctuationSpacingPolicy.shouldAppendAutoSpace(
-                        committedText = out,
-                        currentMode = currentMode,
-                        directCommitEnglish = directCommitEnglish,
-                        isEmojiSearchActive = false
-                    )
-                    composingTracker.onComposingClearedByIme()
-                    commitWithOptionalAutoSpace(out, appendSpace)
+            try {
+                val result = rimeEngine.selectCandidate(index)
+                currentRimeState = result.uiState
+                if (!isEmojiSearchActive && !composingTracker.isUninterruptedByExternalEvent(token)) {
+                    return@launch
                 }
-                committedNow = true
-                consumeSingleShift()
-            }
-            syncInputConnectionComposing(result.uiState, committedJustNow = committedNow)
-            if (!result.uiState.isComposing) {
-                setCandidateExpanded(false)
+                var committedNow = false
+                if (!result.committedText.isNullOrEmpty()) {
+                    val out = if (isQwertyEn) result.committedText else applyEnglishCasingIfNeeded(result.committedText)
+                    if (isEmojiSearchActive) {
+                        appendEmojiSearchText(out)
+                    } else {
+                        val appendSpace = EnglishPunctuationSpacingPolicy.shouldAppendAutoSpace(
+                            committedText = out,
+                            currentMode = currentMode,
+                            directCommitEnglish = directCommitEnglish,
+                            isEmojiSearchActive = false
+                        )
+                        composingTracker.onComposingClearedByIme()
+                        commitWithOptionalAutoSpace(out, appendSpace)
+                    }
+                    committedNow = true
+                    consumeSingleShift()
+                }
+                syncInputConnectionComposing(result.uiState, committedJustNow = committedNow)
+                if (!result.uiState.isComposing) {
+                    setCandidateExpanded(false)
+                }
+            } finally {
+                if (trackSpaceCommit) {
+                    isSpaceCommitInFlight = false
+                }
             }
         }
     }

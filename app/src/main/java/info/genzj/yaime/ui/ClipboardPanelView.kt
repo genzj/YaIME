@@ -64,6 +64,7 @@ class ClipboardPanelView @JvmOverloads constructor(
     private val returnButton: TextView
     private val lockButton: TextView
     private val backspaceButton: TextView
+    private val backspaceRepeater: RepeatableButtonHelper
 
     private val actionPopup = ClipboardActionPopup(context).apply {
         onShow = {
@@ -75,6 +76,7 @@ class ClipboardPanelView @JvmOverloads constructor(
     }
     private var selectedTab: ClipboardTab = ClipboardTab.ACTIVE
     private var isLocked: Boolean = false
+    private var isBackspacePressed: Boolean = false
     private var currentSnapshot: ClipboardSnapshot = ClipboardSnapshot()
     private var currentTtlDays: Int = ImePreferences.DEFAULT_CLIPBOARD_TTL_DAYS
 
@@ -223,6 +225,20 @@ class ClipboardPanelView @JvmOverloads constructor(
             actionPopup.dismiss()
             onBackspaceClick?.invoke()
         }
+        backspaceRepeater = RepeatableButtonHelper.attach(
+            view = backspaceButton,
+            onPressedChanged = { pressed ->
+                isBackspacePressed = pressed
+                if (pressed) {
+                    actionPopup.dismiss()
+                }
+                styleBackspaceButton()
+            },
+            onAction = {
+                actionPopup.dismiss()
+                onBackspaceClick?.invoke()
+            }
+        )
 
         bottomBar.addView(
             returnButton,
@@ -273,6 +289,17 @@ class ClipboardPanelView @JvmOverloads constructor(
         actionPopup.dismiss()
     }
 
+    fun cancelActiveTouches() {
+        backspaceRepeater.cancel()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility != VISIBLE) {
+            backspaceRepeater.cancel()
+        }
+    }
+
     fun applyPalette(newPalette: ThemePalette) {
         palette = newPalette
         actionPopup.dismiss()
@@ -291,7 +318,7 @@ class ClipboardPanelView @JvmOverloads constructor(
         updateTabStyles()
         updateLockStyle()
         styleActionButton(returnButton, false)
-        styleActionButton(backspaceButton, false)
+        styleBackspaceButton()
     }
 
     private fun updateTabLabels() {
@@ -353,6 +380,14 @@ class ClipboardPanelView @JvmOverloads constructor(
         tv.background = GradientDrawable().apply {
             cornerRadius = 8f * density
             setColor(if (active) palette.accentKeyFill else palette.functionKeyFill)
+        }
+    }
+
+    private fun styleBackspaceButton() {
+        backspaceButton.setTextColor(palette.primaryText)
+        backspaceButton.background = GradientDrawable().apply {
+            cornerRadius = 8f * density
+            setColor(if (isBackspacePressed) palette.functionKeyPressed else palette.functionKeyFill)
         }
     }
 

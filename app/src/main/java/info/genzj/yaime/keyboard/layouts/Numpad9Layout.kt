@@ -148,6 +148,7 @@ object Numpad9Layout {
                 primaryLabel = spaceLabel,
                 primaryAction = KeyAction.Space,
                 style = KeyStyle.SPACE,
+                repeatable = true,
                 left = leftW + 2 * colW, top = r4Top, right = 1f - rightW, bottom = r4Bot
             )
         )

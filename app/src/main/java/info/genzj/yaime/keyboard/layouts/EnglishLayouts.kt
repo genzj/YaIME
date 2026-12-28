@@ -283,11 +283,9 @@ object EnglishLayouts {
                 id = "en26_space",
                 primaryLabel = "Space",
                 secondaryLabel = "EN",
-                flickUpLabel = "中/En",
-                flickUpAction = KeyAction.ToggleLanguage,
-                longPressAction = KeyAction.ToggleLanguage,
                 primaryAction = KeyAction.Space,
                 style = KeyStyle.SPACE,
+                repeatable = true,
                 left = l3, top = r4Top, right = r3, bottom = r4Bot
             )
         )
@@ -546,11 +544,9 @@ object EnglishLayouts {
                 id = "ent9_space",
                 primaryLabel = "Space",
                 secondaryLabel = "T9 EN",
-                flickUpLabel = "中/En",
-                flickUpAction = KeyAction.ToggleLanguage,
-                longPressAction = KeyAction.ToggleLanguage,
                 primaryAction = KeyAction.Space,
                 style = KeyStyle.SPACE,
+                repeatable = true,
                 left = 0.32f, top = r4Top, right = 0.82f, bottom = r4Bot
             )
         )

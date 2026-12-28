@@ -588,19 +588,19 @@ def sc_lx17_backspace_enter_space_switch(d: AvdImeDriver) -> None:
     d.tap_key("luanxu17_uniform", "enter", state=s, pause_s=0.25)
     assert_eq(d.query_state().text, "ztws", "Bug #8: Pinyin 'ztws' + Enter must commit only 'ztws' (not '中文ztws')")
 
-    # Bug #7: Long-press Space switches Luanxu 17 -> English, then back -> Luanxu 17
+    # Dedicated language key switches Luanxu 17 -> English -> Luanxu 17 (Space long-press repeats spaces per Issue #38)
     d.clear_text()
-    d.long_press_key("luanxu17_uniform", "space", hold_ms=420, state=s)
-    d.checkpoint("space_longpress_to_en")
+    d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
+    d.checkpoint("lang_tap_to_en")
     d.tap_keys("en_qwerty26", ["h", "i"], state=s)
     d.tap_key("en_qwerty26", "enter", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "hi", "Bug #7: Long-press Space in Luanxu 17 must switch to English")
+    assert_eq(d.query_state().text, "hi", "Tapping lang key in Luanxu 17 must switch to English")
 
     d.clear_text()
-    d.long_press_key("en_qwerty26", "space", hold_ms=420, state=s)
+    d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.3)
     d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s)
     d.tap_key("luanxu17_uniform", "space", state=s, pause_s=0.25)
-    assert_eq(d.query_state().text, "中国", "Bug #7: Long-press Space in English must switch back to Luanxu 17")
+    assert_eq(d.query_state().text, "中国", "Tapping lang key in English must switch back to Luanxu 17")
 
     d.set_pref(english_auto_cap=True)
 
@@ -2838,6 +2838,173 @@ def sc_ui_label_language(d: AvdImeDriver) -> None:
     d.set_pref(ui_label_language="FOLLOW_INPUT_LAYOUT", english_auto_cap=True)
 
 
+def sc_repeat_space_and_backspace(d: AvdImeDriver) -> None:
+    """Issue #38 regression tests:
+    1. Hold-to-repeat Space on Luanxu 17 (idle & while composing), English 26-key (across '.'), and Numpad.
+    2. Hold-to-repeat Backspace in English does not stop at auto-caps sentence boundaries ('. '),
+       and deferred auto-caps flushes properly upon key release.
+    3. Hold-to-repeat Backspace in SymbolPanelView and ClipboardPanelView.
+    """
+    d.set_pref(
+        grid_style="UNIFORM_6COL",
+        finals_hint=True,
+        english_mode="QWERTY_26",
+        english_auto_cap=True,
+        height_portrait_dp=268,
+    )
+    s = d.open_harness(mode="text", clear=True)
+    density = s.density
+    deck_l, deck_t, deck_r, deck_b = d.keyboard_deck_bounds(s)
+    bottom_y = deck_b - int(22 * density)
+    panel_return_x = int(s.screen_w * 0.18)
+    panel_bs_x = int(s.screen_w * 0.84)
+
+    # 1a. Luanxu 17 Space visual check (no 中/En flick-up hint) & idle hold-to-repeat
+    d.checkpoint("repeat_01_lx17_space_clean")
+    d.long_press_key("luanxu17_uniform", "space", hold_ms=720, state=s)
+    st = d.query_state()
+    assert_true(
+        len(st.text) >= 4 and all(ch == " " for ch in st.text),
+        f"Holding Space in Luanxu 17 must repeat spaces (>=4), got {st.text!r}",
+    )
+
+    # 1b. Luanxu 17 Space hold while composing: 1st repeat commits '中国', subsequent repeats insert spaces
+    d.clear_text()
+    d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s)
+    time.sleep(0.2)
+    d.long_press_key("luanxu17_uniform", "space", hold_ms=780, state=s)
+    st = d.query_state()
+    assert_true(
+        st.text.startswith("中国") and len(st.text) >= 5 and all(ch == " " for ch in st.text[2:]),
+        f"Holding Space while composing '中国' must commit candidate then repeat spaces, got {st.text!r}",
+    )
+
+    # 2a. Switch to English 26-key, verify Space hold across sentence-ending '.' is uninterrupted
+    #     and deferred auto-caps activates after finger lift
+    d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
+    d.set_text("Hello.", cursor=6)
+    time.sleep(0.2)
+    d.checkpoint("repeat_02_en26_space_clean")
+    d.long_press_key("en_qwerty26", "space", hold_ms=720, state=s)
+    st = d.query_state()
+    assert_true(
+        st.text.startswith("Hello.") and len(st.text) >= 10 and all(ch == " " for ch in st.text[6:]),
+        f"Holding Space after 'Hello.' must insert >=4 spaces without auto-caps cancellation, got {st.text!r}",
+    )
+    # After lifting Space, deferred auto-caps should be active -> next letter is uppercase
+    d.tap_key("en_qwerty26", "w", state=s, pause_s=0.2)
+    d.tap_key("en_qwerty26", "enter", state=s, pause_s=0.25)
+    st = d.query_state()
+    assert_true(
+        st.text.endswith("W"),
+        f"Deferred auto-caps must flush after lifting Space so next char is 'W', got {st.text!r}",
+    )
+
+    # 2b. Numpad num_space hold-to-repeat
+    d.set_text("12", cursor=2)
+    d.tap_key("en_qwerty26", "123", state=s, pause_s=0.25)
+    d.long_press_key("numpad9", "space", hold_ms=720, state=s)
+    st = d.query_state()
+    assert_true(
+        st.text.startswith("12") and len(st.text) >= 6 and all(ch == " " for ch in st.text[2:]),
+        f"Holding Numpad Space must repeat spaces (>=4), got {st.text!r}",
+    )
+    d.tap_key("numpad9", "return", state=s, pause_s=0.25)
+
+    # 3. English Backspace hold across sentence boundaries ('. ') must never stop mid-hold
+    d.set_text("Hello. World. End", cursor=17)
+    time.sleep(0.25)
+    d.long_press_key("en_qwerty26", "backspace", hold_ms=1450, state=s)
+    st = d.query_state()
+    assert_true(
+        len(st.text) < len("Hello. "),
+        f"Holding Backspace across 'Hello. World. End' must pass both '. ' boundaries, got {st.text!r}",
+    )
+
+    # Clear completely via hold-to-repeat and verify deferred auto-caps flushes on release
+    d.set_text("Hi. ab", cursor=6)
+    time.sleep(0.25)
+    d.long_press_key("en_qwerty26", "backspace", hold_ms=950, state=s)
+    st = d.query_state()
+    assert_eq(st.text, "", f"Holding Backspace on 'Hi. ab' must delete all the way to empty, got {st.text!r}")
+    d.tap_key("en_qwerty26", "a", state=s, pause_s=0.2)
+    d.tap_key("en_qwerty26", "enter", state=s, pause_s=0.25)
+    assert_eq(
+        d.query_state().text,
+        "A",
+        "After holding Backspace to empty and lifting finger, deferred auto-caps must capitalize 'A'",
+    )
+
+    # 4a. Symbol panel Backspace hold-to-repeat + single tap
+    d.set_text("0123456789abcdefghij", cursor=20)
+    d.tap_key("en_qwerty26", "sym", state=s, pause_s=0.3)
+    d.checkpoint("repeat_03_symbol_panel")
+    d.long_press_point(panel_bs_x, bottom_y, hold_ms=850, pause_after_up_s=0.25)
+    after_sym_hold = d.query_state().text
+    assert_true(
+        len(after_sym_hold) <= 13,
+        f"Holding Symbol panel ⌫ must continuously delete >=7 chars from 20, got len={len(after_sym_hold)} ({after_sym_hold!r})",
+    )
+    if len(after_sym_hold) > 0:
+        d.tap(panel_bs_x, bottom_y, pause_s=0.2)
+        after_sym_tap = d.query_state().text
+        assert_eq(
+            len(after_sym_tap),
+            len(after_sym_hold) - 1,
+            f"Single tap on Symbol panel ⌫ must delete exactly 1 char, got {after_sym_tap!r}",
+        )
+    d.tap(panel_return_x, bottom_y, pause_s=0.25)
+
+    # 4b. Clipboard panel Backspace hold-to-repeat + single tap
+    d.set_text("0123456789abcdefghij", cursor=20)
+    d.flick_key("en_qwerty26", "123", "up", state=s)
+    time.sleep(0.25)
+    d.checkpoint("repeat_04_clipboard_panel")
+    d.long_press_point(panel_bs_x, bottom_y, hold_ms=850, pause_after_up_s=0.25)
+    after_clip_hold = d.query_state().text
+    assert_true(
+        len(after_clip_hold) <= 13,
+        f"Holding Clipboard panel ⌫ must continuously delete >=7 chars from 20, got len={len(after_clip_hold)} ({after_clip_hold!r})",
+    )
+    if len(after_clip_hold) > 0:
+        d.tap(panel_bs_x, bottom_y, pause_s=0.2)
+        after_clip_tap = d.query_state().text
+        assert_eq(
+            len(after_clip_tap),
+            len(after_clip_hold) - 1,
+            f"Single tap on Clipboard panel ⌫ must delete exactly 1 char, got {after_clip_tap!r}",
+        )
+    d.tap(panel_return_x, bottom_y, pause_s=0.25)
+
+    # 5. Platform ICU BreakIterator Backspace must delete every emoji cluster atomically in 1 tap
+    #    (surrogate pair, variation selector, skin tone, keycap, adjacent flags, tag flag, ZWJ chains)
+    composite_seq = "ok🤣❤️👍🏽1️⃣🇺🇸🇨🇳🏴󠁧󠁢󠁥󠁮󠁧󠁿👨‍👩‍👧‍👦🏃🏽‍♀️"
+    d.set_text(composite_seq)
+    time.sleep(0.2)
+    expected_steps = [
+        "ok🤣❤️👍🏽1️⃣🇺🇸🇨🇳🏴󠁧󠁢󠁥󠁮󠁧󠁿👨‍👩‍👧‍👦",
+        "ok🤣❤️👍🏽1️⃣🇺🇸🇨🇳🏴󠁧󠁢󠁥󠁮󠁧󠁿",
+        "ok🤣❤️👍🏽1️⃣🇺🇸🇨🇳",
+        "ok🤣❤️👍🏽1️⃣🇺🇸",
+        "ok🤣❤️👍🏽1️⃣",
+        "ok🤣❤️👍🏽",
+        "ok🤣❤️",
+        "ok🤣",
+        "ok",
+        "o",
+    ]
+    for exp in expected_steps:
+        d.tap_key("en_qwerty26", "backspace", state=s, pause_s=0.18)
+        assert_eq(
+            d.query_state().text,
+            exp,
+            f"Single Backspace via Android ICU BreakIterator must delete emoji atomically -> expected {exp!r}",
+        )
+
+    # Switch back to Luanxu 17 so subsequent scenarios start cleanly
+    d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.25)
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -2873,6 +3040,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "en_auto_capitalize": sc_en_auto_capitalize,
     "en_sym_panel_l10n": sc_en_sym_panel_l10n,
     "ui_label_language": sc_ui_label_language,
+    "repeat_space_and_backspace": sc_repeat_space_and_backspace,
 }
 
 

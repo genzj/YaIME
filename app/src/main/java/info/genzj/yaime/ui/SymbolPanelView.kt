@@ -88,10 +88,12 @@ class SymbolPanelView @JvmOverloads constructor(
     private val lockButton: TextView
     private val returnButton: TextView
     private val backspaceButton: TextView
+    private val backspaceRepeater: RepeatableButtonHelper
 
     private var selectedTabIndex = 0
     private var selectedEmojiCategory: EmojiCategory = EmojiCategory.ALL
     private var isLocked = false
+    private var isBackspacePressed = false
     private var localizedContext: Context = context
     private var localizedLocaleKey: String = context.resources.configuration.locales.toLanguageTags()
 
@@ -251,6 +253,14 @@ class SymbolPanelView @JvmOverloads constructor(
             updateLockStyle()
         }
         backspaceButton = makeBottomButton("⌫") { onBackspaceClick?.invoke() }
+        backspaceRepeater = RepeatableButtonHelper.attach(
+            view = backspaceButton,
+            onPressedChanged = { pressed ->
+                isBackspacePressed = pressed
+                styleBackspaceButton()
+            },
+            onAction = { onBackspaceClick?.invoke() }
+        )
 
         bottomBar.addView(returnButton, LayoutParams(0, LayoutParams.MATCH_PARENT, 1.2f).apply { marginEnd = dp(6) })
         bottomBar.addView(lockButton, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(6) })
@@ -308,6 +318,17 @@ class SymbolPanelView @JvmOverloads constructor(
         emojiAdapter.updateFrequent(frequentTop10)
     }
 
+    fun cancelActiveTouches() {
+        backspaceRepeater.cancel()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility != VISIBLE) {
+            backspaceRepeater.cancel()
+        }
+    }
+
     fun applyPalette(newPalette: ThemePalette) {
         palette = newPalette
         setBackgroundColor(palette.keyboardBackground)
@@ -322,7 +343,7 @@ class SymbolPanelView @JvmOverloads constructor(
         emojiGridDivider.setBackgroundColor(palette.divider)
         updateLockStyle()
         styleActionButton(returnButton, false)
-        styleActionButton(backspaceButton, false)
+        styleBackspaceButton()
     }
 
     private fun selectTab(index: Int) {
@@ -420,6 +441,14 @@ class SymbolPanelView @JvmOverloads constructor(
         tv.background = GradientDrawable().apply {
             cornerRadius = 8f * density
             setColor(if (active) palette.accentKeyFill else palette.functionKeyFill)
+        }
+    }
+
+    private fun styleBackspaceButton() {
+        backspaceButton.setTextColor(palette.primaryText)
+        backspaceButton.background = GradientDrawable().apply {
+            cornerRadius = 8f * density
+            setColor(if (isBackspacePressed) palette.functionKeyPressed else palette.functionKeyFill)
         }
     }
 
