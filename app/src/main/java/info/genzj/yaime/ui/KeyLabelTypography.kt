@@ -93,6 +93,24 @@ object KeyLabelTypography {
     }
 
     /**
+     * Returns true for labels containing Han/CJK ideographs and no Latin letters (e.g. "符",
+     * "空格", "清空"), so reference-glyph baseline alignment selects `"国"` instead of `"H"`.
+     */
+    fun isCjkOnlyText(text: String): Boolean {
+        if (text.isEmpty() || isEmojiText(text)) return false
+        var hasCjk = false
+        for (ch in text) {
+            val isHan = ch in '\u4E00'..'\u9FFF' || ch in '\u3400'..'\u4DBF'
+            if (isHan) {
+                hasCjk = true
+            } else if (ch.isLetter()) {
+                return false
+            }
+        }
+        return hasCjk
+    }
+
+    /**
      * Subtle optical size compensation for intrinsically tiny punctuation glyphs so every hint
      * reads at balanced visual weight at both standard and compact keyboard heights.
      */
@@ -106,13 +124,35 @@ object KeyLabelTypography {
         else -> 1.0f
     }
 
+    const val MIN_CURLY_QUOTE_INK_GAP_EM = 0.20f
+    const val MAX_CURLY_QUOTE_EXTRA_SPACING_EM = 0.24f
+
+    fun isPairedCurlyQuote(label: String): Boolean = label == "‘’" || label == "“”"
+
     /**
-     * Extra tracking for paired curly quotation marks so opening/closing glyphs stay visibly
-     * separated instead of fusing into a single narrow mark.
+     * Computes adaptive `Paint.letterSpacing` (in em) for paired curly quotation marks from the
+     * active font's measured ink edges and advances, so opening/closing glyphs stay visibly
+     * separated on tight Latin fonts without over-spacing CJK/OEM fonts that already include
+     * generous side bearings.
+     *
+     * Accounts for font kerning via `closeOrigin = pairAdvance - closeAdvance`. Returns `0f` for
+     * non-quote labels, fonts that already meet [MIN_CURLY_QUOTE_INK_GAP_EM], or invalid inputs.
      */
-    fun hintLetterSpacing(label: String): Float = when (label) {
-        "‘’", "“”" -> 0.14f
-        else -> 0f
+    fun computePairedQuoteLetterSpacingEm(
+        label: String,
+        textSizePx: Float,
+        pairAdvancePx: Float,
+        openRightPx: Float,
+        closeAdvancePx: Float,
+        closeLeftPx: Float
+    ): Float {
+        if (!isPairedCurlyQuote(label) || textSizePx <= 0f || pairAdvancePx <= 0f) {
+            return 0f
+        }
+        val closeOriginPx = pairAdvancePx - closeAdvancePx
+        val inkGapEm = ((closeOriginPx + closeLeftPx) - openRightPx) / textSizePx
+        return (MIN_CURLY_QUOTE_INK_GAP_EM - inkGapEm)
+            .coerceIn(0f, MAX_CURLY_QUOTE_EXTRA_SPACING_EM)
     }
 
     /**
@@ -170,6 +210,41 @@ object KeyLabelTypography {
             return lowTargetCenterY - inkMidY
         }
         return targetCenterY - inkMidY
+    }
+
+    /**
+     * Computes the baseline `y` coordinate from a cached normalized ink midpoint (in em,
+     * negative above baseline), keeping underscore (`_`) anchored cleanly below mid-height symbols.
+     */
+    fun computeBaselineYFromNormalizedInkMid(
+        targetCenterY: Float,
+        inkMidYEm: Float,
+        isUnderscore: Boolean,
+        textSizePx: Float
+    ): Float {
+        val inkMidPx = inkMidYEm * textSizePx
+        if (isUnderscore) {
+            return (targetCenterY + textSizePx * 0.24f) - inkMidPx
+        }
+        return targetCenterY - inkMidPx
+    }
+
+    /**
+     * Computes a shared flat baseline `y` coordinate using a cached reference glyph midpoint
+     * (e.g. `"H"` for Latin/mixed rows, `"国"` for CJK-only labels) so rows never bounce up and
+     * down per descender/ascender while remaining immune to asymmetric font `ascent`/`descent`.
+     */
+    fun computeReferenceBaselineY(
+        targetCenterY: Float,
+        refMidYEm: Float?,
+        textSizePx: Float,
+        fontAscent: Float,
+        fontDescent: Float
+    ): Float {
+        if (refMidYEm == null || textSizePx <= 0f) {
+            return targetCenterY - (fontAscent + fontDescent) * 0.5f
+        }
+        return targetCenterY - refMidYEm * textSizePx
     }
 
     /**
