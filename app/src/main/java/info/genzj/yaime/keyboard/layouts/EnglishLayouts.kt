@@ -425,7 +425,6 @@ object EnglishLayouts {
                     KeySpec(
                         id = "ent9_1",
                         primaryLabel = "@ .",
-                        secondaryLabel = "1",
                         flickUpLabel = "1",
                         flickUpAction = KeyAction.CommitText("1"),
                         flickDownLabel = "/",
@@ -438,7 +437,6 @@ object EnglishLayouts {
                     )
                 )
             } else {
-                val displayLetters = if (upper) cell.letters.uppercase() else cell.letters
                 val letterCols = cell.letters.map { ch ->
                     val primary = if (upper) ch.uppercase() else ch.lowercase()
                     val alt = if (upper) ch.lowercase() else ch.uppercase()
@@ -455,8 +453,7 @@ object EnglishLayouts {
                 keys.add(
                     KeySpec(
                         id = "ent9_${cell.digit}",
-                        primaryLabel = displayLetters.uppercase(),
-                        secondaryLabel = if (upper) "CAPS" else cell.letters,
+                        primaryLabel = cell.letters.uppercase(),
                         flickUpLabel = cell.digit.toString(),
                         flickUpAction = KeyAction.CommitText(cell.digit.toString()),
                         flickDownLabel = cell.flickDown,
@@ -498,6 +495,8 @@ object EnglishLayouts {
                 longPressAction = KeyAction.ToggleCapsLock,
                 primaryAction = KeyAction.Shift,
                 style = if (shiftState == ShiftState.LOWER) KeyStyle.FUNCTION else KeyStyle.ACCENT,
+                showCapsLockLedBar = true,
+                capsLockLedActive = shiftState == ShiftState.CAPS_LOCK,
                 left = rightL, top = rowH, right = 1f, bottom = 2 * rowH
             )
         )

@@ -352,6 +352,9 @@ class KeyboardView @JvmOverloads constructor(
             canvas.drawRoundRect(keyRect, cornerRadiusPx, cornerRadiusPx, strokePaint)
 
             drawKeyLabels(canvas, key, keyRect, pal, rowHeightPx, heightScale, currentLayout.isCompactKeys, flick)
+            if (key.showCapsLockLedBar) {
+                drawShiftCapsLockLedBar(canvas, key, keyRect, pal, heightScale)
+            }
         }
 
         // CapsLock LED-like square indicator in the left margin beside key 'a' on English 26-key
@@ -362,19 +365,17 @@ class KeyboardView @JvmOverloads constructor(
             val cy = edgePadVPx + 0.375f * availH
             val half = (4.5f * density * heightScale).coerceIn(3.5f * density, 6.5f * density)
             val r = 2.2f * density
-
-            if (currentLayout.capsLockActive) {
-                // Soft glow halo around active CapsLock LED
-                fillPaint.color = ThemeColorUtils.withAlpha(pal.successColor, 0x44)
-                keyRect.set(cx - half - 2.5f * density, cy - half - 2.5f * density, cx + half + 2.5f * density, cy + half + 2.5f * density)
-                canvas.drawRoundRect(keyRect, r + 1.5f * density, r + 1.5f * density, fillPaint)
-                fillPaint.color = pal.successColor
-            } else {
-                fillPaint.color = pal.functionKeyFill
-            }
-            keyRect.set(cx - half, cy - half, cx + half, cy + half)
-            canvas.drawRoundRect(keyRect, r, r, fillPaint)
-            canvas.drawRoundRect(keyRect, r, r, strokePaint)
+            drawCapsLockLedIndicator(
+                canvas = canvas,
+                left = cx - half,
+                top = cy - half,
+                right = cx + half,
+                bottom = cy + half,
+                cornerRadius = r,
+                active = currentLayout.capsLockActive,
+                onAccentSurface = false,
+                pal = pal
+            )
         }
 
         // Dim the keyboard surface while a floating long-press popup is active (paired with
@@ -467,25 +468,30 @@ class KeyboardView @JvmOverloads constructor(
 
             val primaryLabel = key.primaryLabel
             val useOpticalPunct = KeyLabelTypography.isFullwidthPunctuation(primaryLabel)
+            val primaryCenterY = if (key.showCapsLockLedBar && !hasFlickUp && !hasSecondary && !hasFlickDown) {
+                rect.top + rect.height() * 0.56f
+            } else {
+                slots.primaryCenterY
+            }
             if (useOpticalPunct) {
                 val metrics = GlyphMetricsCache.getLabelMetrics(primaryTextPaint.typeface, primaryLabel)
                 val drawX = cx + metrics.opticalCenterOffsetXEm * primaryTextPaint.textSize
                 val baseline = if (metrics.hasValidBounds) {
                     KeyLabelTypography.computeBaselineYFromNormalizedInkMid(
-                        targetCenterY = slots.primaryCenterY,
+                        targetCenterY = primaryCenterY,
                         inkMidYEm = metrics.inkMidYEm,
                         isUnderscore = false,
                         textSizePx = primaryTextPaint.textSize
                     )
                 } else {
-                    GlyphMetricsCache.computeReferenceBaselineY(primaryTextPaint, primaryLabel, slots.primaryCenterY)
+                    GlyphMetricsCache.computeReferenceBaselineY(primaryTextPaint, primaryLabel, primaryCenterY)
                 }
                 canvas.drawText(primaryLabel, drawX, baseline, primaryTextPaint)
             } else {
                 val primaryBaseline = GlyphMetricsCache.computeReferenceBaselineY(
                     primaryTextPaint,
                     primaryLabel,
-                    slots.primaryCenterY
+                    primaryCenterY
                 )
                 canvas.drawText(primaryLabel, cx, primaryBaseline, primaryTextPaint)
             }
@@ -527,6 +533,95 @@ class KeyboardView @JvmOverloads constructor(
                 isActive = activeFlick == FlickDirection.DOWN
             )
         }
+    }
+
+    private fun drawShiftCapsLockLedBar(
+        canvas: Canvas,
+        key: KeySpec,
+        rect: RectF,
+        pal: ThemePalette,
+        heightScale: Float
+    ) {
+        val barW = (rect.width() * 0.42f).coerceIn(18f * density, 30f * density)
+        val barH = (3.4f * density * heightScale).coerceIn(2.6f * density, 4.2f * density)
+        val barTop = rect.top + (rect.height() * 0.145f).coerceIn(4.5f * density, 9.5f * density)
+        val barLeft = rect.centerX() - barW * 0.5f
+        drawCapsLockLedIndicator(
+            canvas = canvas,
+            left = barLeft,
+            top = barTop,
+            right = barLeft + barW,
+            bottom = barTop + barH,
+            cornerRadius = barH * 0.5f,
+            active = key.capsLockLedActive,
+            onAccentSurface = key.style == KeyStyle.ACCENT,
+            pal = pal
+        )
+    }
+
+    private fun drawCapsLockLedIndicator(
+        canvas: Canvas,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        cornerRadius: Float,
+        active: Boolean,
+        onAccentSurface: Boolean,
+        pal: ThemePalette
+    ) {
+        if (active) {
+            // Layered soft outer glow halos (hardware-accelerated on all API levels 26+)
+            val glowColor = pal.successColor
+            for (h in LED_GLOW_HALOS) {
+                val gx = h[0] * density
+                val gy = h[1] * density
+                fillPaint.color = ThemeColorUtils.withAlpha(glowColor, h[2].toInt())
+                shadowRect.set(left - gx, top - gy, right + gx, bottom + gy)
+                canvas.drawRoundRect(shadowRect, cornerRadius + gy, cornerRadius + gy, fillPaint)
+            }
+
+            // Lit LED core
+            fillPaint.color = glowColor
+            shadowRect.set(left, top, right, bottom)
+            canvas.drawRoundRect(shadowRect, cornerRadius, cornerRadius, fillPaint)
+
+            // Subtle inner highlight filament for crisp LED read on both light and dark themes
+            val w = right - left
+            val h = bottom - top
+            val hlW = w * 0.68f
+            val hlH = (h * 0.34f).coerceAtLeast(1f * density)
+            val hlLeft = (left + right - hlW) * 0.5f
+            val hlTop = top + h * 0.22f
+            fillPaint.color = ThemeColorUtils.withAlpha(Color.WHITE, 0x58)
+            shadowRect.set(hlLeft, hlTop, hlLeft + hlW, hlTop + hlH)
+            canvas.drawRoundRect(shadowRect, hlH * 0.5f, hlH * 0.5f, fillPaint)
+        } else {
+            fillPaint.color = if (onAccentSurface) {
+                ThemeColorUtils.withAlpha(Color.BLACK, if (pal.isDark) 0x36 else 0x26)
+            } else {
+                ThemeColorUtils.withAlpha(pal.secondaryText, if (pal.isDark) 0x38 else 0x24)
+            }
+            strokePaint.color = if (onAccentSurface) {
+                ThemeColorUtils.withAlpha(Color.WHITE, 0x1E)
+            } else {
+                ThemeColorUtils.withAlpha(pal.keyStroke, 0xB0)
+            }
+            shadowRect.set(left, top, right, bottom)
+            canvas.drawRoundRect(shadowRect, cornerRadius, cornerRadius, fillPaint)
+            canvas.drawRoundRect(shadowRect, cornerRadius, cornerRadius, strokePaint)
+            strokePaint.color = pal.keyStroke
+        }
+    }
+
+    companion object {
+        // (expandXDp, expandYDp, alpha) from outermost soft halo to innermost glow
+        private val LED_GLOW_HALOS = arrayOf(
+            floatArrayOf(6.2f, 5.2f, 0x16.toFloat()),
+            floatArrayOf(4.2f, 3.6f, 0x26.toFloat()),
+            floatArrayOf(2.5f, 2.2f, 0x40.toFloat()),
+            floatArrayOf(1.2f, 1.1f, 0x64.toFloat())
+        )
     }
 
     private fun drawHintLabel(

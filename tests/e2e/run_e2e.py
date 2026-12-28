@@ -3111,6 +3111,110 @@ def sc_en_qwerty_flick_down_hints(d: AvdImeDriver) -> None:
             pass
 
 
+def sc_en_t9_shift_led(d: AvdImeDriver) -> None:
+    """Issue #37: T9 simplified key faces, Shift LED bar with glow, single-shift consumption, and mid-word double-shift CAPS."""
+    try:
+        d.set_pref(
+            grid_style="UNIFORM_6COL",
+            english_mode="T9_9",
+            english_auto_cap=True,
+            height_portrait_dp=268,
+            theme_id="default",
+        )
+        d.set_night_mode(False)
+        s = d.open_harness(mode="text", clear=True)
+        d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.35)
+        s = d.query_state()
+        d.checkpoint("issue37_01_t9_autocap_light")
+
+        # 1. Type first key '4' (ghi) under auto-cap -> Shift immediately extinguishes while preview stays capitalized
+        d.tap_key("en_t9", "4", state=s, pause_s=0.25)
+        first_preview = d.query_state().text
+        assert_true(
+            len(first_preview) >= 1 and first_preview[0].isupper(),
+            f"Issue #37: first T9 preview under auto-cap must start uppercase, got {first_preview!r}",
+        )
+        d.checkpoint("issue37_02_t9_after_first_key_shift_off")
+
+        # 2. Finish '43556' -> 'Hello' with Shift remaining OFF
+        d.tap_keys("en_t9", ["3", "5", "5", "6"], state=s)
+        time.sleep(0.25)
+        assert_eq(d.query_state().text, "Hello", "Issue #37: T9 composing word should remain 'Hello' after Shift extinguishes")
+        d.checkpoint("issue37_03_t9_composing_hello_shift_off")
+
+        # 3. Backspace from 5 chars down to 1 key ('4') -> Shift stays OFF and preview stays capitalized
+        for _ in range(4):
+            d.tap_key("en_t9", "backspace", state=s, pause_s=0.14)
+        time.sleep(0.2)
+        one_left = d.query_state().text
+        assert_true(
+            len(one_left) >= 1 and one_left[0].isupper(),
+            f"Issue #37: backspacing to 1 key must preserve capitalized preview, got {one_left!r}",
+        )
+        d.checkpoint("issue37_04_t9_backspace_to_1_shift_still_off")
+
+        # 4. Backspace last char -> empty composition at sentence start re-enables auto-cap Shift
+        d.tap_key("en_t9", "backspace", state=s, pause_s=0.25)
+        assert_eq(d.query_state().text, "", "Issue #37: backspacing last char must clear text")
+        d.checkpoint("issue37_05_t9_backspace_empty_autocap_back_on")
+
+        # 5. Type '43556' + Space -> commits 'Hello ', next word starts lowercase
+        d.tap_keys("en_t9", ["4", "3", "5", "5", "6"], state=s)
+        d.tap_key("en_t9", "space", state=s, pause_s=0.25)
+        assert_eq(d.query_state().text, "Hello ", "Issue #37: committing auto-capped T9 word should output 'Hello '")
+
+        # 6. Type lowercase '43556' ('hello'), then double-tap Shift mid-word -> whole word & candidates turn 'HELLO'
+        d.tap_keys("en_t9", ["4", "3", "5", "5", "6"], state=s)
+        time.sleep(0.2)
+        assert_eq(d.query_state().text, "Hello hello", "Issue #37: mid-sentence T9 word should start lowercase")
+        d.tap_key("en_t9", "shift", state=s, pause_s=0.09)
+        d.tap_key("en_t9", "shift", state=s, pause_s=0.25)
+        assert_eq(
+            d.query_state().text,
+            "Hello HELLO",
+            "Issue #37: double-tapping Shift mid-word must upgrade whole composing word to 'HELLO'",
+        )
+        d.checkpoint("issue37_06_t9_double_shift_caps_light")
+
+        # 7. Commit while in CAPS_LOCK -> outputs 'HELLO '
+        d.tap_key("en_t9", "space", state=s, pause_s=0.25)
+        assert_eq(d.query_state().text, "Hello HELLO ", "Issue #37: committing under CAPS_LOCK must output 'HELLO '")
+
+        # 8. Tokyo Night Dark + active CAPS_LOCK LED bar glow + uppercase candidates
+        d.set_pref(theme_id="tokyo_night")
+        d.set_night_mode(True)
+        time.sleep(0.6)
+        s_dark = d.open_harness(mode="text", clear=True)
+        d.tap_keys("en_t9", ["4", "3", "5", "5", "6"], state=s_dark)
+        d.tap_key("en_t9", "shift", state=s_dark, pause_s=0.09)
+        d.tap_key("en_t9", "shift", state=s_dark, pause_s=0.25)
+        assert_eq(d.query_state().text, "HELLO", "Issue #37: Tokyo Night Dark CAPS_LOCK composing must be 'HELLO'")
+        d.checkpoint("issue37_07_t9_caps_tokyo_night_dark")
+
+        # 9. Minimum portrait height (180dp) visual check with glowing LED bar and 3-tier T9 keys
+        d.set_pref(height_portrait_dp=180)
+        time.sleep(0.45)
+        d.checkpoint("issue37_08_t9_min_height_caps_dark")
+        s_min = d.query_state()
+        d.tap_key("en_t9", "shift", state=s_min, pause_s=0.15)
+    finally:
+        # Restore defaults & Chinese mode
+        d.set_pref(
+            grid_style="UNIFORM_6COL",
+            english_mode="QWERTY_26",
+            english_auto_cap=True,
+            height_portrait_dp=268,
+            theme_id="default",
+        )
+        d.set_night_mode(False)
+        time.sleep(0.4)
+        s_end = d.open_harness(mode="text", clear=True)
+        try:
+            d.tap_key("en_qwerty26", "lang", state=s_end, pause_s=0.25)
+        except Exception:
+            pass
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -3148,6 +3252,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "ui_label_language": sc_ui_label_language,
     "repeat_space_and_backspace": sc_repeat_space_and_backspace,
     "en_qwerty_flick_down_hints": sc_en_qwerty_flick_down_hints,
+    "en_t9_shift_led": sc_en_t9_shift_led,
 }
 
 

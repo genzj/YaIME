@@ -389,7 +389,11 @@ class CandidateBarView @JvmOverloads constructor(
         updateBarModeVisibility()
     }
 
-    fun renderRimeState(state: RimeUiState, selectorState: PinyinSelectorState) {
+    fun renderRimeState(
+        state: RimeUiState,
+        selectorState: PinyinSelectorState,
+        uppercaseCandidates: Boolean = false
+    ) {
         if (state.isDeploying) {
             lastIsBlockingStatus = true
             lastIsComposing = false
@@ -455,14 +459,14 @@ class CandidateBarView @JvmOverloads constructor(
                 selectorState.filteredCandidates.indexOfFirst { it.originalIndex == state.highlightedIndex }
                     .coerceAtLeast(0)
             }
-            candidateAdapter.submit(selectorState.filteredCandidates, topHighlightedPos)
+            candidateAdapter.submit(selectorState.filteredCandidates, topHighlightedPos, uppercaseCandidates)
             candidateRecycler.scrollToPosition(0)
         } else {
             confirmedPrefixText.visibility = GONE
             pillTailDivider.visibility = GONE
             trailingInitialBadge.visibility = GONE
             pinyinAdapter.submit(emptyList(), null)
-            candidateAdapter.submit(emptyList(), 0)
+            candidateAdapter.submit(emptyList(), 0, false)
         }
         updateBarModeVisibility()
     }
@@ -648,16 +652,22 @@ class CandidateBarView @JvmOverloads constructor(
         var palette: ThemePalette = ThemeCatalog.DEFAULT.light
         private var items: List<IndexedCandidate> = emptyList()
         private var highlightedPos: Int = 0
+        private var uppercaseLabels: Boolean = false
         private var externalDimmedOriginalIndex: Int? = null
         private var activeView: View? = null
         private var activeTracker: CandidateDeleteGestureTracker? = null
         private var activeLongPressRunnable: Runnable? = null
 
-        fun submit(newItems: List<IndexedCandidate>, highlightedPosition: Int) {
+        fun submit(
+            newItems: List<IndexedCandidate>,
+            highlightedPosition: Int,
+            uppercaseLabels: Boolean = false
+        ) {
             cancelActiveDrag()
             externalDimmedOriginalIndex = null
             items = newItems
             highlightedPos = highlightedPosition
+            this.uppercaseLabels = uppercaseLabels
             notifyDataSetChanged()
         }
 
@@ -703,7 +713,7 @@ class CandidateBarView @JvmOverloads constructor(
             val item = items[position]
             val tv = holder.textView
             tv.alpha = if (externalDimmedOriginalIndex == item.originalIndex) 0.32f else 1f
-            tv.text = item.candidate.text
+            tv.text = if (uppercaseLabels) item.candidate.text.uppercase() else item.candidate.text
             val isTop = position == highlightedPos
             tv.setTextColor(if (isTop) palette.accentReadable else palette.primaryText)
             tv.typeface = if (isTop) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
