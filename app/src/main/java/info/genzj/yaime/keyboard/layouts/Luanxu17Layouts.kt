@@ -59,27 +59,27 @@ object Luanxu17Layouts {
     // handy extra symbols on sparse keys.
     private val ROW1_DEFS = listOf(
         LxKeyDef(
-            "hp", "HP", 'h', "a ia ua", "1", KeyAction.CommitText("1"), "+", KeyAction.CommitText("+"),
+            "hp", "HP", 'h', "a ia ua", "？", KeyAction.CommitText("？"), "+", KeyAction.CommitText("+"),
             leftCols = listOf(casePair("h")),
             rightCols = listOf(casePair("p"), casePair("a"))
         ),
         LxKeyDef(
-            "sh", "Sh", 's', "en in", "2", KeyAction.CommitText("2"), "-", KeyAction.CommitText("-"),
+            "sh", "Sh", 's', "en in", "1", KeyAction.CommitText("1"), "-", KeyAction.CommitText("-"),
             leftCols = listOf(casePair("s")),
-            rightCols = listOf(col("—"), col("×"))
+            rightCols = listOf(col("—"), col("&"))
         ),
         LxKeyDef(
-            "zh", "Zh", 'z', "ang iao", "3", KeyAction.CommitText("3"), "*", KeyAction.CommitText("*"),
+            "zh", "Zh", 'z', "ang iao", "2", KeyAction.CommitText("2"), "×", KeyAction.CommitText("×"),
             leftCols = listOf(casePair("z")),
-            rightCols = listOf(col("<"), col(">"))
+            rightCols = listOf(col("*"))
         ),
         LxKeyDef(
-            "b", "B", 'b', "ao iong", "4", KeyAction.CommitText("4"), "/", KeyAction.CommitText("/"),
+            "b", "B", 'b', "ao iong", "3", KeyAction.CommitText("3"), "÷", KeyAction.CommitText("÷"),
             leftCols = listOf(casePair("b")),
-            rightCols = listOf(col("÷"), col("|"))
+            rightCols = listOf(col("/"), col("|"))
         ),
         LxKeyDef(
-            "oxv", "oXv", 'x', "uai uan", "5", KeyAction.CommitText("5"), "%", KeyAction.CommitText("%"),
+            "oxv", "oXv", 'x', "uai uan", "：", KeyAction.CommitText("："), "%", KeyAction.CommitText("%"),
             leftCols = listOf(casePair("o"), casePair("x")),
             rightCols = listOf(casePair("v"))
         ),
@@ -92,32 +92,32 @@ object Luanxu17Layouts {
 
     private val ROW2_DEFS = listOf(
         LxKeyDef(
-            "l", "L", 'l', "ai ue", "6", KeyAction.CommitText("6"), "……", KeyAction.CommitText("……"),
+            "l", "L", 'l', "ai ue", "！", KeyAction.CommitText("！"), "……", KeyAction.CommitText("……"),
             leftCols = listOf(casePair("l")),
             rightCols = listOf(col("·"), col(pairOpt("「", "」")))
         ),
         LxKeyDef(
-            "d", "D", 'd', "u", "7", KeyAction.CommitText("7"), "_", KeyAction.CommitText("_"),
+            "d", "D", 'd', "u", "4", KeyAction.CommitText("4"), "_", KeyAction.CommitText("_"),
             leftCols = listOf(casePair("d")),
             rightCols = listOf(casePair("u"), CrossPopupColumn(opt("±"), opt("°")))
         ),
         LxKeyDef(
-            "y", "Y", 'y', "eng ing", "8", KeyAction.CommitText("8"), "——", KeyAction.CommitText("——"),
+            "y", "Y", 'y', "eng ing", "5", KeyAction.CommitText("5"), "——", KeyAction.CommitText("——"),
             leftCols = listOf(casePair("y")),
             rightCols = listOf(col("\""), col("'"))
         ),
         LxKeyDef(
-            "wz", "WZ", 'w', "e", "9", KeyAction.CommitText("9"), "=", KeyAction.CommitText("="),
+            "wz", "WZ", 'w', "e", "6", KeyAction.CommitText("6"), "=", KeyAction.CommitText("="),
             leftCols = listOf(casePair("w")),
             rightCols = listOf(casePair("z"), casePair("e"))
         ),
         LxKeyDef(
-            "jk", "JK", 'j', "i", "0", KeyAction.CommitText("0"), "《》", KeyAction.CommitPair("《", "》"),
+            "jk", "JK", 'j', "i", "；", KeyAction.CommitText("；"), "《》", KeyAction.CommitPair("《", "》"),
             leftCols = listOf(casePair("j"), casePair("k")),
             rightCols = listOf(casePair("i"))
         ),
         LxKeyDef(
-            "nr", "NR", 'n', "an", "（）", KeyAction.CommitPair("（", "）"), "【】", KeyAction.CommitPair("【", "】"),
+            "nr", "NR", 'n', "an", "（）", KeyAction.CommitPair("（", "）"), "#", KeyAction.CommitText("#"),
             leftCols = listOf(casePair("n")),
             rightCols = listOf(casePair("r"))
         )
@@ -130,22 +130,22 @@ object Luanxu17Layouts {
             rightCols = listOf(col("$"), col("€"))
         ),
         LxKeyDef(
-            "q", "Q~", 'q', "ian uang", "@", KeyAction.CommitText("@"), "&", KeyAction.CommitText("&"),
+            "q", "Q~", 'q', "ian uang", "7", KeyAction.CommitText("7"), "～", KeyAction.CommitText("～"),
             leftCols = listOf(casePair("q")),
-            rightCols = listOf(col("～"), col("`"), col("~"), col("#"))
+            rightCols = listOf(col("`"), col("~"))
         ),
         LxKeyDef(
-            "g", "G", 'g', "ei un", "：", KeyAction.CommitText("："), "^", KeyAction.CommitText("^"),
+            "g", "G", 'g', "ei un", "8", KeyAction.CommitText("8"), "@", KeyAction.CommitText("@"),
             leftCols = listOf(casePair("g")),
-            rightCols = listOf(col(":"), col(";"))
+            rightCols = listOf(col(":"), col("^"))
         ),
         LxKeyDef(
-            "cf", "CF", 'f', "iu ou", "？", KeyAction.CommitText("？"), "\\", KeyAction.CommitText("\\"),
+            "cf", "CF", 'f', "iu ou", "9", KeyAction.CommitText("9"), "<", KeyAction.CommitText("<"),
             leftCols = listOf(casePair("c"), casePair("f")),
-            rightCols = listOf(col("?"), col("/"))
+            rightCols = listOf(col("\\"))
         ),
         LxKeyDef(
-            "t", "T", 't', "er ong", "！", KeyAction.CommitText("！"), "；", KeyAction.CommitText("；"),
+            "t", "T", 't', "er ong", "0", KeyAction.CommitText("0"), ">", KeyAction.CommitText(">"),
             leftCols = listOf(casePair("t")),
             rightCols = listOf(col("!"), col(";"))
         )

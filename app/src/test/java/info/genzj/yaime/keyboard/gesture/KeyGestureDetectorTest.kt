@@ -340,16 +340,16 @@ class KeyGestureDetectorTest {
             crossPopupGeometryProvider = { solvedGeom }
         )
 
-        // 1. Long-press & release without sliding -> commits UP symbol ("9") by default
+        // 1. Long-press & release without sliding -> commits UP symbol ("6") by default
         det.onPointerDown(0, anchor.centerX, anchor.centerY, wzKey)
         det.onLongPressTimeout(cb.scheduledLongPressToken!!)
         assertEquals(solvedGeom.defaultSelectedIndex, cb.lastVisual.popupSelectedIndex)
         assertEquals(solvedGeom, cb.lastVisual.popupCrossGeometry)
         assertTrue(cb.lastVisual.isFloatingPopupActive)
-        assertEquals("9", cb.lastVisual.crossPreviewLabel)
+        assertEquals("6", cb.lastVisual.crossPreviewLabel)
         assertEquals(null, cb.lastVisual.crossPreviewBadge)
         det.onPointerUp(0, anchor.centerX, anchor.centerY)
-        assertEquals(listOf(KeyAction.CommitText("9")), cb.actions)
+        assertEquals(listOf(KeyAction.CommitText("6")), cb.actions)
 
         // 2. Long-press -> slide DOWN -> commits "=" (ASCII symbol carries "EN" badge in Chinese mode)
         cb.actions.clear()
