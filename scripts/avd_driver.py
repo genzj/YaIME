@@ -186,6 +186,7 @@ class HarnessState:
     english_mode: str
     height_portrait_dp: int
     english_auto_cap: bool = True
+    ui_label_language: str = "FOLLOW_INPUT_LAYOUT"
     theme_id: str = "default"
     theme_appearance_mode: str = "FOLLOW_SYSTEM"
     haptic_enabled: bool = True
@@ -231,6 +232,7 @@ class HarnessState:
             finals_hint=bool(data.get("finalsHint", True)),
             english_mode=data.get("englishMode", "QWERTY_26"),
             english_auto_cap=bool(data.get("englishAutoCap", True)),
+            ui_label_language=data.get("uiLabelLanguage", "FOLLOW_INPUT_LAYOUT"),
             height_portrait_dp=int(data.get("heightPortraitDp", 268)),
             theme_id=data.get("themeId", "default"),
             theme_appearance_mode=data.get("themeAppearanceMode", "FOLLOW_SYSTEM"),
@@ -510,6 +512,7 @@ class AvdImeDriver:
         finals_hint: Optional[bool] = None,
         english_mode: Optional[str] = None,
         english_auto_cap: Optional[bool] = None,
+        ui_label_language: Optional[str] = None,
         height_portrait_dp: Optional[int] = None,
         haptic_enabled: Optional[bool] = None,
         haptic_strength: Optional[str] = None,
@@ -533,6 +536,8 @@ class AvdImeDriver:
             args += ["--es", "english_mode", english_mode]
         if english_auto_cap is not None:
             args += ["--ez", "english_auto_cap", "true" if english_auto_cap else "false"]
+        if ui_label_language is not None:
+            args += ["--es", "ui_label_language", ui_label_language]
         if height_portrait_dp is not None:
             args += ["--ei", "height_portrait_dp", str(height_portrait_dp)]
         if haptic_enabled is not None:

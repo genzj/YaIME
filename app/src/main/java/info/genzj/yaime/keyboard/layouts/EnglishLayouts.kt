@@ -80,7 +80,8 @@ object EnglishLayouts {
         shiftState: ShiftState,
         enterLabel: String = "Enter",
         directCommit: Boolean = false,
-        isHeightResizeActive: Boolean = false
+        isHeightResizeActive: Boolean = false,
+        symbolLabel: String = "Sym"
     ): KeyboardLayout {
         val upper = shiftState != ShiftState.LOWER
         val keys = mutableListOf<KeySpec>()
@@ -242,7 +243,7 @@ object EnglishLayouts {
         keys.add(
             KeySpec(
                 id = "en26_sym",
-                primaryLabel = "符",
+                primaryLabel = symbolLabel,
                 flickUpLabel = "😀",
                 flickUpAction = KeyAction.OpenEmoji,
                 flickDownAction = KeyAction.OpenEmoji,
@@ -343,7 +344,8 @@ object EnglishLayouts {
     fun buildT9(
         shiftState: ShiftState,
         enterLabel: String = "Enter",
-        isHeightResizeActive: Boolean = false
+        isHeightResizeActive: Boolean = false,
+        symbolLabel: String = "Sym"
     ): KeyboardLayout {
         val upper = shiftState != ShiftState.LOWER
         val keys = mutableListOf<KeySpec>()
@@ -503,7 +505,7 @@ object EnglishLayouts {
         keys.add(
             KeySpec(
                 id = "ent9_sym",
-                primaryLabel = "符",
+                primaryLabel = symbolLabel,
                 flickUpLabel = "😀",
                 flickUpAction = KeyAction.OpenEmoji,
                 flickDownAction = KeyAction.OpenEmoji,

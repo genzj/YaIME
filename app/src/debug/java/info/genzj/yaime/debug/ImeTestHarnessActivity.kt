@@ -38,6 +38,7 @@ import info.genzj.yaime.keyboard.emoji.EmojiFrequencyStore
 import info.genzj.yaime.keyboard.model.EnglishLayoutMode
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.prefs.ImePreferences
+import info.genzj.yaime.prefs.UiLabelLanguage
 import info.genzj.yaime.settings.HapticSettingsActivity
 import info.genzj.yaime.settings.HeightPreviewActivity
 import info.genzj.yaime.settings.ThemeSettingsActivity
@@ -382,6 +383,9 @@ class ImeTestHarnessActivity : AppCompatActivity() {
         if (intent.hasExtra("english_auto_cap")) {
             preferences.setEnglishAutoCapitalize(intent.getBooleanExtra("english_auto_cap", true))
         }
+        intent.getStringExtra("ui_label_language")?.let { raw ->
+            preferences.setUiLabelLanguage(UiLabelLanguage.fromName(raw))
+        }
         if (intent.hasExtra("height_portrait_dp")) {
             preferences.setKeyboardHeightDp(
                 intent.getIntExtra("height_portrait_dp", ImePreferences.DEFAULT_HEIGHT_PORTRAIT_DP),
@@ -538,6 +542,7 @@ class ImeTestHarnessActivity : AppCompatActivity() {
             put("finalsHint", s.showLuanxuFinalsHint)
             put("englishMode", s.englishMode.name)
             put("englishAutoCap", s.englishAutoCapitalize)
+            put("uiLabelLanguage", s.uiLabelLanguage.name)
             put("heightPortraitDp", s.keyboardHeightPortraitDp)
             put("themeId", s.themeId)
             put("themeAppearanceMode", s.themeAppearanceMode.name)

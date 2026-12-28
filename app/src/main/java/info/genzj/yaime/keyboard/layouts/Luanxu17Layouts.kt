@@ -154,7 +154,8 @@ object Luanxu17Layouts {
     fun buildUniform6Col(
         showFinalsHint: Boolean,
         enterLabel: String = "换行",
-        isHeightResizeActive: Boolean = false
+        isHeightResizeActive: Boolean = false,
+        symbolLabel: String = "符"
     ): KeyboardLayout {
         val keys = mutableListOf<KeySpec>()
         val rowH = 0.25f
@@ -233,7 +234,7 @@ object Luanxu17Layouts {
         keys.add(
             KeySpec(
                 id = "lx_sym",
-                primaryLabel = "符",
+                primaryLabel = symbolLabel,
                 flickUpLabel = "😀",
                 flickUpAction = KeyAction.OpenEmoji,
                 flickDownAction = KeyAction.OpenEmoji,
@@ -316,7 +317,8 @@ object Luanxu17Layouts {
     fun buildSplit3x3(
         showFinalsHint: Boolean,
         enterLabel: String = "换行",
-        isHeightResizeActive: Boolean = false
+        isHeightResizeActive: Boolean = false,
+        symbolLabel: String = "符"
     ): KeyboardLayout {
         val keys = mutableListOf<KeySpec>()
         val rowH = 0.25f
@@ -439,7 +441,7 @@ object Luanxu17Layouts {
         keys.add(
             KeySpec(
                 id = "lx_split_sym",
-                primaryLabel = "符",
+                primaryLabel = symbolLabel,
                 flickUpLabel = "😀",
                 flickUpAction = KeyAction.OpenEmoji,
                 flickDownAction = KeyAction.OpenEmoji,

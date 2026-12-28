@@ -1,5 +1,7 @@
 package info.genzj.yaime.keyboard.layouts
 
+import androidx.annotation.StringRes
+import info.genzj.yaime.R
 import info.genzj.yaime.keyboard.model.KeyAction
 
 data class SymbolItem(
@@ -10,7 +12,7 @@ data class SymbolItem(
 
 data class SymbolCategory(
     val id: String,
-    val title: String,
+    @StringRes val titleRes: Int,
     val items: List<SymbolItem>
 )
 
@@ -19,7 +21,15 @@ data class SymbolCategory(
  */
 object SymbolCatalog {
 
+    const val COMMON_CATEGORY_ID = "common"
+    const val ENGLISH_CATEGORY_ID = "en"
     const val WEB_CATEGORY_ID = "web"
+
+    fun defaultCategoryId(usesWebSymbolTab: Boolean, isEnglishMode: Boolean): String = when {
+        usesWebSymbolTab -> WEB_CATEGORY_ID
+        isEnglishMode -> ENGLISH_CATEGORY_ID
+        else -> COMMON_CATEGORY_ID
+    }
 
     val WEB_PREFIXES: List<String> = listOf("https://", "http://", "www.")
     val WEB_SYMBOLS: List<String> = listOf("@", "/", ":", "?", "=", "&")
@@ -49,8 +59,8 @@ object SymbolCatalog {
 
     val categories: List<SymbolCategory> = listOf(
         SymbolCategory(
-            id = "common",
-            title = "常用",
+            id = COMMON_CATEGORY_ID,
+            titleRes = R.string.symbol_cat_common,
             items = listOf(
                 text("，"), text("。"), text("？"), text("！"), text("、"), text("："),
                 text("；"), pair("“", "”"), pair("‘", "’"), pair("（", "）"), pair("《", "》"), pair("【", "】"),
@@ -61,7 +71,7 @@ object SymbolCatalog {
         ),
         SymbolCategory(
             id = "cn",
-            title = "中文",
+            titleRes = R.string.symbol_cat_cn,
             items = listOf(
                 text("，"), text("。"), text("、"), text("；"), text("："), text("？"),
                 text("！"), text("……"), text("——"), text("·"), text("～"), text("￥"),
@@ -70,8 +80,8 @@ object SymbolCatalog {
             )
         ),
         SymbolCategory(
-            id = "en",
-            title = "英文",
+            id = ENGLISH_CATEGORY_ID,
+            titleRes = R.string.symbol_cat_en,
             items = listOf(
                 text(","), text("."), text("?"), text("!"), text(":"), text(";"),
                 text("'"), text("\""), text("`"), text("~"), text("@"), text("#"),
@@ -82,7 +92,7 @@ object SymbolCatalog {
         ),
         SymbolCategory(
             id = WEB_CATEGORY_ID,
-            title = "网络",
+            titleRes = R.string.symbol_cat_web,
             items = buildList {
                 WEB_PREFIXES.forEach { add(text(it, span = 2)) }
                 WEB_SYMBOLS.forEach { add(text(it, span = 1)) }
@@ -94,7 +104,7 @@ object SymbolCatalog {
         ),
         SymbolCategory(
             id = "math",
-            title = "数学",
+            titleRes = R.string.symbol_cat_math,
             items = listOf(
                 text("+"), text("-"), text("×"), text("÷"), text("="), text("≠"),
                 text("≈"), text("≡"), text("<"), text(">"), text("≤"), text("≥"),
@@ -105,7 +115,7 @@ object SymbolCatalog {
         ),
         SymbolCategory(
             id = "brackets",
-            title = "括号",
+            titleRes = R.string.symbol_cat_brackets,
             items = listOf(
                 pair("（", "）"), pair("(", ")"), pair("【", "】"), pair("[", "]"), pair("《", "》"), pair("<", ">"),
                 pair("{", "}"), pair("「", "」"), pair("『", "』"), pair("〈", "〉"), pair("〔", "〕"), pair("〖", "〗"),
@@ -115,7 +125,7 @@ object SymbolCatalog {
         ),
         SymbolCategory(
             id = "misc",
-            title = "特殊",
+            titleRes = R.string.symbol_cat_misc,
             items = listOf(
                 text("→"), text("←"), text("↑"), text("↓"), text("↔"), text("✓"),
                 text("✗"), text("★"), text("☆"), text("♥"), text("♦"), text("♠"),

@@ -1,10 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">YaIME</string>
-    <string name="ime_name">YaIME</string>
-    <string name="subtype_chinese">中文</string>
-    <string name="height_preview_title">键盘高度预览</string>
-    <string name="theme_settings_title">外观主题</string>
-    <string name="haptic_settings_title">触感反馈</string>
-    <string name="licenses_title">开源许可与致谢</string>
+    <string name="app_name" translatable="false">YaIME</string>
+    <string name="ime_name" translatable="false">YaIME</string>
+
+    <!-- Localized IME auxiliary keys & mode badges (default: English) -->
+    <string name="key_sym">Sym</string>
+    <string name="key_space">Space</string>
+    <string name="key_back">Back</string>
+    <string name="key_enter">Enter</string>
+    <string name="key_action_search">Search</string>
+    <string name="key_action_send">Send</string>
+    <string name="key_action_go">Go</string>
+    <string name="key_action_next">Next</string>
+    <string name="key_action_done">Done</string>
+
+    <string name="badge_en_qwerty">EN 26</string>
+    <string name="badge_en_t9">EN T9</string>
+    <string name="badge_numbers">Numbers</string>
+    <string name="badge_symbols">Symbols</string>
+    <string name="badge_emoji">Emoji</string>
+    <string name="badge_emoji_search">Emoji Search</string>
+
+    <!-- Symbol panel -->
+    <string name="symbol_tab_emoji">Emoji</string>
+    <string name="symbol_cat_common">Common</string>
+    <string name="symbol_cat_cn">Chinese</string>
+    <string name="symbol_cat_en">English</string>
+    <string name="symbol_cat_web">Web</string>
+    <string name="symbol_cat_math">Math</string>
+    <string name="symbol_cat_brackets">Brackets</string>
+    <string name="symbol_cat_misc">Misc</string>
+    <string name="symbol_action_back">Back</string>
+    <string name="symbol_action_single">Single</string>
+    <string name="symbol_action_locked">Locked</string>
+
+    <!-- Emoji panel -->
+    <string name="emoji_search_button">🔍 Search</string>
+    <string name="emoji_search_content_desc">Search emoji</string>
+    <string name="emoji_frequent_header">Frequent</string>
+    <string name="emoji_category_header_fmt">%1$s (%2$d)</string>
+    <string name="emoji_icon_all">All</string>
+    <string name="emoji_cat_all">All Emojis</string>
+    <string name="emoji_cat_smileys">Smileys &amp; Emotion</string>
+    <string name="emoji_cat_people">People &amp; Body</string>
+    <string name="emoji_cat_nature">Animals &amp; Nature</string>
+    <string name="emoji_cat_food">Food &amp; Drink</string>
+    <string name="emoji_cat_travel">Travel &amp; Places</string>
+    <string name="emoji_cat_activities">Activities</string>
+    <string name="emoji_cat_objects">Objects</string>
+    <string name="emoji_cat_symbols">Symbols</string>
+    <string name="emoji_cat_flags">Flags</string>
 </resources>

@@ -25,6 +25,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
+import info.genzj.yaime.R
 import info.genzj.yaime.YaImeApplication
 import info.genzj.yaime.haptics.HapticController
 import info.genzj.yaime.haptics.HapticEvent
@@ -32,6 +33,7 @@ import info.genzj.yaime.haptics.HapticStrength
 import info.genzj.yaime.keyboard.model.EnglishLayoutMode
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.prefs.ImePreferences
+import info.genzj.yaime.prefs.UiLabelLanguage
 import info.genzj.yaime.rime.RimeAssetManager
 import info.genzj.yaime.theme.SettingsThemeStyler
 import info.genzj.yaime.theme.ThemeAppearanceMode
@@ -70,6 +72,14 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var heightSummaryText: TextView
     private lateinit var englishAutoCapSwitch: MaterialSwitch
     private var isSyncingEnglishUi: Boolean = false
+    private lateinit var uiLabelLangRow1: MaterialButtonToggleGroup
+    private lateinit var uiLabelLangRow2: MaterialButtonToggleGroup
+    private lateinit var btnUiLangFollowLayout: MaterialButton
+    private lateinit var btnUiLangFollowSystem: MaterialButton
+    private lateinit var btnUiLangForceChinese: MaterialButton
+    private lateinit var btnUiLangForceEnglish: MaterialButton
+    private lateinit var uiLabelLangSummaryText: TextView
+    private var isSyncingUiLabelLangUi: Boolean = false
     private lateinit var hapticSwitch: MaterialSwitch
     private lateinit var hapticThemeSummaryText: TextView
     private lateinit var hapticThemeBadge: TextView
@@ -362,6 +372,70 @@ class SettingsActivity : AppCompatActivity() {
         switches.add(englishAutoCapSwitch)
         enCard.addView(
             englishAutoCapSwitch,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+
+        // --- 4b. Symbol & Numpad Label Language ---
+        val uiLangCard = makeSectionCard(content, getString(R.string.settings_ui_label_language_title))
+        uiLabelLangRow1 = MaterialButtonToggleGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = false
+        }
+        uiLabelLangRow2 = MaterialButtonToggleGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = false
+        }
+        btnUiLangFollowLayout = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            id = View.generateViewId()
+            text = getString(UiLabelLanguage.FOLLOW_INPUT_LAYOUT.displayNameRes)
+        }
+        btnUiLangFollowSystem = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            id = View.generateViewId()
+            text = getString(UiLabelLanguage.FOLLOW_SYSTEM.displayNameRes)
+        }
+        btnUiLangForceChinese = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            id = View.generateViewId()
+            text = getString(UiLabelLanguage.FORCE_CHINESE.displayNameRes)
+        }
+        btnUiLangForceEnglish = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            id = View.generateViewId()
+            text = getString(UiLabelLanguage.FORCE_ENGLISH.displayNameRes)
+        }
+        uiLabelLangRow1.addView(btnUiLangFollowLayout, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        uiLabelLangRow1.addView(btnUiLangFollowSystem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        uiLabelLangRow2.addView(btnUiLangForceChinese, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        uiLabelLangRow2.addView(btnUiLangForceEnglish, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        fun selectUiLabelLanguage(lang: UiLabelLanguage) {
+            if (isSyncingUiLabelLangUi) return
+            preferences.setUiLabelLanguage(lang)
+            refreshUiLabelLanguageUi()
+        }
+        btnUiLangFollowLayout.setOnClickListener { selectUiLabelLanguage(UiLabelLanguage.FOLLOW_INPUT_LAYOUT) }
+        btnUiLangFollowSystem.setOnClickListener { selectUiLabelLanguage(UiLabelLanguage.FOLLOW_SYSTEM) }
+        btnUiLangForceChinese.setOnClickListener { selectUiLabelLanguage(UiLabelLanguage.FORCE_CHINESE) }
+        btnUiLangForceEnglish.setOnClickListener { selectUiLabelLanguage(UiLabelLanguage.FORCE_ENGLISH) }
+
+        toggleGroups.add(uiLabelLangRow1)
+        toggleGroups.add(uiLabelLangRow2)
+        uiLangCard.addView(
+            uiLabelLangRow1,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
+            }
+        )
+        uiLangCard.addView(
+            uiLabelLangRow2,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            }
+        )
+        uiLabelLangSummaryText = TextView(this).apply {
+            textSize = 13f
+        }
+        secondaryTexts.add(uiLabelLangSummaryText)
+        uiLangCard.addView(
+            uiLabelLangSummaryText,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         )
 
@@ -775,6 +849,7 @@ class SettingsActivity : AppCompatActivity() {
         isSyncingEnglishUi = true
         englishAutoCapSwitch.isChecked = s.englishAutoCapitalize
         isSyncingEnglishUi = false
+        refreshUiLabelLanguageUi()
         hapticController.applySettings(s)
         isSyncingHapticUi = true
         hapticSwitch.isChecked = s.hapticEnabled
@@ -788,6 +863,21 @@ class SettingsActivity : AppCompatActivity() {
         isSyncingHapticUi = false
         refreshHapticSummary()
         refreshClipboardTtlUi()
+    }
+
+    private fun refreshUiLabelLanguageUi() {
+        val lang = preferences.current().uiLabelLanguage
+        isSyncingUiLabelLangUi = true
+        uiLabelLangRow1.clearChecked()
+        uiLabelLangRow2.clearChecked()
+        when (lang) {
+            UiLabelLanguage.FOLLOW_INPUT_LAYOUT -> uiLabelLangRow1.check(btnUiLangFollowLayout.id)
+            UiLabelLanguage.FOLLOW_SYSTEM -> uiLabelLangRow1.check(btnUiLangFollowSystem.id)
+            UiLabelLanguage.FORCE_CHINESE -> uiLabelLangRow2.check(btnUiLangForceChinese.id)
+            UiLabelLanguage.FORCE_ENGLISH -> uiLabelLangRow2.check(btnUiLangForceEnglish.id)
+        }
+        uiLabelLangSummaryText.text = getString(lang.summaryRes)
+        isSyncingUiLabelLangUi = false
     }
 
     private fun refreshClipboardTtlUi() {

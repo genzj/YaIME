@@ -1,5 +1,6 @@
 package info.genzj.yaime.keyboard.layouts
 
+import info.genzj.yaime.R
 import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.KeyboardLayout
 import info.genzj.yaime.keyboard.model.LanguageIndicatorState
@@ -32,6 +33,9 @@ class LayoutIntegrityTest {
         val uniformSpace = layoutWithHints.keys.first { it.id == "lx_space" }
         assertEquals(KeyAction.ToggleLanguage, uniformSpace.longPressAction)
         assertEquals("拼音", uniformSpace.secondaryLabel)
+        assertEquals("符", layoutWithHints.keys.first { it.id == "lx_sym" }.primaryLabel)
+        val uniformEnSym = Luanxu17Layouts.buildUniform6Col(showFinalsHint = true, symbolLabel = "Sym")
+        assertEquals("Sym", uniformEnSym.keys.first { it.id == "lx_sym" }.primaryLabel)
     }
 
     @Test
@@ -43,6 +47,9 @@ class LayoutIntegrityTest {
         val splitSpace = layout.keys.first { it.id == "lx_split_space" }
         assertEquals(KeyAction.ToggleLanguage, splitSpace.longPressAction)
         assertEquals("拼音", splitSpace.secondaryLabel)
+        assertEquals("符", layout.keys.first { it.id == "lx_split_sym" }.primaryLabel)
+        val splitEnSym = Luanxu17Layouts.buildSplit3x3(showFinalsHint = true, symbolLabel = "Sym")
+        assertEquals("Sym", splitEnSym.keys.first { it.id == "lx_split_sym" }.primaryLabel)
 
         val centerPuncts = layout.keys.filter { it.id.startsWith("lx_split_p") }
         assertEquals(4, centerPuncts.size)
@@ -57,6 +64,9 @@ class LayoutIntegrityTest {
         assertEquals(('a'..'z').toSet(), chars)
         assertEquals(KeyAction.ToggleCapsLock, lower.keys.first { it.id == "en26_shift" }.longPressAction)
         assertEquals(KeyAction.ToggleLanguage, lower.keys.first { it.id == "en26_space" }.longPressAction)
+        assertEquals("Sym", lower.keys.first { it.id == "en26_sym" }.primaryLabel)
+        val lowerCnSym = EnglishLayouts.buildQwerty26(ShiftState.LOWER, symbolLabel = "符")
+        assertEquals("符", lowerCnSym.keys.first { it.id == "en26_sym" }.primaryLabel)
         assertTrue(lower.showCapsLockLed)
         assertTrue(!lower.capsLockActive)
 
@@ -77,6 +87,9 @@ class LayoutIntegrityTest {
         assertEquals(('2'..'9').toSet(), t9Codes)
         assertEquals(KeyAction.ToggleCapsLock, t9.keys.first { it.id == "ent9_shift" }.longPressAction)
         assertEquals(KeyAction.ToggleLanguage, t9.keys.first { it.id == "ent9_space" }.longPressAction)
+        assertEquals("Sym", t9.keys.first { it.id == "ent9_sym" }.primaryLabel)
+        val t9CnSym = EnglishLayouts.buildT9(ShiftState.LOWER, symbolLabel = "符")
+        assertEquals("符", t9CnSym.keys.first { it.id == "ent9_sym" }.primaryLabel)
 
         val t9Keys = t9.keys.filter { it.primaryAction is KeyAction.RimeKey }
         assertTrue(t9Keys.all { it.longPressOptions.size >= 7 })
@@ -107,6 +120,19 @@ class LayoutIntegrityTest {
             .toSet()
         assertEquals(('0'..'9').map { it.toString() }.toSet(), digits)
         assertNull(num.keys.find { it.primaryAction is KeyAction.RimeKey })
+        assertEquals("符", num.keys.first { it.id == "num_sym" }.primaryLabel)
+        assertEquals("空格", num.keys.first { it.id == "num_space" }.primaryLabel)
+        assertEquals("返回", num.keys.first { it.id == "num_return" }.primaryLabel)
+        val numEn = Numpad9Layout.build(
+            enterLabel = "Enter",
+            symbolLabel = "Sym",
+            spaceLabel = "Space",
+            returnLabel = "Back"
+        )
+        assertEquals("Sym", numEn.keys.first { it.id == "num_sym" }.primaryLabel)
+        assertEquals("Space", numEn.keys.first { it.id == "num_space" }.primaryLabel)
+        assertEquals("Back", numEn.keys.first { it.id == "num_return" }.primaryLabel)
+        assertEquals("Enter", numEn.keys.first { it.id == "num_enter" }.primaryLabel)
     }
 
     @Test
@@ -119,12 +145,33 @@ class LayoutIntegrityTest {
         assertTrue("web category should exist", webIdx >= 0)
         assertEquals("web category should sit immediately before math", mathIdx - 1, webIdx)
         val web = SymbolCatalog.categories[webIdx]
-        assertEquals("网络", web.title)
+        assertEquals(R.string.symbol_cat_web, web.titleRes)
         assertEquals(web.items.size, web.items.map { it.label }.distinct().size)
         assertEquals(0, web.items.sumOf { it.span } % 6)
 
         val en = SymbolCatalog.categories.first { it.id == "en" }
         assertTrue(en.items.none { it.label == ".com" || it.label == "https://" })
+        assertTrue(SymbolCatalog.categories.all { it.titleRes != 0 })
+        assertEquals(
+            SymbolCatalog.categories.size,
+            SymbolCatalog.categories.map { it.titleRes }.distinct().size
+        )
+        assertEquals(
+            SymbolCatalog.WEB_CATEGORY_ID,
+            SymbolCatalog.defaultCategoryId(usesWebSymbolTab = true, isEnglishMode = true)
+        )
+        assertEquals(
+            SymbolCatalog.WEB_CATEGORY_ID,
+            SymbolCatalog.defaultCategoryId(usesWebSymbolTab = true, isEnglishMode = false)
+        )
+        assertEquals(
+            SymbolCatalog.ENGLISH_CATEGORY_ID,
+            SymbolCatalog.defaultCategoryId(usesWebSymbolTab = false, isEnglishMode = true)
+        )
+        assertEquals(
+            SymbolCatalog.COMMON_CATEGORY_ID,
+            SymbolCatalog.defaultCategoryId(usesWebSymbolTab = false, isEnglishMode = false)
+        )
     }
 
     @Test
