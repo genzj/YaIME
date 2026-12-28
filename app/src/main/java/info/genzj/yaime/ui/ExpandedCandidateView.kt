@@ -69,9 +69,13 @@ class ExpandedCandidateView @JvmOverloads constructor(
         adapter.notifyDataSetChanged()
     }
 
-    fun submit(candidates: List<IndexedCandidate>, moreAvailable: Boolean) {
+    fun submit(
+        candidates: List<IndexedCandidate>,
+        moreAvailable: Boolean,
+        uppercaseCandidates: Boolean = false
+    ) {
         hasMore = moreAvailable
-        adapter.submit(candidates)
+        adapter.submit(candidates, uppercaseCandidates)
     }
 
     fun cancelActiveCandidateDrag() {
@@ -84,13 +88,15 @@ class ExpandedCandidateView @JvmOverloads constructor(
     ) : RecyclerView.Adapter<GridAdapter.VH>() {
         var palette: ThemePalette = ThemeCatalog.DEFAULT.light
         private var items: List<IndexedCandidate> = emptyList()
+        private var uppercaseLabels: Boolean = false
         private var activeView: View? = null
         private var activeTracker: CandidateDeleteGestureTracker? = null
         private var activeLongPressRunnable: Runnable? = null
 
-        fun submit(newItems: List<IndexedCandidate>) {
+        fun submit(newItems: List<IndexedCandidate>, uppercaseLabels: Boolean = false) {
             cancelActiveDrag()
             items = newItems
+            this.uppercaseLabels = uppercaseLabels
             notifyDataSetChanged()
         }
 
@@ -133,7 +139,7 @@ class ExpandedCandidateView @JvmOverloads constructor(
             val d = tv.resources.displayMetrics.density
             val item = items[position]
             tv.alpha = 1f
-            tv.text = item.candidate.text
+            tv.text = if (uppercaseLabels) item.candidate.text.uppercase() else item.candidate.text
             tv.setTextColor(palette.primaryText)
             tv.background = GradientDrawable().apply {
                 cornerRadius = 8f * d

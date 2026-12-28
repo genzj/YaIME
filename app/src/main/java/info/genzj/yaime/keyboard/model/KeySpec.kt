@@ -119,6 +119,8 @@ data class KeySpec(
     val primaryAction: KeyAction,
     val style: KeyStyle = KeyStyle.NORMAL,
     val repeatable: Boolean = false,
+    val showCapsLockLedBar: Boolean = false,
+    val capsLockLedActive: Boolean = false,
     val left: Float,
     val top: Float,
     val right: Float,

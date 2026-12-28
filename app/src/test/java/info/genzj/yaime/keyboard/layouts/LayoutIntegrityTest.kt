@@ -118,6 +118,35 @@ class LayoutIntegrityTest {
 
         val t9Keys = t9.keys.filter { it.primaryAction is KeyAction.RimeKey }
         assertTrue(t9Keys.all { it.longPressOptions.size >= 7 })
+
+        // Issue #37: T9 keys show uppercase primary labels without redundant secondary hints,
+        // ent9_1 drops duplicate secondary "1", and ent9_shift carries its own CapsLock LED bar
+        // while keeping QWERTY 26's layout-level LED untouched.
+        assertTrue(t9Keys.all { it.primaryLabel == it.primaryLabel.uppercase() && it.secondaryLabel == null })
+        val ent9Key1 = t9.keys.first { it.id == "ent9_1" }
+        assertEquals("@ .", ent9Key1.primaryLabel)
+        assertNull(ent9Key1.secondaryLabel)
+        assertEquals("1", ent9Key1.flickUpLabel)
+        assertTrue(!t9.showCapsLockLed)
+        val t9ShiftLower = t9.keys.first { it.id == "ent9_shift" }
+        assertTrue(t9ShiftLower.showCapsLockLedBar)
+        assertTrue(!t9ShiftLower.capsLockLedActive)
+
+        val t9Shifted = EnglishLayouts.buildT9(ShiftState.SHIFTED)
+        assertTrue(t9Shifted.keys.filter { it.primaryAction is KeyAction.RimeKey }.all { it.secondaryLabel == null })
+        val t9ShiftSingle = t9Shifted.keys.first { it.id == "ent9_shift" }
+        assertTrue(t9ShiftSingle.showCapsLockLedBar)
+        assertTrue(!t9ShiftSingle.capsLockLedActive)
+
+        val t9Caps = EnglishLayouts.buildT9(ShiftState.CAPS_LOCK)
+        assertTrue(t9Caps.keys.filter { it.primaryAction is KeyAction.RimeKey }.all { it.secondaryLabel == null })
+        val t9ShiftCaps = t9Caps.keys.first { it.id == "ent9_shift" }
+        assertTrue(t9ShiftCaps.showCapsLockLedBar)
+        assertTrue(t9ShiftCaps.capsLockLedActive)
+
+        // Ensure QWERTY 26 shift key does NOT enable the T9 LED bar.
+        val qwertyShift = EnglishLayouts.buildQwerty26(ShiftState.CAPS_LOCK).keys.first { it.id == "en26_shift" }
+        assertTrue(!qwertyShift.showCapsLockLedBar)
     }
 
     private fun assertLuanxuLongPressCoversAll26UpperAndLowerLetters(layout: KeyboardLayout) {
