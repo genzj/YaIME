@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.AttributeSet
@@ -44,7 +43,6 @@ class KeyPopupOverlayView @JvmOverloads constructor(
     private val rect = RectF()
     private val shadowRect = RectF()
     private val cellRect = RectF()
-    private val textBounds = Rect()
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -329,28 +327,22 @@ class KeyPopupOverlayView @JvmOverloads constructor(
     private fun drawOpticallyCenteredText(canvas: Canvas, text: String, centerX: Float, centerY: Float) {
         val useOptical = KeyLabelTypography.isFullwidthPunctuation(text)
         if (!useOptical) {
-            val baseline = centerY - (textPaint.descent() + textPaint.ascent()) * 0.5f
+            val baseline = GlyphMetricsCache.computeReferenceBaselineY(textPaint, text, centerY)
             canvas.drawText(text, centerX, baseline, textPaint)
             return
         }
-        val advance = textPaint.measureText(text)
-        textPaint.getTextBounds(text, 0, text.length, textBounds)
-        val drawX = KeyLabelTypography.computeOpticalCenterX(
-            targetCenterX = centerX,
-            advanceWidth = advance,
-            boundsLeft = textBounds.left.toFloat(),
-            boundsRight = textBounds.right.toFloat()
-        )
-        val baseline = KeyLabelTypography.computeOpticalBaselineY(
-            targetCenterY = centerY,
-            boundsTop = textBounds.top.toFloat(),
-            boundsBottom = textBounds.bottom.toFloat(),
-            fontAscent = textPaint.ascent(),
-            fontDescent = textPaint.descent(),
-            useInkVerticalCenter = true,
-            isUnderscore = false,
-            textSizePx = textPaint.textSize
-        )
+        val metrics = GlyphMetricsCache.getLabelMetrics(textPaint.typeface, text)
+        val drawX = centerX + metrics.opticalCenterOffsetXEm * textPaint.textSize
+        val baseline = if (metrics.hasValidBounds) {
+            KeyLabelTypography.computeBaselineYFromNormalizedInkMid(
+                targetCenterY = centerY,
+                inkMidYEm = metrics.inkMidYEm,
+                isUnderscore = false,
+                textSizePx = textPaint.textSize
+            )
+        } else {
+            GlyphMetricsCache.computeReferenceBaselineY(textPaint, text, centerY)
+        }
         canvas.drawText(text, drawX, baseline, textPaint)
     }
 }
