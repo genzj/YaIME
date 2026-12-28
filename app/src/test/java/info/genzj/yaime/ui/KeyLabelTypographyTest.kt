@@ -141,9 +141,92 @@ class KeyLabelTypographyTest {
         assertTrue(KeyLabelTypography.hintOpticalScale("'") > 1.1f)
         assertTrue(KeyLabelTypography.hintOpticalScale("\"") > 1.1f)
         assertTrue(KeyLabelTypography.hintOpticalScale("_") > 1.05f)
-        assertTrue(KeyLabelTypography.hintLetterSpacing("‘’") > 0f)
-        assertTrue(KeyLabelTypography.hintLetterSpacing("“”") > 0f)
-        assertEquals(0f, KeyLabelTypography.hintLetterSpacing("+"), 0.001f)
+    }
+
+    @Test
+    fun pairedQuoteLetterSpacingAdaptsToMeasuredInkGapAcrossFonts() {
+        val textSize = 20f
+
+        // Tight Latin-like font: open ends at 7px, close starts at 1px after 7.6px origin -> gap 1.6px (0.08em)
+        val tightSpacing = KeyLabelTypography.computePairedQuoteLetterSpacingEm(
+            label = "‘’",
+            textSizePx = textSize,
+            pairAdvancePx = 15.6f,
+            openRightPx = 7.0f,
+            closeAdvancePx = 8.0f,
+            closeLeftPx = 1.0f
+        )
+        assertEquals(0.12f, tightSpacing, 0.001f)
+
+        // Generous CJK-like font: fullwidth glyphs already leave 5px gap (0.25em >= 0.20em) -> 0f extra space
+        val generousSpacing = KeyLabelTypography.computePairedQuoteLetterSpacingEm(
+            label = "“”",
+            textSizePx = textSize,
+            pairAdvancePx = 40.0f,
+            openRightPx = 17.5f,
+            closeAdvancePx = 20.0f,
+            closeLeftPx = 2.5f
+        )
+        assertEquals(0f, generousSpacing, 0.001f)
+
+        // Overlapping / strongly kerned glyphs clamp at MAX_CURLY_QUOTE_EXTRA_SPACING_EM
+        val overlappingSpacing = KeyLabelTypography.computePairedQuoteLetterSpacingEm(
+            label = "“”",
+            textSizePx = textSize,
+            pairAdvancePx = 12.0f,
+            openRightPx = 8.0f,
+            closeAdvancePx = 7.0f,
+            closeLeftPx = 0.0f
+        )
+        assertEquals(KeyLabelTypography.MAX_CURLY_QUOTE_EXTRA_SPACING_EM, overlappingSpacing, 0.001f)
+
+        // Non-quote labels and invalid sizes always return 0f
+        assertEquals(0f, KeyLabelTypography.computePairedQuoteLetterSpacingEm("+", textSize, 10f, 8f, 5f, 1f), 0.001f)
+        assertEquals(0f, KeyLabelTypography.computePairedQuoteLetterSpacingEm("‘’", 0f, 15f, 7f, 8f, 1f), 0.001f)
+    }
+
+    @Test
+    fun cjkOnlyClassificationAndNormalizedReferenceBaselinesStayStable() {
+        assertTrue(KeyLabelTypography.isCjkOnlyText("符"))
+        assertTrue(KeyLabelTypography.isCjkOnlyText("空格"))
+        assertTrue(KeyLabelTypography.isCjkOnlyText("清空"))
+        assertFalse(KeyLabelTypography.isCjkOnlyText("中/En"))
+        assertFalse(KeyLabelTypography.isCjkOnlyText("HP"))
+        assertFalse(KeyLabelTypography.isCjkOnlyText("Space"))
+        assertFalse(KeyLabelTypography.isCjkOnlyText("123"))
+        assertFalse(KeyLabelTypography.isCjkOnlyText("😀"))
+
+        // Normalized ink midpoint math matches absolute pixel centering and keeps '_' lower
+        val midYEm = -0.35f
+        val textSize = 30f
+        val targetY = 100f
+        val normalBase = KeyLabelTypography.computeBaselineYFromNormalizedInkMid(targetY, midYEm, isUnderscore = false, textSizePx = textSize)
+        assertEquals(110.5f, normalBase, 0.01f)
+        val underscoreBase = KeyLabelTypography.computeBaselineYFromNormalizedInkMid(targetY, 0.05f, isUnderscore = true, textSizePx = textSize)
+        assertTrue(
+            "Underscore ink center must sit below mid-height symbol center",
+            (underscoreBase + 0.05f * textSize) > (normalBase + midYEm * textSize) + 4f
+        )
+
+        // Reference baseline uses cached refMidYEm when present and ignores asymmetric ascent/descent
+        val refBase = KeyLabelTypography.computeReferenceBaselineY(
+            targetCenterY = 100f,
+            refMidYEm = -0.36f,
+            textSizePx = 40f,
+            fontAscent = -60f, // exaggerated asymmetric OEM padding
+            fontDescent = 10f
+        )
+        assertEquals(114.4f, refBase, 0.01f)
+
+        // Fallback to font metrics when refMidYEm is unavailable
+        val fallbackBase = KeyLabelTypography.computeReferenceBaselineY(
+            targetCenterY = 100f,
+            refMidYEm = null,
+            textSizePx = 40f,
+            fontAscent = -36f,
+            fontDescent = 8f
+        )
+        assertEquals(114f, fallbackBase, 0.01f)
     }
 
     @Test

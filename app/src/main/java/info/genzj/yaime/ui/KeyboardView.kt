@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -77,7 +76,6 @@ class KeyboardView @JvmOverloads constructor(
 
     private val keyRect = RectF()
     private val shadowRect = RectF()
-    private val textBounds = Rect()
 
     private val hintNormalTypeface: Typeface = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         Typeface.create(Typeface.SANS_SERIF, 500, false)
@@ -470,28 +468,25 @@ class KeyboardView @JvmOverloads constructor(
             val primaryLabel = key.primaryLabel
             val useOpticalPunct = KeyLabelTypography.isFullwidthPunctuation(primaryLabel)
             if (useOpticalPunct) {
-                val advance = primaryTextPaint.measureText(primaryLabel)
-                primaryTextPaint.getTextBounds(primaryLabel, 0, primaryLabel.length, textBounds)
-                val drawX = KeyLabelTypography.computeOpticalCenterX(
-                    targetCenterX = cx,
-                    advanceWidth = advance,
-                    boundsLeft = textBounds.left.toFloat(),
-                    boundsRight = textBounds.right.toFloat()
-                )
-                val baseline = KeyLabelTypography.computeOpticalBaselineY(
-                    targetCenterY = slots.primaryCenterY,
-                    boundsTop = textBounds.top.toFloat(),
-                    boundsBottom = textBounds.bottom.toFloat(),
-                    fontAscent = primaryTextPaint.ascent(),
-                    fontDescent = primaryTextPaint.descent(),
-                    useInkVerticalCenter = true,
-                    isUnderscore = false,
-                    textSizePx = primaryTextPaint.textSize
-                )
+                val metrics = GlyphMetricsCache.getLabelMetrics(primaryTextPaint.typeface, primaryLabel)
+                val drawX = cx + metrics.opticalCenterOffsetXEm * primaryTextPaint.textSize
+                val baseline = if (metrics.hasValidBounds) {
+                    KeyLabelTypography.computeBaselineYFromNormalizedInkMid(
+                        targetCenterY = slots.primaryCenterY,
+                        inkMidYEm = metrics.inkMidYEm,
+                        isUnderscore = false,
+                        textSizePx = primaryTextPaint.textSize
+                    )
+                } else {
+                    GlyphMetricsCache.computeReferenceBaselineY(primaryTextPaint, primaryLabel, slots.primaryCenterY)
+                }
                 canvas.drawText(primaryLabel, drawX, baseline, primaryTextPaint)
             } else {
-                val primaryBaseline = slots.primaryCenterY -
-                    (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
+                val primaryBaseline = GlyphMetricsCache.computeReferenceBaselineY(
+                    primaryTextPaint,
+                    primaryLabel,
+                    slots.primaryCenterY
+                )
                 canvas.drawText(primaryLabel, cx, primaryBaseline, primaryTextPaint)
             }
         }
@@ -510,8 +505,11 @@ class KeyboardView @JvmOverloads constructor(
                 secondaryTextPaint.textSize = secSize
             }
             secondaryTextPaint.color = pal.secondaryText
-            val secBaseline = slots.secondaryCenterY -
-                (secondaryTextPaint.descent() + secondaryTextPaint.ascent()) * 0.5f
+            val secBaseline = GlyphMetricsCache.computeReferenceBaselineY(
+                secondaryTextPaint,
+                secLabel,
+                slots.secondaryCenterY
+            )
             canvas.drawText(secLabel, cx, secBaseline, secondaryTextPaint)
         }
 
@@ -546,10 +544,13 @@ class KeyboardView @JvmOverloads constructor(
         val minSp = if (isCompact) 7.4f else 8.0f
         val opticalScale = KeyLabelTypography.hintOpticalScale(label)
         var textSize = (baseSp * density * keyHeightScale).coerceAtLeast(minSp * density) * opticalScale
-        val letterSpacing = KeyLabelTypography.hintLetterSpacing(label)
+        val isEmoji = KeyLabelTypography.isEmojiText(label)
+        val useInkVertical = !isEmoji && !KeyLabelTypography.isTextualHint(label)
 
         hintTextPaint.typeface = if (isActive) Typeface.DEFAULT_BOLD else hintNormalTypeface
         hintTextPaint.color = if (isActive) pal.accentReadable else pal.hintText
+        val metrics = if (isEmoji) null else GlyphMetricsCache.getLabelMetrics(hintTextPaint.typeface, label)
+        val letterSpacing = metrics?.letterSpacingEm ?: 0f
         hintTextPaint.letterSpacing = letterSpacing
         hintTextPaint.textSize = textSize
 
@@ -559,33 +560,24 @@ class KeyboardView @JvmOverloads constructor(
             hintTextPaint.textSize = textSize
         }
 
-        val isEmoji = KeyLabelTypography.isEmojiText(label)
-        val useInkVertical = !isEmoji && !KeyLabelTypography.isTextualHint(label)
         val drawX: Float
         val baselineY: Float
 
-        if (isEmoji) {
+        if (isEmoji || metrics == null) {
             drawX = targetCenterX
             baselineY = targetCenterY - (hintTextPaint.descent() + hintTextPaint.ascent()) * 0.5f
         } else {
-            val finalAdvance = hintTextPaint.measureText(label)
-            hintTextPaint.getTextBounds(label, 0, label.length, textBounds)
-            drawX = KeyLabelTypography.computeOpticalCenterX(
-                targetCenterX = targetCenterX,
-                advanceWidth = finalAdvance,
-                boundsLeft = textBounds.left.toFloat(),
-                boundsRight = textBounds.right.toFloat()
-            )
-            baselineY = KeyLabelTypography.computeOpticalBaselineY(
-                targetCenterY = targetCenterY,
-                boundsTop = textBounds.top.toFloat(),
-                boundsBottom = textBounds.bottom.toFloat(),
-                fontAscent = hintTextPaint.ascent(),
-                fontDescent = hintTextPaint.descent(),
-                useInkVerticalCenter = useInkVertical,
-                isUnderscore = label == "_",
-                textSizePx = hintTextPaint.textSize
-            )
+            drawX = targetCenterX + metrics.opticalCenterOffsetXEm * textSize
+            baselineY = if (useInkVertical && metrics.hasValidBounds) {
+                KeyLabelTypography.computeBaselineYFromNormalizedInkMid(
+                    targetCenterY = targetCenterY,
+                    inkMidYEm = metrics.inkMidYEm,
+                    isUnderscore = label == "_",
+                    textSizePx = textSize
+                )
+            } else {
+                GlyphMetricsCache.computeReferenceBaselineY(hintTextPaint, label, targetCenterY)
+            }
         }
 
         canvas.drawText(label, drawX, baselineY, hintTextPaint)
@@ -637,7 +629,7 @@ class KeyboardView @JvmOverloads constructor(
         }
 
         val centerY = if (hasFlickUp) primaryCenterY else rect.centerY()
-        val baseline = centerY - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
+        val baseline = GlyphMetricsCache.computeReferenceBaselineY(primaryTextPaint, "En", centerY)
         var x = rect.centerX() - totalW * 0.5f
 
         canvas.drawText("中", x + zhW * 0.5f, baseline, zhPaint)
