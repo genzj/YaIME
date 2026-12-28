@@ -121,10 +121,15 @@
 - **原生 RIME 引擎驱动的百度乱序 17 拼音（`yaime_luanxu17`）**
   - 基于完整原生 `librime` + `librime-lua` + 雾凇拼音词库，通过专属拼写运算（`speller/algebra`）实现流畅整句输入与动态词频记忆。
   - **双网格几何形态**：支持 **6 列均匀网格** 与 **3+3 分列居中标点网格** 自由切换，兼顾单手握持与双手拇指输入习惯。
+  - **记忆友好型上下滑符号排布**：上滑数字按类 T9 三行排布（从 `Sh` 开始依次为 `123` / `456` / `7890`），第一行下滑连续排布四则运算符（`+`、`-`、`×`、`÷`），高频成对标点就近分组（`？`/`！`、`：`/`；`、`<`/`>`），低频半角英文符号（`*`、`/`、`&`、`\`、`^` 等）收纳至长按浮窗右翼并标注 `EN`。
   - **双层真实拼音提示**：按键表面可选显示韵母提示（如 `a ia ua`），候选组字栏实时解码显示完整真实拼音（如 `zhong guo`、`h/p`、`q/~`），大幅降低乱序 17 键的学习与纠错门槛。
+- **简洁统一的英文 26 键 / 9 键 T9 体验**
+  - **英文 26 键对角上下滑提示**：所有字母键左上角显示数字、右下角显示 ASCII 符号（键高小于 `42 dp` 时自动隐藏，避免紧凑屏拥挤），并保持连续回退删字跨句号边界时不被自动大写中断。
+  - **英文 T9 键面简化与统一 CapsLock LED 指示灯**：T9 字母键仅显示大写字母（移除冗余 `CAPS`/小写次要提示与重复的 `1`），单次 Shift / 自动大写在输入首键后立即熄灭但保持整词首字母大写，组字途中双击或长按 Shift 可将整词及候选一并转为全大写；T9 Shift 键顶部与英文 26 键左侧共用同一套多层柔光 LED 指示灯效果。
+  - **中英文面板自适应**：英文模式下符号键显示为 `Sym`，点击默认定位到 **英文** 分组（URL / 邮箱输入框优先 **网络** 分组），并可在设置中自由切换符号与数字键盘界面语言（跟随输入布局 / 强制英文 / 强制中文 / 跟随系统）。
 - **二维四向十字长按浮窗 · 磨砂聚焦与原键实时预览**
   - 告别传统一维长条浮窗的大幅度横向滑动：长按任意字符、数字或标点键后，候选围绕被按按键呈 **上下左右四向十字排布**——上下方向与键面上下滑符号保持一致且默认高亮顶部符号（松手即输）；侧翼超过 2 项时自动折叠为紧凑双行网格（同一英文字母的大小写始终保持同侧纵向对齐），大幅缩短拇指滑距。
-  - **场景感知与边缘智能翻转**：中文乱序 17 两侧覆盖完整 26 个英文字母大小写与高频符号（含 `<`、`>`、`` ` ``、中文 `～` / 英文 `~`、`"`、`'` 及全半角逗号句号），所有半角英文符号在浮窗与实时预览键中均附带清晰的 **`EN`** 角标，一眼区分全角中文与半角英文标点；英文 26 键完整覆盖全部 32 个 ASCII 符号，长按不重复当前默认大小写，直接提供反向大小写字母、随 Shift 状态同步的拉丁变音符号（如 `à á â ä`、`è é ê ë`、`ç`、`ñ`、`ß`/`ẞ`）以及无变音辅音的常用扩展符号；靠近屏幕左右边或底行的按键会自动将受限方向的候选翻转至对侧，杜绝溢出裁切。
+  - **场景感知与边缘智能翻转**：中文乱序 17 两侧覆盖完整 26 个英文字母大小写与高频符号（含 `*`、`/`、`&`、`\`、`^`、`` ` ``、中文 `～` / 英文 `~`、`"`、`'` 及全半角逗号句号），所有半角英文符号在浮窗与实时预览键中均附带清晰的 **`EN`** 角标，一眼区分全角中文与半角英文标点；英文 26 键完整覆盖全部 32 个 ASCII 符号，长按不重复当前默认大小写，直接提供反向大小写字母、随 Shift 状态同步的拉丁变音符号（如 `à á â ä`、`è é ê ë`、`ç`、`ñ`、`ß`/`ẞ`）以及无变音辅音的常用扩展符号；靠近屏幕左右边或底行的按键会自动将受限方向的候选翻转至对侧，杜绝溢出裁切。
   - **磨砂暗化聚焦与防遮挡实时预览**：浮窗弹出时自动对主键盘其余按键施加暗化与 GPU 磨砂模糊（Android 12+ 原生 `RenderEffect`，低版本平滑降级暗化），让浮窗层次一目了然；滑动选字时手指不再遮挡视线——原按键实时变身为当前待输入字符的高亮大字预览窗。
 - **候选词上滑 / 长按拖拽删词**
   - 输入法记住了误触错词？在候选栏直接按住向上拖拽（或在展开候选网格中长按上拖）至顶部动态红色删词区，伴随触感刻度提示与防误触滞回区间，松手即可将错词从 RIME 用户词典中即时清除。
@@ -157,10 +162,12 @@
 | **点按按键** | 输入主字符 / 拼音编码；成对标点（`“”`、`（）`、`()`）自动将光标置于符号中间 |
 | **上滑 / 下滑按键** | 无需切换面板，快捷输入数字、常用符号与标点 |
 | **长按 + 四向滑动松手** | 以当前键为中心呼出二维四向十字浮窗（背景自动暗化磨砂，原键实时大字预览当前待输入字符）；默认选中顶部上滑符号，松手即输，滑动可选全套英文字母、变音符号或扩展标点 |
+| **长按空格（`Space`）** | 连续重复输入空格（语言切换由专用 `中/En` 键负责） |
+| **长按退格（`⌫`）** | 主键盘、符号面板与剪贴板面板均支持长按连删；按完整字形簇原子删除 Emoji / 合成字符，英文连删跨句号边界不中断 |
 | **点按 `中/En`** | 切换中文（乱序 17）与英文（26 键或 T9），当前激活语言高亮显示 |
 | **上滑 `中/En`（`⚙`）** | 一键直达 YaIME 设置页 |
 | **长按 `中/En`** | 弹出快捷菜单，可快速进入 **设置（`⚙ 设置`）** 或开启 **键盘高度调节（`↕ 高度调节`）** |
-| **上滑 / 下滑 / 长按 `符`** | 直达 **表情（Emoji）** 面板（点按 `符` 打开分类符号面板） |
+| **上滑 / 下滑 / 长按 `符` / `Sym`** | 直达 **表情（Emoji）** 面板（点按打开分类符号面板；英文模式默认定位 **英文** 分组，URL/邮箱优先 **网络** 分组） |
 | **上滑 `123`** | 直达 **离线剪贴板** 面板（点按 `123` 进入九宫格数字键盘） |
 | **候选词向上拖拽** | 从 RIME 用户词典中即时删除不需要的自造词 / 误触词 |
 
@@ -295,10 +302,15 @@ It currently ships with **Baidu Luanxu 17 Pinyin (百度乱序17拼音)** as its
 - **Real RIME Engine for Luanxu 17 Pinyin (`yaime_luanxu17`)**
   - Driven by full native `librime` + `librime-lua` + `Rime-ICE` via custom speller algebra — not a static lookup table.
   - **Two Ergonomic Grid Geometries**: Switch between **6-Column Uniform Grid** and **Split 3+3 Grid with Center Punctuation Strip** for comfortable one- or two-thumb typing.
+  - **Ergonomic Flick & Symbol Layout**: Flick-up digits follow a T9-style 3-row layout (`123` / `456` / `7890` starting at `Sh`); Row 1 flick-down groups arithmetic operators (`+`, `-`, `×`, `÷`); paired punctuation sits together (`？`/`！`, `：`/`；`, `<`/`>`); and less-common ASCII symbols (`*`, `/`, `&`, `\`, `^`, etc.) live in right-wing cross popups marked with `EN`.
   - **Dual-Layer Real Pinyin Hints**: Optional finals hints printed directly on keys (e.g. `a ia ua`) paired with decoded real pinyin in the composing bar (`zhong guo`, `h/p`, `q/~`) so learning and disambiguating 17-key Pinyin feels effortless.
+- **Clean, Unified English 26-Key & 9-Key T9 Experience**
+  - **Staggered Flick Hints on English 26-Key**: Every letter key shows its flick-up digit (top-left) and flick-down ASCII symbol (bottom-right), auto-hiding flick-down hints below `42 dp` key height to keep compact screens uncluttered. Auto-capitalization defers layout refreshes while keys are held so continuous Backspace deletion never stalls across sentence boundaries.
+  - **Simplified English T9 & Unified CapsLock LED Glow**: T9 letter keys show uppercase letters only (no redundant `CAPS`/lowercase sublabels or duplicate `1` on `@ .`). Single-shift / auto-cap turns the Shift key off immediately after the first key while keeping the word capitalized; double-tap or long-press Shift mid-word upgrades both the composing word and candidate bar to uppercase. T9's Shift top LED strip and 26-key's left-margin LED share the same multi-layer soft glow effect.
+  - **Mode-Aware Symbol Panel Localization**: In English mode the symbol key displays `Sym` and defaults to the **English** symbol tab (`Web` takes priority for URL/email fields). Optional UI label language setting supports Follow Input Layout, Force English, Force Chinese, or Follow System.
 - **2D Four-Way Cross Long-Press Popup · Frosted Focus & Live Key Preview**
   - Replaces wide 1D long-press strips with a compact **four-way cross centered on the pressed key** — **Up / Down** mirror the key's flick-up / flick-down symbols (with the top symbol selected by default for instant hold-and-release), while side wings with 3+ items automatically wrap into compact **2-row grids** (keeping same-letter uppercase/lowercase paired on the same side) for short, effortless thumb slides.
-  - **Mode-Aware Candidates & Automatic Edge Flipping**: Chinese Luanxu 17 covers all 26 Latin letters (upper & lower) plus high-frequency symbols (`<`, `>`, `` ` ``, full-width `～` & ASCII `~`, `"`, `'`, and half-width `,` / `.`), marking every half-width English symbol with a crisp **`EN`** micro-badge in both the floating cell and live center preview so full-width Chinese and half-width English punctuation are never confused. English 26-key covers all 32 printable ASCII symbols, omitting the redundant default case to prioritize the opposite-case letter, shift-aware Latin diacritics (`à á â ä`, `è é ê ë`, `ç`, `ñ`, `ß`/`ẞ`), and useful symbols on non-accented consonants. Keys along screen edges (left/right columns or bottom row) automatically flip blocked arms to the opposite side with zero clipping.
+  - **Mode-Aware Candidates & Automatic Edge Flipping**: Chinese Luanxu 17 covers all 26 Latin letters (upper & lower) plus high-frequency symbols (`*`, `/`, `&`, `\`, `^`, `` ` ``, full-width `～` & ASCII `~`, `"`, `'`, and half-width `,` / `.`), marking every half-width English symbol with a crisp **`EN`** micro-badge in both the floating cell and live center preview so full-width Chinese and half-width English punctuation are never confused. English 26-key covers all 32 printable ASCII symbols, omitting the redundant default case to prioritize the opposite-case letter, shift-aware Latin diacritics (`à á â ä`, `è é ê ë`, `ç`, `ñ`, `ß`/`ẞ`), and useful symbols on non-accented consonants. Keys along screen edges (left/right columns or bottom row) automatically flip blocked arms to the opposite side with zero clipping.
   - **Frosted Backdrop & Live Anchor Preview**: Opening the popup darkens and softly blurs the rest of the keyboard (GPU `RenderEffect` on Android 12+, clean dim scrim on API 26–30) for immediate visual focus, while the original pressed key turns into a crisp **live preview** of the currently selected character so your sliding finger never hides what you are about to commit.
 - **Press-and-Drag-Up User Dictionary Word Deletion**
   - Accidentally committed a typo into RIME's user dictionary? Drag any learned candidate straight upward from the candidate bar (or long-press and drag up in the expanded candidate grid) into a dynamic danger drop zone — complete with tactile confirmation detents and anti-slip hysteresis — to prune it on the spot.
@@ -331,10 +343,12 @@ It currently ships with **Baidu Luanxu 17 Pinyin (百度乱序17拼音)** as its
 | **Tap Key** | Input primary character / Pinyin key; smart paired symbols (`“”`, `（）`, `()`) automatically place the cursor inside |
 | **Flick Up / Down** | Quick numbers, symbols, and punctuation without switching panels |
 | **Long-Press + 4-Way Slide & Release** | Opens a 2D four-way cross around the pressed key (frosted dimmed keyboard + live character preview on the original key); top symbol is selected by default, and short slides pick Latin letters, diacritics, or extra symbols |
+| **Long-Press `Space`** | Repeats spaces continuously (language switching is dedicated to `中/En`) |
+| **Long-Press Backspace (`⌫`)** | Repeatable deletion on the main keyboard, Symbol panel, and Clipboard panel; deletes full grapheme clusters (emojis/ZWJ sequences) atomically without stalling at sentence boundaries |
 | **Tap `中/En`** | Switch between Chinese (Luanxu 17) and English (26-key QWERTY or 9-key T9); active language is highlighted |
 | **Flick Up `中/En` (`⚙`)** | Open YaIME Settings directly |
 | **Long-Press `中/En`** | Floating quick menu for **Settings** (`⚙ 设置`) and inline **Live Height Resize** (`↕ 高度调节`) |
-| **Flick Up / Down / Long-Press `符`** | Jump straight to the **Emoji** tab (tap `符` for categorized symbols) |
+| **Flick Up / Down / Long-Press `符` / `Sym`** | Jump straight to the **Emoji** tab (tap for categorized symbols; English mode defaults to **English**, URL/email prioritizes **Web**) |
 | **Flick Up `123`** | Open the **Offline Clipboard Manager** directly (tap `123` for 9-key Numpad) |
 | **Drag Candidate Upward** | Delete unwanted learned phrases from RIME's user dictionary |
 
