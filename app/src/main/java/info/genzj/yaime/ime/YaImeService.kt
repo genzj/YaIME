@@ -967,12 +967,7 @@ class YaImeService : InputMethodService() {
         }
         if (isEmojiSearchActive) {
             if (emojiSearchQuery.isNotEmpty()) {
-                val deleteLen = BackwardDeletePolicy.computeDeleteLengthBeforeCursor(emojiSearchQuery)
-                    .coerceAtLeast(1)
-                emojiSearchQuery = emojiSearchQuery.substring(
-                    0,
-                    (emojiSearchQuery.length - deleteLen).coerceAtLeast(0)
-                )
+                emojiSearchQuery = BackwardDeletePolicy.deleteLastCluster(emojiSearchQuery)
                 refreshEmojiSearchBar(currentRimeState)
             }
             return
