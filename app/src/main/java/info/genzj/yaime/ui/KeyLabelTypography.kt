@@ -17,6 +17,56 @@ object KeyLabelTypography {
         val bottomHintCenterY: Float
     )
 
+    data class CompactStaggeredHintSlots(
+        val topCenterX: Float,
+        val topCenterY: Float,
+        val bottomCenterX: Float,
+        val bottomCenterY: Float,
+        val maxHintWidth: Float
+    )
+
+    /**
+     * Minimum key height (dp) required to render flick-down hints on compact keys (e.g. QWERTY 26).
+     * Below this threshold (portrait min 180dp -> ~39.5dp keys, landscape min 150dp -> ~32dp keys),
+     * flick-down hints are hidden automatically to prevent crowding and collision.
+     */
+    const val MIN_COMPACT_FLICK_DOWN_KEY_HEIGHT_DP = 42f
+
+    private const val COMPACT_CORNER_INSET_RATIO = 0.25f
+    private const val COMPACT_MAX_CORNER_INSET_DP = 11.5f
+    private const val COMPACT_STAGGER_TOP_RATIO = 0.18f
+    private const val COMPACT_STAGGER_BOTTOM_RATIO = 0.82f
+
+    fun shouldShowCompactFlickDown(keyHeightPx: Float, density: Float): Boolean {
+        if (density <= 0f) return false
+        return keyHeightPx >= MIN_COMPACT_FLICK_DOWN_KEY_HEIGHT_DP * density
+    }
+
+    /**
+     * Computes diagonal corner anchor positions (top-left for flick-up, bottom-right for flick-down)
+     * for compact keys that display both hints simultaneously. Horizontal inset scales with key
+     * width on narrow portrait keys and caps in dp on wide landscape keys so hints stay tucked in
+     * their corners rather than drifting toward the center letter.
+     */
+    fun computeCompactStaggeredHintSlots(
+        rectLeft: Float,
+        rectTop: Float,
+        rectWidth: Float,
+        rectHeight: Float,
+        density: Float
+    ): CompactStaggeredHintSlots {
+        val cornerInset = minOf(rectWidth * COMPACT_CORNER_INSET_RATIO, COMPACT_MAX_CORNER_INSET_DP * density)
+        val maxHintWidth = (minOf(cornerInset * 2f, rectWidth * 0.48f) - 2f * density)
+            .coerceAtLeast(10f * density)
+        return CompactStaggeredHintSlots(
+            topCenterX = rectLeft + cornerInset,
+            topCenterY = rectTop + rectHeight * COMPACT_STAGGER_TOP_RATIO,
+            bottomCenterX = rectLeft + rectWidth - cornerInset,
+            bottomCenterY = rectTop + rectHeight * COMPACT_STAGGER_BOTTOM_RATIO,
+            maxHintWidth = maxHintWidth
+        )
+    }
+
     private val FULLWIDTH_PUNCT_CHARS = setOf(
         '，', '。', '、', '！', '？', '：', '；',
         '（', '）', '【', '】', '《', '》',
@@ -49,7 +99,8 @@ object KeyLabelTypography {
     fun hintOpticalScale(label: String): Float = when (label) {
         "‘’", "“”" -> 1.24f
         "*" -> 1.22f
-        "_" -> 1.14f
+        "'" -> 1.16f
+        "\"", "_" -> 1.14f
         "……" -> 1.08f
         "、", "。", "，", "；", "：", "！", "？" -> 1.06f
         else -> 1.0f

@@ -408,7 +408,10 @@ class KeyboardView @JvmOverloads constructor(
         val cx = rect.centerX()
         val hasSecondary = !key.secondaryLabel.isNullOrEmpty()
         val hasFlickUp = !key.flickUpLabel.isNullOrEmpty()
-        val hasFlickDown = !key.flickDownLabel.isNullOrEmpty() && !isCompact
+        val hasFlickDown = !key.flickDownLabel.isNullOrEmpty() &&
+            key.showFlickDownHint &&
+            (!isCompact || KeyLabelTypography.shouldShowCompactFlickDown(rect.height(), density))
+        val useCompactStaggeredHints = isCompact && hasFlickUp && hasFlickDown
         val keyHeightScale = (rect.height() / (61.5f * density)).coerceIn(0.64f, 1.32f)
         val slots = KeyLabelTypography.computeVerticalSlotCenters(
             rectTop = rect.top,
@@ -418,15 +421,26 @@ class KeyboardView @JvmOverloads constructor(
             hasSecondary = hasSecondary,
             hasFlickDown = hasFlickDown
         )
+        val staggerSlots = if (useCompactStaggeredHints) {
+            KeyLabelTypography.computeCompactStaggeredHintSlots(
+                rectLeft = rect.left,
+                rectTop = rect.top,
+                rectWidth = rect.width(),
+                rectHeight = rect.height(),
+                density = density
+            )
+        } else {
+            null
+        }
 
-        // Flick-up hint (top-center, optically aligned)
+        // Flick-up hint (top-left staggered on compact 3-tier keys, top-center otherwise)
         if (hasFlickUp) {
             drawHintLabel(
                 canvas = canvas,
                 label = key.flickUpLabel!!,
-                targetCenterX = cx,
-                targetCenterY = slots.topHintCenterY,
-                maxWidth = rect.width() * 0.84f,
+                targetCenterX = staggerSlots?.topCenterX ?: cx,
+                targetCenterY = staggerSlots?.topCenterY ?: slots.topHintCenterY,
+                maxWidth = staggerSlots?.maxHintWidth ?: (rect.width() * 0.84f),
                 pal = pal,
                 keyHeightScale = keyHeightScale,
                 isCompact = isCompact,
@@ -444,7 +458,7 @@ class KeyboardView @JvmOverloads constructor(
                 key.style == KeyStyle.FUNCTION || key.style == KeyStyle.ACCENT ->
                     if (key.primaryLabel.length > 2) 12.5f else 15.5f
                 key.style == KeyStyle.PUNCT_STRIP -> 16f
-                isCompact -> 18f
+                isCompact -> 15.5f
                 key.primaryLabel.length >= 3 -> if (hasSecondary && hasFlickDown) 15.5f else 16.5f
                 hasSecondary && hasFlickDown -> 17.5f
                 else -> 18.5f
@@ -501,17 +515,17 @@ class KeyboardView @JvmOverloads constructor(
             canvas.drawText(secLabel, cx, secBaseline, secondaryTextPaint)
         }
 
-        // Flick-down hint (bottom-center, unified size/weight/margin/optical baseline)
+        // Flick-down hint (bottom-right staggered on compact 3-tier keys with same font/color as flick-up)
         if (hasFlickDown) {
             drawHintLabel(
                 canvas = canvas,
                 label = key.flickDownLabel!!,
-                targetCenterX = cx,
-                targetCenterY = slots.bottomHintCenterY,
-                maxWidth = rect.width() * 0.84f,
+                targetCenterX = staggerSlots?.bottomCenterX ?: cx,
+                targetCenterY = staggerSlots?.bottomCenterY ?: slots.bottomHintCenterY,
+                maxWidth = staggerSlots?.maxHintWidth ?: (rect.width() * 0.84f),
                 pal = pal,
                 keyHeightScale = keyHeightScale,
-                isCompact = false,
+                isCompact = isCompact,
                 isActive = activeFlick == FlickDirection.DOWN
             )
         }

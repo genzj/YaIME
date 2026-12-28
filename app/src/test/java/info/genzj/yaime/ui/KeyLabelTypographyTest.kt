@@ -138,9 +138,62 @@ class KeyLabelTypographyTest {
 
         assertTrue(KeyLabelTypography.hintOpticalScale("*") > 1.1f)
         assertTrue(KeyLabelTypography.hintOpticalScale("‘’") > 1.1f)
+        assertTrue(KeyLabelTypography.hintOpticalScale("'") > 1.1f)
+        assertTrue(KeyLabelTypography.hintOpticalScale("\"") > 1.1f)
         assertTrue(KeyLabelTypography.hintOpticalScale("_") > 1.05f)
         assertTrue(KeyLabelTypography.hintLetterSpacing("‘’") > 0f)
         assertTrue(KeyLabelTypography.hintLetterSpacing("“”") > 0f)
         assertEquals(0f, KeyLabelTypography.hintLetterSpacing("+"), 0.001f)
+    }
+
+    @Test
+    fun compactFlickDownThresholdHidesOnMinHeightsAndShowsOnDefaultAndLandscapeDefault() {
+        val density = 2.625f
+        // Portrait min 180dp -> row 43dp -> key 39.5dp (hidden)
+        assertFalse(KeyLabelTypography.shouldShowCompactFlickDown(39.5f * density, density))
+        // Landscape min 150dp -> row 35.5dp -> key 32dp (hidden)
+        assertFalse(KeyLabelTypography.shouldShowCompactFlickDown(32.0f * density, density))
+        // Exactly at threshold -> shown
+        assertTrue(
+            KeyLabelTypography.shouldShowCompactFlickDown(
+                KeyLabelTypography.MIN_COMPACT_FLICK_DOWN_KEY_HEIGHT_DP * density,
+                density
+            )
+        )
+        // Landscape default 196dp -> row 47dp -> key 43.5dp (shown)
+        assertTrue(KeyLabelTypography.shouldShowCompactFlickDown(43.5f * density, density))
+        // Portrait default 268dp -> row 65dp -> key 61.5dp (shown)
+        assertTrue(KeyLabelTypography.shouldShowCompactFlickDown(61.5f * density, density))
+        // Invalid density never crashes or enables rendering
+        assertFalse(KeyLabelTypography.shouldShowCompactFlickDown(61.5f * density, 0f))
+    }
+
+    @Test
+    fun compactStaggeredHintSlotsPlaceHintsDiagonallyAndClampWideLandscapeInset() {
+        val density = 2.625f
+
+        // Portrait key (36.8dp x 61.5dp)
+        val pLeft = 10f
+        val pTop = 20f
+        val pW = 36.8f * density
+        val pH = 61.5f * density
+        val pSlots = KeyLabelTypography.computeCompactStaggeredHintSlots(pLeft, pTop, pW, pH, density)
+        val pCx = pLeft + pW * 0.5f
+        val pCy = pTop + pH * 0.5f
+        assertTrue("topCenterX must sit left of center", pSlots.topCenterX < pCx)
+        assertTrue("topCenterY must sit above center", pSlots.topCenterY < pCy)
+        assertTrue("bottomCenterX must sit right of center", pSlots.bottomCenterX > pCx)
+        assertTrue("bottomCenterY must sit below center", pSlots.bottomCenterY > pCy)
+        assertEquals(pSlots.topCenterX - pLeft, (pLeft + pW) - pSlots.bottomCenterX, 0.01f)
+        assertEquals(pSlots.topCenterY - pTop, (pTop + pH) - pSlots.bottomCenterY, 0.01f)
+        assertTrue("maxHintWidth must fit within left/right half", pSlots.maxHintWidth <= pW * 0.5f)
+        assertTrue("maxHintWidth must stay comfortable for symbols", pSlots.maxHintWidth >= 14f * density)
+
+        // Wide landscape key (76dp x 43.5dp): horizontal corner inset clamps in dp
+        val lW = 76f * density
+        val lH = 43.5f * density
+        val lSlots = KeyLabelTypography.computeCompactStaggeredHintSlots(0f, 0f, lW, lH, density)
+        assertEquals(11.5f * density, lSlots.topCenterX, 0.01f)
+        assertEquals(lW - 11.5f * density, lSlots.bottomCenterX, 0.01f)
     }
 }
