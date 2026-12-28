@@ -80,6 +80,17 @@ class LayoutIntegrityTest {
         assertTrue(lower.showCapsLockLed)
         assertTrue(!lower.capsLockActive)
 
+        // Issue #39: All 26 letter keys display flick-down hints, while Row 4 comma/period stay hidden.
+        val letterKeys = lower.keys.filter { it.id.startsWith("en26_") && it.id.length == 6 }
+        assertEquals(26, letterKeys.size)
+        assertTrue(letterKeys.all { !it.flickDownLabel.isNullOrEmpty() && it.showFlickDownHint })
+        val enComma = lower.keys.first { it.id == "en26_comma" }
+        val enPeriod = lower.keys.first { it.id == "en26_period" }
+        assertTrue(!enComma.showFlickDownHint)
+        assertTrue(!enPeriod.showFlickDownHint)
+        assertEquals("'", enComma.flickDownLabel)
+        assertEquals("/", enPeriod.flickDownLabel)
+
         val upper = EnglishLayouts.buildQwerty26(ShiftState.CAPS_LOCK, directCommit = true)
         assertTrue(upper.capsLockActive)
         val directTexts = upper.keys

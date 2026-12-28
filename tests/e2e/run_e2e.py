@@ -3021,6 +3021,96 @@ def sc_repeat_space_and_backspace(d: AvdImeDriver) -> None:
     d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.25)
 
 
+def sc_en_qwerty_flick_down_hints(d: AvdImeDriver) -> None:
+    """Issue #39: EN 26-key staggered flick-up/down hints, height-threshold auto-hide, and Row 4 ,/. kept hidden."""
+    d.set_night_mode(False)
+    d.set_pref(
+        grid_style="UNIFORM_6COL",
+        finals_hint=True,
+        english_mode="QWERTY_26",
+        english_auto_cap=False,
+        height_portrait_dp=268,
+        theme_id="default",
+    )
+    try:
+        # 1. Default height (268dp) Light mode — staggered top-left / bottom-right hints on all 26 letters
+        s = d.open_harness(mode="text", clear=True)
+        d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.35)
+        d.checkpoint("issue39_01_en26_268dp_light")
+
+        # Verify flick-down actions on Issue #39 spotlight symbols + Row 4 comma/period still commit properly
+        d.flick_key("en_qwerty26", "a", direction="down", state=s)  # _
+        d.flick_key("en_qwerty26", "s", direction="down", state=s)  # -
+        d.flick_key("en_qwerty26", "z", direction="down", state=s)  # '
+        d.flick_key("en_qwerty26", "c", direction="down", state=s)  # >
+        d.flick_key("en_qwerty26", "i", direction="down", state=s)  # *
+        d.flick_key("en_qwerty26", "y", direction="down", state=s)  # ^
+        d.flick_key("en_qwerty26", "l", direction="down", state=s)  # "
+        d.flick_key("en_qwerty26", "comma", direction="down", state=s)   # '
+        d.flick_key("en_qwerty26", "period", direction="down", state=s)  # /
+        st_syms = d.query_state()
+        assert_eq(
+            st_syms.text,
+            "_-'>*^\"'/",
+            f"EN 26-key flick-down symbols must commit accurately, got {st_syms.text!r}",
+        )
+
+        # 2. Shifted / uppercase state at 268dp Light
+        d.clear_text()
+        d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.2)
+        d.checkpoint("issue39_02_en26_shifted_268dp_light")
+        d.tap_key("en_qwerty26", "shift", state=s, pause_s=0.15)  # back to lowercase
+
+        # 3. Default height (268dp) Dark mode
+        d.set_night_mode(True)
+        time.sleep(0.35)
+        d.checkpoint("issue39_03_en26_268dp_dark")
+        d.set_night_mode(False)
+
+        # 4. Compact height (200dp -> ~44.5dp key height >= 42dp): flick-down still visible & staggered
+        d.set_pref(height_portrait_dp=200)
+        s_200 = d.open_harness(mode="text", clear=True)
+        assert_eq(s_200.height_portrait_dp, 200, "Portrait height must apply 200dp")
+        d.checkpoint("issue39_04_en26_200dp_light")
+
+        # 5. Minimum height (180dp -> ~39.5dp key height < 42dp): flick-down auto-hidden
+        d.set_pref(height_portrait_dp=180)
+        s_180 = d.open_harness(mode="text", clear=True)
+        assert_eq(s_180.height_portrait_dp, 180, "Portrait height must apply 180dp")
+        d.checkpoint("issue39_05_en26_180dp_min_hidden_light")
+
+        # 6. Landscape default (196dp -> ~43.5dp key height >= 42dp): corner inset clamped so hints stay in corners
+        d.set_pref(height_portrait_dp=268)
+        d.shell("input", "keyevent", "KEYCODE_BACK")
+        time.sleep(0.4)
+        d.shell("settings", "put", "system", "accelerometer_rotation", "0")
+        d.shell("settings", "put", "system", "user_rotation", "1")
+        time.sleep(1.2)
+        d.open_harness(mode="text", clear=True)
+        time.sleep(0.5)
+        d.checkpoint("issue39_06_en26_landscape_light")
+    finally:
+        d.shell("input", "keyevent", "KEYCODE_BACK")
+        time.sleep(0.4)
+        d.shell("settings", "put", "system", "user_rotation", "0")
+        d.shell("settings", "put", "system", "accelerometer_rotation", "0")
+        time.sleep(1.5)
+        s_restore = d.open_harness(mode="text", clear=True)
+        d.set_pref(
+            grid_style="UNIFORM_6COL",
+            finals_hint=True,
+            english_mode="QWERTY_26",
+            english_auto_cap=True,
+            height_portrait_dp=268,
+            theme_id="default",
+        )
+        d.set_night_mode(False)
+        try:
+            d.tap_key("en_qwerty26", "lang", state=s_restore, pause_s=0.25)
+        except Exception:
+            pass
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -3057,6 +3147,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "en_sym_panel_l10n": sc_en_sym_panel_l10n,
     "ui_label_language": sc_ui_label_language,
     "repeat_space_and_backspace": sc_repeat_space_and_backspace,
+    "en_qwerty_flick_down_hints": sc_en_qwerty_flick_down_hints,
 }
 
 

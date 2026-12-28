@@ -111,6 +111,7 @@ data class KeySpec(
     val flickUpAction: KeyAction? = null,
     val flickDownLabel: String? = null,
     val flickDownAction: KeyAction? = null,
+    val showFlickDownHint: Boolean = true,
     val longPressOptions: List<PopupOption> = emptyList(),
     val crossPopup: CrossPopupSpec? = null,
     val popupLayoutMode: PopupLayoutMode = PopupLayoutMode.CROSS_2D,
