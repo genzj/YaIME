@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">YaIME</string>
-    <string name="ime_name">YaIME</string>
-    <string name="subtype_chinese">中文</string>
-    <string name="height_preview_title">键盘高度预览</string>
-    <string name="theme_settings_title">外观主题</string>
-    <string name="haptic_settings_title">触感反馈</string>
-    <string name="licenses_title">开源许可与致谢</string>
+    <string name="app_name" translatable="false">YaIME</string>
+    <string name="ime_name" translatable="false">YaIME</string>
+    <string name="subtype_chinese" translatable="false">中文</string>
+    <string name="height_preview_title" translatable="false">键盘高度预览</string>
+    <string name="theme_settings_title" translatable="false">外观主题</string>
+    <string name="haptic_settings_title" translatable="false">触感反馈</string>
+    <string name="licenses_title" translatable="false">开源许可与致谢</string>
 
     <!-- Settings UI (currently Chinese-only pending full Settings i18n) -->
-    <string name="settings_ui_label_language_title">符号与数字键盘标签语言</string>
-    <string name="ui_lang_follow_input_layout">跟随输入布局</string>
-    <string name="ui_lang_follow_input_layout_summary">中文输入用中文，英文输入用英文（默认）</string>
-    <string name="ui_lang_follow_system">跟随系统语言</string>
-    <string name="ui_lang_follow_system_summary">无论当前输入布局，跟随系统语言（非中文系统显示英文）</string>
-    <string name="ui_lang_force_chinese">强制中文</string>
-    <string name="ui_lang_force_chinese_summary">无论输入布局或系统语言，符号/数字键与面板均显示中文</string>
-    <string name="ui_lang_force_english">强制英文</string>
-    <string name="ui_lang_force_english_summary">无论输入布局或系统语言，符号/数字键与面板均显示英文</string>
+    <string name="settings_ui_label_language_title" translatable="false">符号与数字键盘标签语言</string>
+    <string name="ui_lang_follow_input_layout" translatable="false">跟随输入布局</string>
+    <string name="ui_lang_follow_input_layout_summary" translatable="false">中文输入用中文，英文输入用英文（默认）</string>
+    <string name="ui_lang_follow_system" translatable="false">跟随系统语言</string>
+    <string name="ui_lang_follow_system_summary" translatable="false">无论当前输入布局，跟随系统语言（非中文系统显示英文）</string>
+    <string name="ui_lang_force_chinese" translatable="false">强制中文</string>
+    <string name="ui_lang_force_chinese_summary" translatable="false">无论输入布局或系统语言，符号/数字键与面板均显示中文</string>
+    <string name="ui_lang_force_english" translatable="false">强制英文</string>
+    <string name="ui_lang_force_english_summary" translatable="false">无论输入布局或系统语言，符号/数字键与面板均显示英文</string>
 
     <!-- Localized IME auxiliary keys & mode badges (default: English) -->
     <string name="key_sym">Sym</string>
