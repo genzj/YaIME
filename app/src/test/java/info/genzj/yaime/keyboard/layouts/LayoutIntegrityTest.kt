@@ -31,7 +31,10 @@ class LayoutIntegrityTest {
 
         assertLuanxuLongPressCoversAll26UpperAndLowerLetters(layoutWithHints)
         val uniformSpace = layoutWithHints.keys.first { it.id == "lx_space" }
-        assertEquals(KeyAction.ToggleLanguage, uniformSpace.longPressAction)
+        assertTrue(uniformSpace.repeatable)
+        assertNull(uniformSpace.longPressAction)
+        assertNull(uniformSpace.flickUpAction)
+        assertNull(uniformSpace.flickUpLabel)
         assertEquals("拼音", uniformSpace.secondaryLabel)
         assertEquals("符", layoutWithHints.keys.first { it.id == "lx_sym" }.primaryLabel)
         val uniformEnSym = Luanxu17Layouts.buildUniform6Col(showFinalsHint = true, symbolLabel = "Sym")
@@ -45,7 +48,10 @@ class LayoutIntegrityTest {
         assertAll17CodesPresent(layout)
         assertLuanxuLongPressCoversAll26UpperAndLowerLetters(layout)
         val splitSpace = layout.keys.first { it.id == "lx_split_space" }
-        assertEquals(KeyAction.ToggleLanguage, splitSpace.longPressAction)
+        assertTrue(splitSpace.repeatable)
+        assertNull(splitSpace.longPressAction)
+        assertNull(splitSpace.flickUpAction)
+        assertNull(splitSpace.flickUpLabel)
         assertEquals("拼音", splitSpace.secondaryLabel)
         assertEquals("符", layout.keys.first { it.id == "lx_split_sym" }.primaryLabel)
         val splitEnSym = Luanxu17Layouts.buildSplit3x3(showFinalsHint = true, symbolLabel = "Sym")
@@ -63,7 +69,11 @@ class LayoutIntegrityTest {
         val chars = lower.keys.mapNotNull { (it.primaryAction as? KeyAction.RimeKey)?.rawChar }.toSet()
         assertEquals(('a'..'z').toSet(), chars)
         assertEquals(KeyAction.ToggleCapsLock, lower.keys.first { it.id == "en26_shift" }.longPressAction)
-        assertEquals(KeyAction.ToggleLanguage, lower.keys.first { it.id == "en26_space" }.longPressAction)
+        val en26Space = lower.keys.first { it.id == "en26_space" }
+        assertTrue(en26Space.repeatable)
+        assertNull(en26Space.longPressAction)
+        assertNull(en26Space.flickUpAction)
+        assertNull(en26Space.flickUpLabel)
         assertEquals("Sym", lower.keys.first { it.id == "en26_sym" }.primaryLabel)
         val lowerCnSym = EnglishLayouts.buildQwerty26(ShiftState.LOWER, symbolLabel = "符")
         assertEquals("符", lowerCnSym.keys.first { it.id == "en26_sym" }.primaryLabel)
@@ -86,7 +96,11 @@ class LayoutIntegrityTest {
         val t9Codes = t9.keys.mapNotNull { (it.primaryAction as? KeyAction.RimeKey)?.rawChar }.toSet()
         assertEquals(('2'..'9').toSet(), t9Codes)
         assertEquals(KeyAction.ToggleCapsLock, t9.keys.first { it.id == "ent9_shift" }.longPressAction)
-        assertEquals(KeyAction.ToggleLanguage, t9.keys.first { it.id == "ent9_space" }.longPressAction)
+        val ent9Space = t9.keys.first { it.id == "ent9_space" }
+        assertTrue(ent9Space.repeatable)
+        assertNull(ent9Space.longPressAction)
+        assertNull(ent9Space.flickUpAction)
+        assertNull(ent9Space.flickUpLabel)
         assertEquals("Sym", t9.keys.first { it.id == "ent9_sym" }.primaryLabel)
         val t9CnSym = EnglishLayouts.buildT9(ShiftState.LOWER, symbolLabel = "符")
         assertEquals("符", t9CnSym.keys.first { it.id == "ent9_sym" }.primaryLabel)
@@ -121,7 +135,10 @@ class LayoutIntegrityTest {
         assertEquals(('0'..'9').map { it.toString() }.toSet(), digits)
         assertNull(num.keys.find { it.primaryAction is KeyAction.RimeKey })
         assertEquals("符", num.keys.first { it.id == "num_sym" }.primaryLabel)
-        assertEquals("空格", num.keys.first { it.id == "num_space" }.primaryLabel)
+        val numSpace = num.keys.first { it.id == "num_space" }
+        assertEquals("空格", numSpace.primaryLabel)
+        assertTrue(numSpace.repeatable)
+        assertNull(numSpace.longPressAction)
         assertEquals("返回", num.keys.first { it.id == "num_return" }.primaryLabel)
         val numEn = Numpad9Layout.build(
             enterLabel = "Enter",

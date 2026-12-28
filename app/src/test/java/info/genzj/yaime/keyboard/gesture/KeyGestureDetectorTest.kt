@@ -175,6 +175,34 @@ class KeyGestureDetectorTest {
     }
 
     @Test
+    fun spaceKeyHoldRepeatsWithModifierHapticsAndSurvivesHorizontalDrift() {
+        val cb = FakeCallbacks()
+        val det = KeyGestureDetector(cb, { 40f }, { 50f })
+        val spaceKey = Luanxu17Layouts.buildUniform6Col(showFinalsHint = true)
+            .keys.first { it.id == "lx_space" }
+
+        // Short tap -> single Space
+        det.onPointerDown(0, 200f, 300f, spaceKey)
+        det.onPointerUp(0, 200f, 300f)
+        assertEquals(listOf(KeyAction.Space), cb.actions)
+        assertEquals(1, cb.tapHaptics)
+
+        // Hold with minor horizontal drift -> repeats Space without trailing extra Space on lift
+        cb.actions.clear()
+        det.onPointerDown(0, 200f, 300f, spaceKey)
+        val token = cb.scheduledRepeatToken!!
+        det.onPointerMove(0, 260f, 305f)
+        det.onRepeatTimeout(token)
+        det.onRepeatTimeout(token)
+        det.onRepeatTimeout(token)
+        det.onPointerUp(0, 260f, 305f)
+
+        assertEquals(listOf(KeyAction.Space, KeyAction.Space, KeyAction.Space), cb.actions)
+        assertEquals(0, cb.longPressHaptics)
+        assertEquals(5, cb.tapHaptics) // 1 initial tap + 1 hold down + 3 repeat ticks
+    }
+
+    @Test
     fun directLongPressActionFiresOnTimeoutAndSuppressesTapOnRelease() {
         val cb = FakeCallbacks()
         val det = KeyGestureDetector(cb, { 40f }, { 50f })
