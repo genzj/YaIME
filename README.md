@@ -11,7 +11,7 @@
 [![Offline First](https://img.shields.io/badge/Network-Zero%20Permissions-success?style=flat-square)](#隐私保护与后量子签名验证)
 [![Engine](https://img.shields.io/badge/Engine-RIME%20%2B%20Rime--ICE-orange?style=flat-square)](#致谢与开源来源)
 
-[**简体中文**](#简体中文) · [**English**](#english) · [**界面预览 / Screenshots**](#界面预览--screenshots) · [**下载安装 / Download**](https://github.com/genzj/YaIME/releases/latest)
+[**简体中文**](#简体中文) · [**English**](#english) · [**界面预览 / Screenshots**](#界面预览--screenshots) · [**符号与手势速查表 / CheatSheet**](docs/CHEATSHEET.md) · [**下载安装 / Download**](https://github.com/genzj/YaIME/releases/latest)
 
 </div>
 
@@ -156,6 +156,8 @@
 ---
 
 ### 布局与手势速查
+
+> 完整按键上下滑、四向十字长按浮窗与分类符号面板映射表请参阅：[**符号与手势速查表（CheatSheet）**](docs/CHEATSHEET.md)。
 
 | 手势 / 入口 | 功能说明 |
 |---|---|
@@ -337,6 +339,8 @@ It currently ships with **Baidu Luanxu 17 Pinyin (百度乱序17拼音)** as its
 ---
 
 ### Layouts & Quick Gesture Guide
+
+> For the complete key-by-key table of flick-up, flick-down, 2D cross long-press popups, and symbol panel categories, see the [**Symbol & Gesture CheatSheet**](docs/CHEATSHEET.md).
 
 | Gesture / Entry | Action |
 |---|---|
