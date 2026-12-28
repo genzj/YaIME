@@ -2976,6 +2976,26 @@ def sc_repeat_space_and_backspace(d: AvdImeDriver) -> None:
         )
     d.tap(panel_return_x, bottom_y, pause_s=0.25)
 
+    # 5. Surrogate-pair and composite emoji Backspace must delete each emoji atomically in 1 tap
+    #    (never leaving broken high-surrogate '?' or partial ZWJ/variation-selector fragments)
+    composite_seq = "ok🤣❤️👍🏽🇨🇳👨‍👩‍👧‍👦"
+    d.set_text(composite_seq)
+    time.sleep(0.2)
+    expected_steps = [
+        "ok🤣❤️👍🏽🇨🇳",
+        "ok🤣❤️👍🏽",
+        "ok🤣❤️",
+        "ok🤣",
+        "ok",
+    ]
+    for exp in expected_steps:
+        d.tap_key("en_qwerty26", "backspace", state=s, pause_s=0.2)
+        assert_eq(
+            d.query_state().text,
+            exp,
+            f"Single Backspace must delete composite/surrogate emoji atomically -> expected {exp!r}",
+        )
+
     # Switch back to Luanxu 17 so subsequent scenarios start cleanly
     d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.25)
 

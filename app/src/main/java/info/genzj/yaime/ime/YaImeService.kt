@@ -967,8 +967,12 @@ class YaImeService : InputMethodService() {
         }
         if (isEmojiSearchActive) {
             if (emojiSearchQuery.isNotEmpty()) {
-                val prevIndex = emojiSearchQuery.offsetByCodePoints(emojiSearchQuery.length, -1)
-                emojiSearchQuery = emojiSearchQuery.substring(0, prevIndex)
+                val deleteLen = BackwardDeletePolicy.computeDeleteLengthBeforeCursor(emojiSearchQuery)
+                    .coerceAtLeast(1)
+                emojiSearchQuery = emojiSearchQuery.substring(
+                    0,
+                    (emojiSearchQuery.length - deleteLen).coerceAtLeast(0)
+                )
                 refreshEmojiSearchBar(currentRimeState)
             }
             return
@@ -978,7 +982,13 @@ class YaImeService : InputMethodService() {
         if (!selected.isNullOrEmpty()) {
             ic.commitText("", 1)
         } else {
-            ic.deleteSurroundingText(1, 0)
+            val textBefore = ic.getTextBeforeCursor(BackwardDeletePolicy.MAX_LOOKBACK, 0)
+            val deleteChars = BackwardDeletePolicy.computeDeleteLengthBeforeCursor(textBefore)
+            if (deleteChars > 0) {
+                ic.deleteSurroundingText(deleteChars, 0)
+            } else {
+                ic.deleteSurroundingTextInCodePoints(1, 0)
+            }
         }
         refreshAutoCapsIfNeeded()
     }
