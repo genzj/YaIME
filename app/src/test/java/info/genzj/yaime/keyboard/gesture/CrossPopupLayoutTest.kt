@@ -108,7 +108,7 @@ class CrossPopupLayoutTest {
 
         val defaultCell = geom.cells[geom.defaultSelectedIndex]
         assertEquals(CrossArmDirection.UP, defaultCell.arm)
-        assertEquals("9", defaultCell.option.label)
+        assertEquals("6", defaultCell.option.label)
 
         // Finger resting at center of pressed key selects the default (UP) cell
         assertEquals(geom.defaultSelectedIndex, geom.hitTest(geom.anchorRect.centerX, geom.anchorRect.centerY))

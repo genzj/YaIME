@@ -295,7 +295,62 @@ class LayoutIntegrityTest {
             assertEquals("——", yKey.flickDownLabel)
             assertEquals(KeyAction.CommitText("——"), yKey.flickDownAction)
             assertTrue(dKey.flickDownLabel != yKey.flickDownLabel)
-            assertEquals("！", tKey.flickUpLabel)
+            assertEquals("！", lKey.flickUpLabel)
+            assertEquals("0", tKey.flickUpLabel)
+        }
+    }
+
+    @Test
+    fun luanxu17Issue40RemapEnforcesT9DigitsOperatorsPairsAndCompactRightWings() {
+        val layouts = listOf(
+            Luanxu17Layouts.buildUniform6Col(showFinalsHint = true),
+            Luanxu17Layouts.buildSplit3x3(showFinalsHint = true)
+        )
+        for (layout in layouts) {
+            fun key(suffix: String) = layout.keys.first { it.id.endsWith("_$suffix") }
+
+            // T9 3-row digits: 123 / 456 / 7890 starting on Sh
+            val expectedDigits = mapOf(
+                "sh" to "1", "zh" to "2", "b" to "3",
+                "d" to "4", "y" to "5", "wz" to "6",
+                "q" to "7", "g" to "8", "cf" to "9", "t" to "0"
+            )
+            for ((suffix, digit) in expectedDigits) {
+                assertEquals("${layout.id}/$suffix flickUp digit", digit, key(suffix).flickUpLabel)
+                assertEquals(KeyAction.CommitText(digit), key(suffix).flickUpAction)
+            }
+
+            // Consecutive arithmetic operators on Row 1: + - × ÷
+            assertEquals("+", key("hp").flickDownLabel)
+            assertEquals("-", key("sh").flickDownLabel)
+            assertEquals("×", key("zh").flickDownLabel)
+            assertEquals("÷", key("b").flickDownLabel)
+
+            // Adjacent pairs & freed slots
+            assertEquals("？", key("hp").flickUpLabel)
+            assertEquals("！", key("l").flickUpLabel)
+            assertEquals("：", key("oxv").flickUpLabel)
+            assertEquals("；", key("jk").flickUpLabel)
+            assertEquals("#", key("nr").flickDownLabel)
+            assertEquals("～", key("q").flickDownLabel)
+            assertEquals("@", key("g").flickDownLabel)
+            assertEquals("<", key("cf").flickDownLabel)
+            assertEquals(">", key("t").flickDownLabel)
+
+            // Moved ASCII symbols in right wings with compact <= 2 columns
+            val rimeKeys = layout.keys.filter { it.primaryAction is KeyAction.RimeKey }
+            for (k in rimeKeys) {
+                val rightSize = k.crossPopup!!.right.size
+                assertTrue("${layout.id}/${k.id} right wing must have <= 2 cols, got $rightSize", rightSize <= 2)
+            }
+            val allNonLetterLabels = rimeKeys
+                .flatMap { it.crossPopup!!.allOptions }
+                .map { it.label }
+                .filterNot { it.length == 1 && it[0].isLetter() }
+            assertEquals(allNonLetterLabels.size, allNonLetterLabels.distinct().size)
+            assertTrue("【】" !in allNonLetterLabels)
+            assertTrue("?" !in allNonLetterLabels)
+            assertTrue(allNonLetterLabels.containsAll(listOf("*", "/", "&", "^", "\\", "#", "×", "÷", "～", "<", ">")))
         }
     }
 
@@ -373,20 +428,40 @@ class LayoutIntegrityTest {
         assertNull(p2.up.first().badge) // "！"
 
         val gKey = split.keys.first { it.id == "lx_split_g" }.crossPopup!!
-        assertNull(gKey.up.first().badge) // "："
-        assertEquals("EN", gKey.down.first().badge) // "^"
+        assertNull(gKey.up.first().badge) // "8"
+        assertEquals("EN", gKey.down.first().badge) // "@"
         assertNull(gKey.left.first().primary.badge) // "g"
         assertNull(gKey.left.first().secondary?.badge) // "G"
-        assertEquals(listOf("EN", "EN"), gKey.right.map { it.primary.badge }) // ":", ";"
+        assertEquals(listOf(":", "^"), gKey.right.map { it.primary.label })
+        assertEquals(listOf("EN", "EN"), gKey.right.map { it.primary.badge })
 
         val qKey = split.keys.first { it.id == "lx_split_q" }.crossPopup!!
+        assertNull(qKey.down.first().badge) // "～"
         val qRight = qKey.right.map { it.primary }
-        assertEquals(listOf("～", "`", "~", "#"), qRight.map { it.label })
-        assertEquals(listOf(null, "EN", "EN", "EN"), qRight.map { it.badge })
+        assertEquals(listOf("`", "~"), qRight.map { it.label })
+        assertEquals(listOf("EN", "EN"), qRight.map { it.badge })
+
+        val shKey = split.keys.first { it.id == "lx_split_sh" }.crossPopup!!
+        assertEquals(listOf("—", "&"), shKey.right.map { it.primary.label })
+        assertEquals(listOf(null, "EN"), shKey.right.map { it.primary.badge })
 
         val zhKey = split.keys.first { it.id == "lx_split_zh" }.crossPopup!!
-        assertEquals(listOf("<", ">"), zhKey.right.map { it.primary.label })
-        assertEquals(listOf("EN", "EN"), zhKey.right.map { it.primary.badge })
+        assertNull(zhKey.down.first().badge) // "×"
+        assertEquals(listOf("*"), zhKey.right.map { it.primary.label })
+        assertEquals(listOf("EN"), zhKey.right.map { it.primary.badge })
+
+        val bKey = split.keys.first { it.id == "lx_split_b" }.crossPopup!!
+        assertNull(bKey.down.first().badge) // "÷"
+        assertEquals(listOf("/", "|"), bKey.right.map { it.primary.label })
+        assertEquals(listOf("EN", "EN"), bKey.right.map { it.primary.badge })
+
+        val cfKey = split.keys.first { it.id == "lx_split_cf" }.crossPopup!!
+        assertEquals("EN", cfKey.down.first().badge) // "<"
+        assertEquals(listOf("\\"), cfKey.right.map { it.primary.label })
+        assertEquals(listOf("EN"), cfKey.right.map { it.primary.badge })
+
+        val nrKey = split.keys.first { it.id == "lx_split_nr" }.crossPopup!!
+        assertEquals("EN", nrKey.down.first().badge) // "#"
 
         val yKey = split.keys.first { it.id == "lx_split_y" }.crossPopup!!
         assertEquals(listOf("\"", "'"), yKey.right.map { it.primary.label })

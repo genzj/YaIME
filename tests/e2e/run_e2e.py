@@ -156,13 +156,13 @@ def sc_gestures_flick_longpress(d: AvdImeDriver) -> None:
     d.set_pref(grid_style="UNIFORM_6COL", finals_hint=True)
     s = d.open_harness(mode="text", clear=True)
 
-    # Flick up HP -> "1"
+    # Flick up HP -> "？"
     d.flick_key("luanxu17_uniform", "h", direction="up", state=s)
-    assert_eq(d.query_state().text, "1", "Flick up HP should commit 1")
+    assert_eq(d.query_state().text, "？", "Flick up HP should commit ？")
 
     # Flick down HP -> "+"
     d.flick_key("luanxu17_uniform", "h", direction="down", state=s)
-    assert_eq(d.query_state().text, "1+", "Flick down HP should commit +")
+    assert_eq(d.query_state().text, "？+", "Flick down HP should commit +")
 
     # Flick up MS -> paired quotes “” with cursor inside [1..1]
     d.clear_text()
@@ -171,7 +171,7 @@ def sc_gestures_flick_longpress(d: AvdImeDriver) -> None:
     assert_eq(st.text, "“”", "Flick up MS should commit paired quotes")
     assert_eq((st.sel_start, st.sel_end), (1, 1), "Cursor should sit between paired quotes")
 
-    # Long-press HP (2D cross: UP='1', DOWN='+', RIGHT 2x3=[h p a]/[H P A]) -> slide right to 'p'
+    # Long-press HP (2D cross: UP='？', DOWN='+', RIGHT 2x3=[h p a]/[H P A]) -> slide right to 'p'
     d.clear_text()
     d.long_press_slide_key(
         layout_name="luanxu17_uniform",
@@ -184,7 +184,23 @@ def sc_gestures_flick_longpress(d: AvdImeDriver) -> None:
         state=s,
     )
     st = d.query_state()
-    assert_true(st.text in ("h", "p", "a", "H", "P", "A", "1", "+"), f"Long-press slide on HP should commit a popup option, got {st.text!r}")
+    assert_true(st.text in ("h", "p", "a", "H", "P", "A", "？", "+"), f"Long-press slide on HP should commit a popup option, got {st.text!r}")
+
+    # Issue #40: verify T9 digits (Sh=1..T=0), ×/÷, pairs, and NR='#', Q~='～', G='@', CF='<', T='>'
+    d.clear_text()
+    for k in ("s", "z", "b", "d", "y", "w", "q", "g", "f", "t"):
+        d.flick_key("luanxu17_uniform", k, direction="up", state=s)
+    assert_eq(d.query_state().text, "1234567890", "Issue #40: T9 flick-up digits must commit 1234567890")
+
+    d.clear_text()
+    for k in ("h", "s", "z", "b", "n", "q", "g", "f", "t"):
+        d.flick_key("luanxu17_uniform", k, direction="down", state=s)
+    assert_eq(d.query_state().text, "+-×÷#～@<>", "Issue #40: flick-down ops and symbols must commit +-×÷#～@<>")
+
+    d.clear_text()
+    for k in ("h", "l", "x", "j"):
+        d.flick_key("luanxu17_uniform", k, direction="up", state=s)
+    assert_eq(d.query_state().text, "？！：；", "Issue #40: adjacent flick-up pairs must commit ？！：；")
 
 
 def sc_luanxu17_split(d: AvdImeDriver) -> None:
@@ -2014,19 +2030,19 @@ def sc_key_hint_alignment(d: AvdImeDriver) -> None:
     assert_true(s.ime_visible, "IME must be visible for Issue #11 uniform 268dp light check")
     d.checkpoint("issue11_01_uniform_268dp_light")
 
-    # Verify flick gestures on the Issue #11 spotlight keys still commit exact symbols
+    # Verify flick gestures on the Issue #11 / #40 spotlight keys still commit exact symbols
     d.flick_key("luanxu17_uniform", "z", direction="down", state=s)
     d.flick_key("luanxu17_uniform", "l", direction="down", state=s)
     d.flick_key("luanxu17_uniform", "d", direction="down", state=s)
     d.flick_key("luanxu17_uniform", "y", direction="down", state=s)
-    d.flick_key("luanxu17_uniform", "t", direction="up", state=s)
+    d.flick_key("luanxu17_uniform", "l", direction="up", state=s)
     s_sym = d.query_state()
-    assert_eq(s_sym.text, "*……_——！", "Flick hints on Zh/L/D/Y/T must commit *……_——！")
+    assert_eq(s_sym.text, "×……_——！", "Flick hints on Zh/L/D/Y/L-up must commit ×……_——！")
 
     d.flick_key("luanxu17_uniform", "m", direction="down", state=s)
     s_quote = d.query_state()
-    assert_eq(s_quote.text, "*……_——！‘’", "Flick down on MS must commit paired ‘’")
-    assert_eq(s_quote.sel_start, len("*……_——！‘"), "Cursor must land inside paired ‘’")
+    assert_eq(s_quote.text, "×……_——！‘’", "Flick down on MS must commit paired ‘’")
+    assert_eq(s_quote.sel_start, len("×……_——！‘"), "Cursor must land inside paired ‘’")
 
     # Dark mode at standard height
     d.set_night_mode(True)
@@ -2086,7 +2102,7 @@ def sc_cross_popup_2d(d: AvdImeDriver) -> None:
         on_hold=lambda: d.checkpoint("issue24_01_lx_wz_cross_open"),
         state=s,
     )
-    assert_eq(d.query_state().text, "9", "Issue #24: Release without sliding on WZ must commit UP symbol '9'")
+    assert_eq(d.query_state().text, "6", "Issue #24: Release without sliding on WZ must commit UP symbol '6'")
 
     # 1b. Slide DOWN on WZ -> commits '='
     d.long_press_slide_key(
@@ -2098,7 +2114,7 @@ def sc_cross_popup_2d(d: AvdImeDriver) -> None:
         on_popup_slide=lambda: d.checkpoint("issue24_02_lx_wz_slide_down"),
         state=s,
     )
-    assert_eq(d.query_state().text, "9=", "Issue #24: Slide down on WZ must commit '='")
+    assert_eq(d.query_state().text, "6=", "Issue #24: Slide down on WZ must commit '='")
 
     # 1c. Slide RIGHT bottom row on WZ -> commits 'E'
     d.long_press_slide_key(
@@ -2110,7 +2126,7 @@ def sc_cross_popup_2d(d: AvdImeDriver) -> None:
         on_popup_slide=lambda: d.checkpoint("issue24_03_lx_wz_slide_right_upper"),
         state=s,
     )
-    assert_eq(d.query_state().text, "9=E", "Issue #24: Slide right-bottom on WZ must commit 'E'")
+    assert_eq(d.query_state().text, "6=E", "Issue #24: Slide right-bottom on WZ must commit 'E'")
 
     # 2. Edge keys in Luanxu 17: left edge 'L' flips to RIGHT; right edge 'MS' flips to LEFT; Row 4 comma flips DOWN->UP
     d.clear_text()
@@ -2121,7 +2137,7 @@ def sc_cross_popup_2d(d: AvdImeDriver) -> None:
         on_hold=lambda: d.checkpoint("issue24_04_lx_l_left_edge"),
         state=s,
     )
-    assert_eq(d.query_state().text, "6", "Issue #24: Hold-release on left-edge L commits UP '6'")
+    assert_eq(d.query_state().text, "！", "Issue #24: Hold-release on left-edge L commits UP '！'")
 
     d.clear_text()
     d.long_press_key(
