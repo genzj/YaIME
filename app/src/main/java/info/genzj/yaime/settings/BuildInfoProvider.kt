@@ -42,7 +42,8 @@ data class AppBuildInfo(
             append("源码提交 (Git)：").append(yaimeGitSha).append('\n')
             append("RIME 预编译库：").append(librimePrebuiltSha).append('\n')
             append("libyaime_rime.so (").append(nativeLibAbi).append(")：").append(nativeDigest).append('\n')
-            append("雾凇词库 (Rime-ICE)：").append(rimeIceSha).append(" · 资源 ").append(assetsDigest)
+            append("雾凇词库 (Rime-ICE)：").append(rimeIceSha).append('\n')
+            append("RIME 资源摘要：").append(assetsDigest)
         }
     }
 

@@ -39,7 +39,8 @@
         <activity
             android:name=".settings.HeightPreviewActivity"
             android:exported="false"
-            android:label="@string/height_preview_title" />
+            android:label="@string/height_preview_title"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".settings.ThemeSettingsActivity"
@@ -50,6 +51,26 @@
             android:name=".settings.HapticSettingsActivity"
             android:exported="false"
             android:label="@string/haptic_settings_title" />
+
+        <activity
+            android:name=".settings.ChineseSettingsActivity"
+            android:exported="false"
+            android:label="@string/chinese_settings_title" />
+
+        <activity
+            android:name=".settings.EnglishSettingsActivity"
+            android:exported="false"
+            android:label="@string/english_settings_title" />
+
+        <activity
+            android:name=".settings.GeneralSettingsActivity"
+            android:exported="false"
+            android:label="@string/general_settings_title" />
+
+        <activity
+            android:name=".settings.AboutActivity"
+            android:exported="false"
+            android:label="@string/about_settings_title" />
 
         <activity
             android:name=".settings.LicensesActivity"

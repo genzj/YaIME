@@ -64,7 +64,7 @@
   </tr>
 </table>
 
-### 主题预览、触感体验与隐私溯源 · Theme Preview, Haptics & Privacy
+### 多级设置、主题预览、触感体验与隐私溯源 · Settings, Theme Preview, Haptics & Privacy
 
 <table>
   <tr>
@@ -77,14 +77,20 @@
       <sub><b>触感反馈体验 · 4 种拟真触感主题与即刻连击试震</b><br />Tactile Haptics · 4 Physical Profiles &amp; Live Try-Out Pad</sub>
     </td>
   </tr>
+</table>
+<table>
   <tr>
-    <td align="center" width="50%">
-      <img src="docs/images/app-permissions.png" alt="Android 系统应用权限页：未请求任何权限且零流量" width="78%" /><br />
-      <sub><b>系统应用信息与权限 · 未请求任何权限、零网络流量</b><br />Android App Info · No Permissions Requested &amp; Zero Data Used</sub>
+    <td align="center" width="33%">
+      <img src="docs/images/settings-hub-light.png" alt="多级设置主页（Catppuccin Latte 浅色）" width="94%" /><br />
+      <sub><b>多级设置主页 · 分类导航与实时摘要（Catppuccin 浅色）</b><br />Multi-Level Settings Hub · Catppuccin Latte</sub>
     </td>
-    <td align="center" width="50%">
-      <img src="docs/images/binary-provenance.png" alt="应用内端侧二进制溯源校验页面（YaIME 设置 → 关于与开源许可）" width="78%" /><br />
-      <sub><b>端侧二进制溯源校验（YaIME 设置 → 关于与开源许可）</b><br />On-Device Binary Provenance (Settings → About &amp; Licenses)</sub>
+    <td align="center" width="33%">
+      <img src="docs/images/binary-provenance.png" alt="关于与开源许可：端侧二进制溯源校验页面" width="94%" /><br />
+      <sub><b>关于与端侧二进制溯源（设置 → 关于与开源许可）</b><br />About &amp; On-Device Binary Provenance</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/images/app-permissions.png" alt="Android 系统应用权限页：未请求任何权限且零流量" width="94%" /><br />
+      <sub><b>系统应用信息与权限 · 未请求任何权限、零网络流量</b><br />Android App Info · Zero Permissions &amp; Data</sub>
     </td>
   </tr>
 </table>
@@ -248,7 +254,7 @@ python3 scripts/avd_ctl.py stop
 
 ### 致谢与开源来源
 
-YaIME 的诞生离不开以下优秀开源社区与项目（亦可于应用内 **设置 → 开源许可与致谢** 及 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) 查看完整许可信息）：
+YaIME 的诞生离不开以下优秀开源社区与项目（亦可于应用内 **设置 → 关于与开源许可 → 开源许可与致谢** 及 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) 查看完整许可信息）：
 
 - **输入引擎、词库与原生基础库**
   - [**RIME (`librime`)**](https://github.com/rime/librime) 与 [**`librime-lua`**](https://github.com/hchunweiler/librime-lua) — 核心输入法引擎与 Lua 脚本扩展运行时（BSD-3-Clause）
@@ -443,7 +449,7 @@ git add rime-data/upstream-rime-ice && git commit
 
 ### Credits & Open-Source Acknowledgements
 
-YaIME stands on the shoulders of outstanding open-source projects (also viewable in-app under **Settings → 开源许可与致谢** and in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)):
+YaIME stands on the shoulders of outstanding open-source projects (also viewable in-app under **Settings → 关于与开源许可 → 开源许可与致谢** and in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)):
 
 - **Input Engine, Wordlists & Native Libraries**
   - [**RIME (`librime`)**](https://github.com/rime/librime) & [**`librime-lua`**](https://github.com/hchunweiler/librime-lua) — Core input method engine & Lua scripting runtime (BSD-3-Clause)

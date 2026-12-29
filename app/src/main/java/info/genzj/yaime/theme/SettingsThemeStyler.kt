@@ -102,6 +102,55 @@ object SettingsThemeStyler {
         }
     }
 
+    fun createChevronRightDrawable(context: Context, color: Int): Drawable {
+        val d = context.resources.displayMetrics.density
+        val sizePx = (20f * d).toInt()
+        return object : Drawable() {
+            private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.9f * d
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                this.color = color
+            }
+            private val path = Path()
+
+            override fun draw(canvas: Canvas) {
+                val b = bounds
+                val cx = b.exactCenterX()
+                val cy = b.exactCenterY()
+                val halfW = 3.2f * d
+                val halfH = 5.4f * d
+                path.reset()
+                path.moveTo(cx - halfW, cy - halfH)
+                path.lineTo(cx + halfW, cy)
+                path.lineTo(cx - halfW, cy + halfH)
+                canvas.drawPath(path, paint)
+            }
+
+            override fun setAlpha(alpha: Int) {
+                paint.alpha = alpha
+                invalidateSelf()
+            }
+
+            override fun setColorFilter(colorFilter: ColorFilter?) {
+                paint.colorFilter = colorFilter
+                invalidateSelf()
+            }
+
+            override fun setTint(tintColor: Int) {
+                paint.color = tintColor
+                invalidateSelf()
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+            override fun getIntrinsicWidth(): Int = sizePx
+            override fun getIntrinsicHeight(): Int = sizePx
+        }
+    }
+
     fun styleCard(card: MaterialCardView, palette: ThemePalette, selected: Boolean = false) {
         val d = card.resources.displayMetrics.density
         card.setCardBackgroundColor(palette.cardBackground)
