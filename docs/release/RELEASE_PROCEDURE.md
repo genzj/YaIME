@@ -139,9 +139,10 @@ None of the CI signing keys from `generate_keys_offline.sh` is used for `git tag
 
 1. **Pre-release testing (Tiers 1, 2, 3, release build & flash footprint)**:
    ```bash
+   ./scripts/rime_verifier_setup.sh          # ensure Tier 1 Meson/Ninja + librime + tomlplusplus deps
    python3 scripts/verify_rime_schemas.py
    ./gradlew testDebugUnitTest lintRelease
-   uv run pytest tests/e2e/unit tests/test_check_footprint.py
+   uv run pytest tests/e2e/unit tests/test_check_footprint.py tests/test_rime_schema_cases.py
    # Run AVD E2E + visual loopback suite (yaime-avd-e2e skill; requires `uv sync`)
    python3 scripts/avd_ctl.py start
    uv run yaime-e2e --scenario all

@@ -121,7 +121,7 @@
 
 ## 5. Verification Summary
 
-- **Tier 1 (Host RIME schemas)**: `python3 scripts/verify_rime_schemas.py` — verifies schema deployment and candidate/comment integrity.
+- **Tier 1 (Host RIME schemas)**: `python3 scripts/verify_rime_schemas.py` — runs the Meson/Ninja C++17 verifier against data-driven TOML suites in `tests/rime_schema/cases/` to verify schema deployment and candidate/comment integrity.
 - **Tier 2 (JVM unit tests & builds)**:
   - `EmojiFeatureTest`: parses the real `rime-data/upstream-rime-ice/others/emoji-map.txt`, verifies >1,700 deduplicated entries, category coverage, `#️⃣` preservation, Chinese & English search accuracy, word-boundary noise exclusion, live RIME candidate search, and Top-10 frequency ranking/serialization.
   - `LayoutIntegrityTest`: verifies all 5 layouts wire `OpenSymbols` + `OpenEmoji` (flick up/down/long-press) on `符`.

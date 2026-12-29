@@ -61,8 +61,8 @@ Validation: `start` prints the ADB serial (typically `emulator-5554`) only after
 ### Running Existing Tests
 
 ```bash
-# Fast host-only unit tests for yaime_e2e driver, helpers, and CLI (no AVD needed):
-uv run pytest tests/e2e/unit tests/test_check_footprint.py
+# Fast host-only unit tests for yaime_e2e driver/helpers, footprint checks, and TOML RIME schema cases (no AVD needed):
+uv run pytest tests/e2e/unit tests/test_check_footprint.py tests/test_rime_schema_cases.py
 
 # Build debug APK & run full AVD E2E suite (all 39 scenarios):
 ./gradlew assembleDebug
@@ -143,7 +143,7 @@ When investigating a bug or user report:
 ## 6. Analyze Root Cause & Plan the Fix
 
 Use [references/troubleshooting-checklist.md](./references/troubleshooting-checklist.md) to classify the root cause across YaIME's layers:
-- **RIME Schema / Dictionary** (`rime-data/yaime-overlay/*.schema.yaml`) → verify fastest on host via `python3 scripts/verify_rime_schemas.py`.
+- **RIME Schema / Dictionary** (`rime-data/yaime-overlay/*.schema.yaml`) → verify fastest on host using the `yaime-rime-verifier` skill: add/run TOML cases under `tests/rime_schema/cases/` via `python3 scripts/verify_rime_schemas.py`.
 - **Native JNI / Asset Sync** (`app/src/main/cpp/yaime_rime_jni.cpp`, `RimeAssetManager.kt`, `RimeEngine.kt`).
 - **Gesture State Machine** (`KeyGestureDetector.kt`) → add a deterministic JVM unit test in `KeyGestureDetectorTest.kt` first.
 - **Canvas Rendering / Insets / Popup Positioning** (`KeyboardView.kt`, `KeyPopupOverlayView.kt`, `YaImeService.kt`).

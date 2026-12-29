@@ -1,0 +1,61 @@
+# Issue #1 odd-length / BackSpace multi-syllable Luanxu 17 regressions (5)
+# and user dictionary deletion lifecycle check (1).
+
+[[regression]]
+label = "bdhbsm + BackSpace (bdhbs)"
+schema = "yaime_luanxu17"
+keys = "bdhbsm"
+trailing_backspaces = 1
+allowed_leading_syllables = ["bu"]
+required_single_char = "不"
+expected_top_text = "不好说"
+window = 150
+
+[[regression]]
+label = "ztgm + BackSpace (ztg)"
+schema = "yaime_luanxu17"
+keys = "ztgm"
+trailing_backspaces = 1
+allowed_leading_syllables = ["zhong"]
+required_single_char = "中"
+expected_top_text = "中国"
+window = 150
+
+[[regression]]
+label = "hlsj + BackSpace (hls)"
+schema = "yaime_luanxu17"
+keys = "hlsj"
+trailing_backspaces = 1
+allowed_leading_syllables = ["hai", "pai"]
+required_single_char = "还"
+expected_top_text = "还是"
+window = 150
+
+[[regression]]
+label = "njh (mid-typing ni/ri + h)"
+schema = "yaime_luanxu17"
+keys = "njh"
+trailing_backspaces = 0
+allowed_leading_syllables = ["ni", "ri"]
+required_single_char = "你"
+window = 150
+
+[[regression]]
+label = "mwn (mid-typing se/me + n)"
+schema = "yaime_luanxu17"
+keys = "mwn"
+trailing_backspaces = 0
+allowed_leading_syllables = ["se", "me"]
+required_single_char = "色"
+window = 150
+
+# User dictionary deletion check: create custom user phrase "钟果" via ztgm -> 钟 + 果,
+# verify it reappears on retype, then delete via delete_candidate() and verify removal.
+[[user_dict_delete]]
+label = "delete user phrase 钟果"
+schema = "yaime_luanxu17"
+keys = "ztgm"
+select_steps = ["钟", "果"]
+expected_commit = "钟果"
+retype_keys = "ztgm"
+window = 150
