@@ -61,12 +61,14 @@ class AvdImeDriver:
         clear: bool = True,
         wait_ime_s: float = 12.0,
         auto_recover_offset: bool = True,
+        verify_surface: Optional[bool] = None,
     ) -> HarnessState:
         return self.harness.open_harness(
             mode=mode,
             clear=clear,
             wait_ime_s=wait_ime_s,
             auto_recover_offset=auto_recover_offset,
+            verify_surface=verify_surface,
         )
 
     def wait_for_rime_ready(self, timeout_s: float = 60.0) -> None:

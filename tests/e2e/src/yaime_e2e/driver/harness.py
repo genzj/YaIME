@@ -20,6 +20,7 @@ class HarnessClient:
 
     def __init__(self, adb: AdbClient):
         self._adb = adb
+        self._verified_surface_epoch: int = -1
 
     def open_harness(
         self,
@@ -27,6 +28,7 @@ class HarnessClient:
         clear: bool = True,
         wait_ime_s: float = 12.0,
         auto_recover_offset: bool = True,
+        verify_surface: Optional[bool] = None,
     ) -> HarnessState:
         args = [
             "am", "start",
@@ -40,10 +42,17 @@ class HarnessClient:
         self._adb.shell("am", "broadcast", "-a", f"{PKG}.debug.ACTION_SHOW_IME", "-p", PKG)
         deadline = time.time() + wait_ime_s
         last_state: Optional[HarnessState] = None
+        should_verify = (
+            verify_surface
+            if verify_surface is not None
+            else (self._verified_surface_epoch != self._adb.surface_epoch)
+        )
         while time.time() < deadline:
             last_state = self.query_state()
             if last_state.ime_visible and last_state.ime_inset_px > 200:
-                return self.verify_or_recover_ime_surface(last_state, auto_recover=auto_recover_offset)
+                if should_verify:
+                    return self.verify_or_recover_ime_surface(last_state, auto_recover=auto_recover_offset)
+                return last_state
             time.sleep(0.35)
         if last_state is None:
             raise RuntimeError("Failed to query harness state")
@@ -82,16 +91,19 @@ class HarnessClient:
         """
         offset = self.ime_surface_offset_px(state)
         if offset is None or abs(offset) <= tolerance_px:
+            self._verified_surface_epoch = self._adb.surface_epoch
             return state
 
         time.sleep(0.25)
         state = self.query_state()
         sf_ty = self._adb.ime_surface_top()
         if sf_ty is None:
+            self._verified_surface_epoch = self._adb.surface_epoch
             return state
         expected_top = state.screen_h - state.ime_inset_px
         offset = sf_ty - expected_top
         if abs(offset) <= tolerance_px:
+            self._verified_surface_epoch = self._adb.surface_epoch
             return state
 
         msg = (
@@ -116,6 +128,7 @@ class HarnessClient:
                 new_offset = self.ime_surface_offset_px(state)
                 if new_offset is not None and abs(new_offset) <= tolerance_px:
                     print(f"    [INFO] Recovered InputMethod surface offset (offset={new_offset:+.1f}px)")
+                    self._verified_surface_epoch = self._adb.surface_epoch
                     return state
         return state
 

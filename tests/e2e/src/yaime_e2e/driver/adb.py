@@ -10,6 +10,24 @@ from typing import List, Optional
 from yaime_e2e.driver.models import ADB_BIN, IME_ID, PKG, ROOT_DIR
 
 
+def parse_ime_surface_top(sf_out: str) -> Optional[float]:
+    """Parse SurfaceFlinger's displayed Y translation (ty) for the active InputMethod layer."""
+    lines = sf_out.splitlines()
+    for i, line in enumerate(lines):
+        if re.search(r"^\s*(?:Layer\s+\[\d+\]\s+)?InputMethod#\d+\b", line):
+            snippet = "\n".join(lines[i : i + 8])
+            m_ty = re.search(r"\btoDisplayTransform=\{[^}]*\bty=([-\d.]+)", snippet)
+            if m_ty:
+                return float(m_ty.group(1))
+    for i, line in enumerate(lines):
+        if "InputMethod#" in line:
+            snippet = "\n".join(lines[i : i + 6])
+            m_ty = re.search(r"\btoDisplayTransform=\{[^}]*\bty=([-\d.]+)", snippet)
+            if m_ty:
+                return float(m_ty.group(1))
+    return None
+
+
 class AdbClient:
     """Thin wrapper over Android Debug Bridge (`adb -s <serial>`)."""
 
@@ -18,6 +36,7 @@ class AdbClient:
         self.adb_bin = adb_bin
         self.ime_offset_warnings: List[str] = []
         self._night_mode: Optional[bool] = None
+        self.surface_epoch: int = 0
 
     def adb(self, *args: str, check: bool = True, timeout: int = 60) -> subprocess.CompletedProcess:
         cmd = [self.adb_bin, "-s", self.serial, *args]
@@ -50,6 +69,7 @@ class AdbClient:
         self.adb("logcat", "-c")
         self.shell("ime", "enable", IME_ID)
         self.shell("ime", "set", IME_ID)
+        self.surface_epoch += 1
         time.sleep(0.6)
 
     def set_night_mode(self, dark: bool, force: bool = False) -> None:
@@ -62,6 +82,7 @@ class AdbClient:
     def set_rotation(self, rotation: int, auto_rotate: bool = False, pause_s: float = 1.2) -> None:
         self.shell("settings", "put", "system", "accelerometer_rotation", "1" if auto_rotate else "0")
         self.shell("settings", "put", "system", "user_rotation", str(rotation))
+        self.surface_epoch += 1
         if pause_s > 0:
             time.sleep(pause_s)
 
@@ -100,21 +121,8 @@ class AdbClient:
 
     def ime_surface_top(self) -> Optional[float]:
         """Returns SurfaceFlinger's displayed Y translation (ty) for the active InputMethod layer."""
-        sf_out = self.shell("dumpsys", "SurfaceFlinger", check=False)
-        lines = sf_out.splitlines()
-        for i, line in enumerate(lines):
-            if re.search(r"^\s*(?:Layer\s+\[\d+\]\s+)?InputMethod#\d+\b", line):
-                snippet = "\n".join(lines[i : i + 8])
-                m_ty = re.search(r"\btoDisplayTransform=\{[^}]*\bty=([-\d.]+)", snippet)
-                if m_ty:
-                    return float(m_ty.group(1))
-        for i, line in enumerate(lines):
-            if "InputMethod#" in line:
-                snippet = "\n".join(lines[i : i + 6])
-                m_ty = re.search(r"\btoDisplayTransform=\{[^}]*\bty=([-\d.]+)", snippet)
-                if m_ty:
-                    return float(m_ty.group(1))
-        return None
+        sf_out = self.shell("dumpsys SurfaceFlinger --layers | grep -A 8 'InputMethod#'", check=False)
+        return parse_ime_surface_top(sf_out)
 
     def ime_frame_top(self, fallback_top: int = 1419) -> int:
         out = self.shell("dumpsys", "window", "windows", check=False)
