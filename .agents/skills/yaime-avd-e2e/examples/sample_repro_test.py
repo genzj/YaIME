@@ -2,20 +2,16 @@
 """
 Minimal template for a targeted YaIME AVD bug reproduction or new E2E test script.
 
-Run:
-  ./scripts/avd_session.sh start
-  python3 /path/to/repro.py
+Run (from repo root, after `uv sync`):
+  python3 scripts/avd_ctl.py start
+  uv run python /path/to/repro.py
 """
 from __future__ import annotations
 
 import sys
 import time
-from pathlib import Path
 
-ROOT_DIR = Path(__file__).resolve().parents[4]  # Adjust if run from another directory
-sys.path.insert(0, str(ROOT_DIR / "scripts"))
-
-from avd_driver import AvdImeDriver, ScenarioResult  # noqa: E402
+from yaime_e2e import AvdImeDriver, ScenarioResult
 
 
 def main() -> int:

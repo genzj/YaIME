@@ -1,0 +1,38 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "yaime-e2e"
+version = "0.1.0"
+description = "Automated AVD E2E & visual-loopback test driver and suites for YaIME"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+yaime-e2e = "yaime_e2e.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["tests/e2e/src/yaime_e2e"]
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+testpaths = ["tests/e2e/unit", "tests/e2e/suites", "tests"]
+markers = [
+    "chinese: Luanxu 17 Pinyin input & composing flows",
+    "rime: RIME dictionary, disambiguation, userdb & redeploy",
+    "english: English QWERTY 26-key & T9 9-key flows",
+    "gestures: Flick, long-press, 2D cross popup & hold-to-repeat",
+    "panels: Numpad, Symbol, Emoji & Clipboard panels",
+    "clipboard: Clipboard manager, Quick Paste & TTL",
+    "theme: Themes, palettes & appearance mode",
+    "visual: Layout alignment, hints & visual checkpoints",
+    "settings: Settings hub, sub-pages, haptics & height resize",
+    "integration: Editor focus, cursor auto-commit & window insets",
+    "slow: Multi-iteration or redeploy-heavy scenarios",
+]

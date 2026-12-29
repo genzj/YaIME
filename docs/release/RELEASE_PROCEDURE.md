@@ -141,9 +141,10 @@ None of the CI signing keys from `generate_keys_offline.sh` is used for `git tag
    ```bash
    python3 scripts/verify_rime_schemas.py
    ./gradlew testDebugUnitTest lintRelease
-   # Run AVD E2E + visual loopback suite (yaime-avd-e2e skill)
+   uv run pytest tests/e2e/unit tests/test_check_footprint.py
+   # Run AVD E2E + visual loopback suite (yaime-avd-e2e skill; requires `uv sync`)
    python3 scripts/avd_ctl.py start
-   python3 tests/e2e/run_e2e.py --scenario all
+   uv run yaime-e2e --scenario all
    python3 scripts/avd_ctl.py stop
    # Always build the release APK after E2E passes (enforces >= 5 MiB build-size gate
    # and leaves app-release.apk ready for physical device verification)
