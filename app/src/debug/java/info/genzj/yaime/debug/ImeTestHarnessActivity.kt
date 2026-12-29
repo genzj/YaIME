@@ -334,6 +334,10 @@ class ImeTestHarnessActivity : AppCompatActivity() {
                 editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
                 editText.imeOptions = EditorInfo.IME_ACTION_GO
             }
+            "password_force_ascii" -> {
+                editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                editText.imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_FORCE_ASCII
+            }
             "uri" -> {
                 editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                 editText.imeOptions = EditorInfo.IME_ACTION_SEARCH

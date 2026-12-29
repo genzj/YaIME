@@ -10,6 +10,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import re
 import struct
 import sys
 import time
@@ -357,6 +358,30 @@ def sc_settings_and_editors(d: AvdImeDriver) -> None:
     d.checkpoint("password_direct_en")
     d.tap_keys("en_qwerty26", ["a", "b"], state=s_pwd)
     assert_eq(d.query_state().text, "ab", "Password editor should commit letters directly without RIME composing")
+
+    # Verify YaIME's subtype declares isAsciiCapable=true and stays active under IME_FLAG_FORCE_ASCII
+    ime_dump = d.shell("dumpsys", "input_method", check=False)
+    yaime_block_match = re.search(
+        r"mId=info\.genzj\.yaime/\.ime\.YaImeService\b.*?(?=\n\s*InputMethod #\d+:|\Z)",
+        ime_dump,
+        re.DOTALL,
+    )
+    assert_true(yaime_block_match is not None, "dumpsys input_method should list YaIME service")
+    yaime_block = yaime_block_match.group(0)
+    assert_true(
+        "mSubtypeLocale=zh_CN" in yaime_block and "mIsAsciiCapable=true" in yaime_block,
+        f"YaIME zh_CN subtype should declare mIsAsciiCapable=true; got:\n{yaime_block[-400:]}",
+    )
+
+    s_ascii = d.open_harness(mode="password_force_ascii", clear=True)
+    d.checkpoint("password_force_ascii_yaime")
+    post_ascii_dump = d.shell("dumpsys", "input_method", check=False)
+    assert_true(
+        "mCurMethodId=info.genzj.yaime/.ime.YaImeService" in post_ascii_dump,
+        "IME_FLAG_FORCE_ASCII editor should keep YaIME active instead of falling back to another IME",
+    )
+    d.tap_keys("en_qwerty26", ["x", "y"], state=s_ascii)
+    assert_eq(d.query_state().text, "xy", "IME_FLAG_FORCE_ASCII password editor should commit ASCII letters directly")
 
 
 def sc_uri_pinyin_switch(d: AvdImeDriver) -> None:
@@ -2502,6 +2527,7 @@ def sc_rime_redeploy(d: AvdImeDriver) -> None:
         time.sleep(0.5)
     assert_true(deploy_ok, "Redeploy did not complete and prune raw dictionary sources in time")
     time.sleep(0.5)
+    d.press_back(pause_s=0.3)
 
     # Return to harness and verify Chinese input still composes (not raw ASCII passthrough)
     s = d.open_harness(mode="text", clear=True)

@@ -6,5 +6,6 @@
         android:icon="@mipmap/ic_launcher"
         android:imeSubtypeLocale="zh_CN"
         android:imeSubtypeMode="keyboard"
+        android:isAsciiCapable="true"
         android:label="@string/subtype_chinese" />
 </input-method>
