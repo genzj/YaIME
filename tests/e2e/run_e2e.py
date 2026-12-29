@@ -319,9 +319,23 @@ def sc_height_resize(d: AvdImeDriver) -> None:
     d.tap(done_x, reset_bar_row_y, pause_s=0.35)
     assert_true(abs(d.query_state().ime_inset_px - orig_inset) <= 8, "Closing resize bar should restore original IME inset")
 
-    # Open HeightPreviewActivity visual checkpoint
+    # Open HeightPreviewActivity (always shows the real YaIME with its inline resize bar atop)
     d.open_height_preview()
     d.checkpoint("height_preview_activity")
+
+    # Test interactive input box and 4-mode switcher (Text, URL, Email, Number — no Password)
+    assert_true(d.tap_ui_text("URL", pause_s=0.6), "Should find and tap 'URL' mode button in HeightPreviewActivity")
+    assert_true(d.ime_input_shown(), "Real IME should stay open in 'URL' mode")
+    d.checkpoint("height_preview_url_ime")
+
+    assert_true(d.tap_ui_text("邮箱", pause_s=0.6), "Should switch test box to '邮箱' mode")
+    d.checkpoint("height_preview_email_ime")
+
+    assert_true(d.tap_ui_text("数字", pause_s=0.6), "Should switch test box to '数字' mode")
+    d.checkpoint("height_preview_number_ime")
+
+    assert_true(d.tap_ui_text("收起键盘", pause_s=0.6), "Should tap '收起键盘' to dismiss the real keyboard cleanly")
+    d.checkpoint("height_preview_collapsed_back")
 
 
 def sc_settings_and_editors(d: AvdImeDriver) -> None:
@@ -1288,18 +1302,23 @@ def sc_theme_appearance_mode(d: AvdImeDriver) -> None:
         f"SettingsActivity in FOLLOW_SYSTEM under Light OS should be light, got luma={luma_settings_light:.1f}",
     )
 
-    # 2. Tap "强制深色" in SettingsActivity -> Settings immediately switches to Dark while OS stays Light
+    # 2. Navigate into "外观主题" (ThemeSettingsActivity) and tap "强制深色" -> both turn Dark while OS stays Light
+    assert_true(
+        d.tap_ui_text("外观主题", pause_s=0.7),
+        "Should find and tap '外观主题' row in SettingsActivity",
+    )
     assert_true(
         d.tap_ui_text("强制深色", pause_s=0.5),
-        "Should find and tap '强制深色' toggle in SettingsActivity",
+        "Should find and tap '强制深色' toggle in ThemeSettingsActivity",
     )
+    d.press_back(pause_s=0.6)
     shot_settings_force_dark = d.checkpoint("issue12_03_settings_force_dark_under_light_os")
     luma_settings_dark = _png_region_mean_luma(
         shot_settings_force_dark, 40, int(s.screen_h * 0.25), s.screen_w - 40, int(s.screen_h * 0.70)
     )
     assert_true(
         luma_settings_dark < 85.0,
-        f"SettingsActivity after tapping '强制深色' under Light OS must turn dark, got luma={luma_settings_dark:.1f}",
+        f"SettingsActivity after enabling '强制深色' under Light OS must turn dark, got luma={luma_settings_dark:.1f}",
     )
 
     # 3. Return to harness -> preference persisted & live IME (composing, popup, symbol panel) renders Dark under Light OS
@@ -1450,10 +1469,8 @@ def sc_haptic_settings(d: AvdImeDriver) -> None:
     d.open_haptic_settings()
     d.checkpoint("haptic_studio_mechanical_dark")
 
-    # Also verify SettingsActivity shows the updated Haptic card when scrolled down
+    # Also verify SettingsActivity hub shows the updated Haptic summary row in Dark mode
     d.open_settings()
-    d.drag(s.screen_w // 2, int(s.screen_h * 0.80), s.screen_w // 2, int(s.screen_h * 0.15), steps=8, pause_after_up_s=0.45)
-    d.drag(s.screen_w // 2, int(s.screen_h * 0.80), s.screen_w // 2, int(s.screen_h * 0.25), steps=8, pause_after_up_s=0.45)
     d.checkpoint("haptic_card_in_settings_dark")
 
     # Verify WOOD theme + typing on live IME executes smoothly with zero crashes
@@ -1538,7 +1555,7 @@ def sc_settings_single_back(d: AvdImeDriver) -> None:
 
     # 2. Pre-existing launcher SettingsActivity + stale sub-page (ThemeSettingsActivity) -> Host -> IME gear -> Back x1
     d.open_settings_from_launcher()
-    tap_button_scrolling("选择主题并预览", s.screen_w, s.screen_h)
+    tap_button_scrolling("外观主题", s.screen_w, s.screen_h)
     assert_true(
         "ThemeSettingsActivity" in d.top_resumed_activity(),
         f"Expected ThemeSettingsActivity, got {d.top_resumed_activity()}",
@@ -1590,12 +1607,12 @@ def sc_settings_single_back(d: AvdImeDriver) -> None:
     assert_true(d.ime_input_shown(), "YaIME should re-appear on external SearchActivity after single Back")
     d.checkpoint("issue13_external_host_single_back")
 
-    # 4. Normal desktop launcher entry + sub-settings back stack integrity (Theme, Height Preview, Licenses)
+    # 4. Normal desktop launcher entry + sub-settings back stack integrity (Theme, Height Preview, About -> Licenses)
     d.press_home()
     d.open_settings_from_launcher()
     assert_true("SettingsActivity" in d.top_resumed_activity(), "Launcher should open SettingsActivity")
 
-    tap_button_scrolling("选择主题并预览", s.screen_w, s.screen_h)
+    tap_button_scrolling("外观主题", s.screen_w, s.screen_h)
     assert_true(
         "ThemeSettingsActivity" in d.top_resumed_activity(),
         f"Expected ThemeSettingsActivity from Settings, got {d.top_resumed_activity()}",
@@ -1606,26 +1623,39 @@ def sc_settings_single_back(d: AvdImeDriver) -> None:
         f"Back from ThemeSettingsActivity should return to SettingsActivity, got {d.top_resumed_activity()}",
     )
 
-    tap_button_scrolling("拖动调整并实时预览高度", s.screen_w, s.screen_h)
+    tap_button_scrolling("键盘高度与输入测试", s.screen_w, s.screen_h)
     assert_true(
         "HeightPreviewActivity" in d.top_resumed_activity(),
         f"Expected HeightPreviewActivity from Settings, got {d.top_resumed_activity()}",
     )
+    # HeightPreviewActivity auto-opens the real YaIME keyboard; dismiss it first, then Back returns to SettingsActivity
+    if d.ime_input_shown():
+        d.press_back(pause_s=0.5)
     d.press_back(pause_s=0.75)
     assert_true(
         "SettingsActivity" in d.top_resumed_activity(),
         f"Back from HeightPreviewActivity should return to SettingsActivity, got {d.top_resumed_activity()}",
     )
 
+    tap_button_scrolling("关于与开源许可", s.screen_w, s.screen_h)
+    assert_true(
+        "AboutActivity" in d.top_resumed_activity(),
+        f"Expected AboutActivity from Settings, got {d.top_resumed_activity()}",
+    )
     tap_button_scrolling("开源许可与致谢", s.screen_w, s.screen_h)
     assert_true(
         "LicensesActivity" in d.top_resumed_activity(),
-        f"Expected LicensesActivity from Settings, got {d.top_resumed_activity()}",
+        f"Expected LicensesActivity from AboutActivity, got {d.top_resumed_activity()}",
+    )
+    d.press_back(pause_s=0.75)
+    assert_true(
+        "AboutActivity" in d.top_resumed_activity(),
+        f"Back from LicensesActivity should return to AboutActivity, got {d.top_resumed_activity()}",
     )
     d.press_back(pause_s=0.75)
     assert_true(
         "SettingsActivity" in d.top_resumed_activity(),
-        f"Back from LicensesActivity should return to SettingsActivity, got {d.top_resumed_activity()}",
+        f"Back from AboutActivity should return to SettingsActivity, got {d.top_resumed_activity()}",
     )
 
 
@@ -1813,10 +1843,11 @@ def sc_clipboard(d: AvdImeDriver) -> None:
     assert_eq(s.clipboard_pinned_top, "ImmortalOldPinned", "Pinned item must remain intact")
     d.checkpoint("clip_10_panel_active_dark_after_ttl")
 
-    # Return & verify SettingsActivity clipboard TTL card
+    # Return & verify GeneralSettingsActivity clipboard TTL card
     d.tap(return_btn_x, bottom_y, pause_s=0.2)
     d.set_night_mode(False)
     d.open_settings()
+    assert_true(d.tap_ui_text("通用与剪贴板", pause_s=0.6), "Should open GeneralSettingsActivity")
     # Scroll to clipboard card and tap "30天" preset
     for _ in range(5):
         if d.tap_ui_text("30天", pause_s=0.4):
@@ -1829,6 +1860,7 @@ def sc_clipboard(d: AvdImeDriver) -> None:
         )
         time.sleep(0.35)
     d.checkpoint("clip_11_settings_ttl_card")
+    d.press_back(pause_s=0.4)
     d.press_back(pause_s=0.6)
     s = d.query_state()
     assert_eq(s.clipboard_ttl_days, 30, "Selecting 30天 in Settings must persist clipboardTtlDays=30")
@@ -2724,12 +2756,12 @@ def sc_en_auto_capitalize(d: AvdImeDriver) -> None:
     d.tap_key("en_qwerty26", "space", state=s_off, pause_s=0.25)
     assert_eq(d.query_state().text, "hi ", "Issue #29: Disabling auto-cap switch must keep input lowercase")
 
-    # 9. Verify Settings UI renders the toggle cleanly
+    # 9. Verify EnglishSettingsActivity renders the toggle cleanly
     d.open_settings()
-    time.sleep(0.6)
-    d.shell("input", "swipe", "540", "1800", "540", "900", "250")
+    assert_true(d.tap_ui_text("英文输入", pause_s=0.6), "Should open EnglishSettingsActivity")
     time.sleep(0.4)
     d.checkpoint("issue29_04_settings_toggle")
+    d.press_back(pause_s=0.3)
     d.press_back(pause_s=0.4)
 
     # Restore defaults & Chinese mode
@@ -2842,12 +2874,12 @@ def sc_ui_label_language(d: AvdImeDriver) -> None:
     time.sleep(0.35)
     d.checkpoint("uilang_07_lx17_follow_system_en")
 
-    # 4. Settings UI renders the 4-option card cleanly
+    # 4. GeneralSettingsActivity renders the 4-option UI label language card cleanly
     d.open_settings()
-    time.sleep(0.6)
-    d.shell("input", "swipe", "540", "1800", "540", "750", "250")
+    assert_true(d.tap_ui_text("通用与剪贴板", pause_s=0.6), "Should open GeneralSettingsActivity")
     time.sleep(0.4)
     d.checkpoint("uilang_08_settings_card")
+    d.press_back(pause_s=0.3)
     d.press_back(pause_s=0.4)
 
     # Restore defaults
@@ -3215,6 +3247,107 @@ def sc_en_t9_shift_led(d: AvdImeDriver) -> None:
             pass
 
 
+def sc_settings_multilevel(d: AvdImeDriver) -> None:
+    """Issue #30: Verify multi-level Settings hub, hidden setup card when active, sub-pages, live summaries, and system IME entry."""
+    d.set_night_mode(False)
+    d.set_pref(
+        grid_style="UNIFORM_6COL",
+        finals_hint=True,
+        english_mode="QWERTY_26",
+        english_auto_cap=True,
+        ui_label_language="FOLLOW_INPUT_LAYOUT",
+        clipboard_ttl_days=7,
+        theme_id="default",
+        theme_appearance_mode="FOLLOW_SYSTEM",
+        height_portrait_dp=268,
+        haptic_enabled=True,
+        haptic_theme="CRISP",
+        haptic_strength="MEDIUM",
+    )
+
+    def dump_ui_xml() -> str:
+        d.shell("uiautomator", "dump", "/sdcard/yaime_ui.xml", check=False)
+        return d.shell("cat", "/sdcard/yaime_ui.xml", check=False)
+
+    try:
+        # 1. Main hub in Light mode (YaIME is already enabled & selected -> setup card must be hidden)
+        d.open_settings_from_launcher()
+        time.sleep(0.6)
+        xml_hub = dump_ui_xml()
+        assert_true("启用输入法" not in xml_hub, "Setup card ('启用输入法') must be hidden when YaIME is enabled and active")
+        for expected in ("中文输入", "英文输入", "外观主题", "键盘高度与输入测试", "触感反馈", "通用与剪贴板", "系统输入法与键盘设置", "关于与开源许可"):
+            assert_true(expected in xml_hub, f"Settings hub must contain entry {expected!r}")
+        d.checkpoint("issue30_01_hub_light")
+
+        # 2. ChineseSettingsActivity: switch to split grid and verify live summary updates on return
+        assert_true(d.tap_ui_text("中文输入", pause_s=0.6), "Should open ChineseSettingsActivity")
+        assert_true("ChineseSettingsActivity" in d.top_resumed_activity(), f"Expected ChineseSettingsActivity, got {d.top_resumed_activity()}")
+        d.checkpoint("issue30_02_chinese_light")
+        assert_true(d.tap_ui_text("左右分离+中栏标点", pause_s=0.4), "Should select SPLIT_3X3 in ChineseSettingsActivity")
+        d.press_back(pause_s=0.5)
+        xml_after_cn = dump_ui_xml()
+        assert_true("左右分离" in xml_after_cn, "Settings hub summary must reflect updated Chinese split grid")
+
+        # 3. EnglishSettingsActivity: switch to T9 and verify live summary updates on return
+        assert_true(d.tap_ui_text("英文输入", pause_s=0.6), "Should open EnglishSettingsActivity")
+        assert_true("EnglishSettingsActivity" in d.top_resumed_activity(), f"Expected EnglishSettingsActivity, got {d.top_resumed_activity()}")
+        d.checkpoint("issue30_03_english_light")
+        assert_true(d.tap_ui_text("9键 T9 预测", pause_s=0.4), "Should select T9_9 in EnglishSettingsActivity")
+        d.press_back(pause_s=0.5)
+        xml_after_en = dump_ui_xml()
+        assert_true("9键 T9 预测" in xml_after_en, "Settings hub summary must reflect updated English T9 mode")
+
+        # 4. GeneralSettingsActivity: UI label language, clipboard TTL, RIME redeploy
+        assert_true(d.tap_ui_text("通用与剪贴板", pause_s=0.6), "Should open GeneralSettingsActivity")
+        assert_true("GeneralSettingsActivity" in d.top_resumed_activity(), f"Expected GeneralSettingsActivity, got {d.top_resumed_activity()}")
+        d.checkpoint("issue30_04_general_light")
+        assert_true(d.tap_ui_text("30天", pause_s=0.4), "Should select 30-day clipboard TTL")
+        d.press_back(pause_s=0.5)
+        xml_after_gen = dump_ui_xml()
+        assert_true("剪贴板保留 30 天" in xml_after_gen, "Settings hub summary must reflect updated clipboard TTL")
+
+        # 5. AboutActivity + LicensesActivity
+        assert_true(d.tap_ui_text("关于与开源许可", pause_s=0.7), "Should open AboutActivity")
+        assert_true("AboutActivity" in d.top_resumed_activity(), f"Expected AboutActivity, got {d.top_resumed_activity()}")
+        time.sleep(0.4)
+        d.checkpoint("issue30_05_about_light")
+        assert_true(d.tap_ui_text("开源许可与致谢", pause_s=0.6), "Should open LicensesActivity from AboutActivity")
+        assert_true("LicensesActivity" in d.top_resumed_activity(), f"Expected LicensesActivity, got {d.top_resumed_activity()}")
+        d.press_back(pause_s=0.5)
+        assert_true("AboutActivity" in d.top_resumed_activity(), "Back from LicensesActivity must return to AboutActivity")
+        d.press_back(pause_s=0.5)
+
+        # 6. Dark mode visual check on hub & AboutActivity
+        d.set_night_mode(True)
+        time.sleep(0.5)
+        d.open_settings_from_launcher()
+        time.sleep(0.5)
+        d.checkpoint("issue30_06_hub_dark")
+
+        # 7. System IME settings button opens Android system keyboard settings
+        assert_true(d.tap_ui_text("系统输入法与键盘设置", pause_s=0.8), "Should tap system IME settings entry")
+        top_sys = d.top_resumed_activity()
+        assert_true(
+            "settings" in top_sys.lower() and "yaime" not in top_sys.lower(),
+            f"System IME settings entry must open Android Settings, got {top_sys}",
+        )
+        d.checkpoint("issue30_07_system_ime_settings")
+        d.press_back(pause_s=0.5)
+    finally:
+        d.set_night_mode(False)
+        d.set_pref(
+            grid_style="UNIFORM_6COL",
+            finals_hint=True,
+            english_mode="QWERTY_26",
+            english_auto_cap=True,
+            ui_label_language="FOLLOW_INPUT_LAYOUT",
+            clipboard_ttl_days=7,
+            theme_id="default",
+            theme_appearance_mode="FOLLOW_SYSTEM",
+            height_portrait_dp=268,
+        )
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -3253,6 +3386,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "repeat_space_and_backspace": sc_repeat_space_and_backspace,
     "en_qwerty_flick_down_hints": sc_en_qwerty_flick_down_hints,
     "en_t9_shift_led": sc_en_t9_shift_led,
+    "settings_multilevel": sc_settings_multilevel,
 }
 
 

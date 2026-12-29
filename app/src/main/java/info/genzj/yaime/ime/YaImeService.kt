@@ -612,7 +612,8 @@ class YaImeService : InputMethodService() {
         hapticController.applySettings(preferences.current())
         applyThemePalette()
         setCandidateExpanded(false)
-        setInlineResizeMode(false)
+        val autoOpenResize = info?.privateImeOptions?.contains(PRIVATE_IME_OPTION_HEIGHT_RESIZE) == true
+        setInlineResizeMode(autoOpenResize)
         popupOverlay?.clear()
         candidateBar?.cancelActiveCandidateDrag()
         expandedCandidatesView?.cancelActiveCandidateDrag()
@@ -2197,5 +2198,9 @@ class YaImeService : InputMethodService() {
             )
             setMeasuredDimension(w, h)
         }
+    }
+
+    companion object {
+        const val PRIVATE_IME_OPTION_HEIGHT_RESIZE = "info.genzj.yaime.height_resize=1"
     }
 }
