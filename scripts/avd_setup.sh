@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Provision a KVM-accelerated Android API 35 x86_64 AVD ("yaime_api35") with a clean-base snapshot.
+# Provision a KVM-accelerated Android API 35 x86_64 AVD ("yaime_api35") with a clean-base snapshot
+# and sync the uv-managed Python E2E toolchain (.venv + pytest + editable yaime-e2e package).
 # Idempotent: skips steps that are already completed.
 
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
 AVD_NAME="${YAIME_AVD_NAME:-yaime_api35}"
 SYS_IMG="system-images;android-35;default;x86_64"
@@ -24,7 +26,7 @@ EMULATOR="$SDK_ROOT/emulator/emulator"
 
 # 1. Install Android cmdline-tools if missing
 if [ ! -x "$SDKMANAGER" ]; then
-    echo "[1/4] Downloading Android cmdline-tools into $SDK_ROOT/cmdline-tools/latest ..."
+    echo "[1/5] Downloading Android cmdline-tools into $SDK_ROOT/cmdline-tools/latest ..."
     TMP_ZIP="$(mktemp /tmp/cmdline-tools-XXXXXX.zip)"
     TMP_DIR="$(mktemp -d /tmp/cmdline-tools-unpack-XXXXXX)"
     python3 -c "import urllib.request, sys; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" "$CMDLINE_URL" "$TMP_ZIP"
@@ -35,22 +37,22 @@ if [ ! -x "$SDKMANAGER" ]; then
     chmod +x "$SDK_ROOT/cmdline-tools/latest/bin/"*
     rm -rf "$TMP_ZIP" "$TMP_DIR"
 else
-    echo "[1/4] cmdline-tools already installed."
+    echo "[1/5] cmdline-tools already installed."
 fi
 
 # 2. Install API 35 x86_64 AOSP system image
 if [ ! -d "$SDK_ROOT/system-images/android-35/default/x86_64" ]; then
-    echo "[2/4] Installing $SYS_IMG ..."
+    echo "[2/5] Installing $SYS_IMG ..."
     yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null 2>&1 || true
     "$SDKMANAGER" --sdk_root="$SDK_ROOT" "$SYS_IMG"
 else
-    echo "[2/4] System image $SYS_IMG already installed."
+    echo "[2/5] System image $SYS_IMG already installed."
 fi
 
 # 3. Create AVD yaime_api35 if missing
 AVD_DIR="$HOME/.android/avd/${AVD_NAME}.avd"
 if [ ! -d "$AVD_DIR" ]; then
-    echo "[3/4] Creating AVD $AVD_NAME (pixel_7, API 35 x86_64) ..."
+    echo "[3/5] Creating AVD $AVD_NAME (pixel_7, API 35 x86_64) ..."
     echo "no" | "$AVDMANAGER" create avd \
         --name "$AVD_NAME" \
         --package "$SYS_IMG" \
@@ -67,13 +69,13 @@ if [ ! -d "$AVD_DIR" ]; then
     grep -q '^hw.gpu.enabled=' "$CFG" || echo 'hw.gpu.enabled=yes' >> "$CFG"
     grep -q '^hw.gpu.mode=' "$CFG" || echo 'hw.gpu.mode=swiftshader_indirect' >> "$CFG"
 else
-    echo "[3/4] AVD $AVD_NAME already exists."
+    echo "[3/5] AVD $AVD_NAME already exists."
 fi
 
 # 4. Boot once headlessly, configure deterministic settings, and save clean-base snapshot
 SNAPSHOT_DIR="$AVD_DIR/snapshots/clean-base"
 if [ ! -d "$SNAPSHOT_DIR" ]; then
-    echo "[4/4] First headless boot to configure AVD and save 'clean-base' snapshot ..."
+    echo "[4/5] First headless boot to configure AVD and save 'clean-base' snapshot ..."
     "$ADB" start-server >/dev/null 2>&1 || true
     EMU_LOG="/tmp/yaime_avd_setup.log"
     "$EMULATOR" -avd "$AVD_NAME" \
@@ -116,9 +118,21 @@ if [ ! -d "$SNAPSHOT_DIR" ]; then
     sleep 2
     cleanup_emu
     trap - EXIT
-    echo "[4/4] Snapshot 'clean-base' saved."
+    echo "[4/5] Snapshot 'clean-base' saved."
 else
-    echo "[4/4] Snapshot 'clean-base' already exists."
+    echo "[4/5] Snapshot 'clean-base' already exists."
+fi
+
+# 5. Provision uv-managed Python E2E toolchain (.venv + pytest + editable yaime-e2e)
+if command -v uv >/dev/null 2>&1; then
+    echo "[5/5] Syncing uv Python environment in $REPO_ROOT ..."
+    (cd "$REPO_ROOT" && uv sync)
+else
+    echo "[5/5] WARNING: 'uv' is not installed; skipping Python E2E venv sync." >&2
+    echo "      Install uv (https://docs.astral.sh/uv/getting-started/installation/):" >&2
+    echo "        Arch/CachyOS: sudo pacman -S uv" >&2
+    echo "        macOS/Linux:  curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
+    echo "      Then run: uv sync" >&2
 fi
 
 echo "AVD setup complete: $AVD_NAME"

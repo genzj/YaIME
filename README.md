@@ -236,18 +236,27 @@ git submodule update --init --depth 1
 
 #### 三层自动化测试
 
+> 端到端测试环境由 [`uv`](https://docs.astral.sh/uv/getting-started/installation/) + `pytest` 管理（定义于根目录 `pyproject.toml` 与 `uv.lock`）。首次运行前请安装 `uv`（例如 Arch/CachyOS：`sudo pacman -S uv`；macOS/Linux：`curl -LsSf https://astral.sh/uv/install.sh | sh`）并执行 `uv sync`（`./scripts/avd_setup.sh` 亦会自动执行）。
+
 ```bash
 # 第一层：宿主机 RIME 方案与拼写运算验证（约 5 秒）
 python3 scripts/verify_rime_schemas.py
 
-# 第二层：纯 Kotlin JVM 单元测试（约 3 秒）
+# 第二层：纯 Kotlin JVM 单元测试 + Python E2E 驱动/工具单元测试（无需 AVD）
 ./gradlew testDebugUnitTest
+uv run pytest tests/e2e/unit tests/test_check_footprint.py
 
 # 第三层：KVM 加速 Android 15 (API 35) AVD 端到端与视觉回归测试
-./scripts/avd_setup.sh
+./scripts/avd_setup.sh                    # 首次初始化 AVD 快照并同步 uv 环境
 python3 scripts/avd_ctl.py start
-python3 tests/e2e/run_e2e.py --scenario all
+uv run yaime-e2e --scenario all           # 运行全部 39 个场景（或：uv run python tests/e2e/run_e2e.py --scenario all）
 python3 scripts/avd_ctl.py stop
+
+# 手动按场景、标签或 pytest 表达式定向调试（--skip-install 跳过重复装包）：
+uv run yaime-e2e --list
+uv run yaime-e2e --scenario luanxu17_uniform,cross_popup_2d --skip-install
+uv run yaime-e2e --tag english --fail-fast --skip-install
+uv run pytest tests/e2e/suites -m "chinese and not slow" -k disambiguation -x --skip-install
 ```
 
 ---
@@ -419,18 +428,27 @@ git submodule update --init --depth 1
 
 #### Three-Tier Testing
 
+> The AVD E2E suite is managed with [`uv`](https://docs.astral.sh/uv/getting-started/installation/) + `pytest` (`pyproject.toml` & `uv.lock`). Install `uv` once before running E2E tests (e.g., Arch/CachyOS: `sudo pacman -S uv`; macOS/Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`) and run `uv sync` (also invoked automatically by `./scripts/avd_setup.sh`).
+
 ```bash
 # Tier 1: Host RIME schema & algebra verification (~5s)
 python3 scripts/verify_rime_schemas.py
 
-# Tier 2: Pure-Kotlin JVM unit tests (~3s)
+# Tier 2: Pure-Kotlin JVM unit tests + host-only Python E2E driver/helper unit tests (no AVD needed)
 ./gradlew testDebugUnitTest
+uv run pytest tests/e2e/unit tests/test_check_footprint.py
 
 # Tier 3: KVM Android 15 (API 35) AVD E2E + visual-loopback suite
-./scripts/avd_setup.sh
+./scripts/avd_setup.sh                    # First-time AVD snapshot provisioning + `uv sync`
 python3 scripts/avd_ctl.py start
-python3 tests/e2e/run_e2e.py --scenario all
+uv run yaime-e2e --scenario all           # Full 39-scenario suite (or: uv run python tests/e2e/run_e2e.py --scenario all)
 python3 scripts/avd_ctl.py stop
+
+# Manual targeted runs by scenario, tag, or pytest filter (--skip-install reuses the installed APK):
+uv run yaime-e2e --list
+uv run yaime-e2e --scenario luanxu17_uniform,cross_popup_2d --skip-install
+uv run yaime-e2e --tag english --fail-fast --skip-install
+uv run pytest tests/e2e/suites -m "chinese and not slow" -k disambiguation -x --skip-install
 ```
 
 #### Bumping Upstream Dependencies

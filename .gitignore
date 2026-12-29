@@ -6,6 +6,9 @@ app/build/
 app/.cxx/
 __pycache__/
 *.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
 local.properties
 third_party/fcitx5-prebuilt/
 test-artifacts/
