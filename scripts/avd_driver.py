@@ -276,6 +276,7 @@ class AvdImeDriver:
         self.out_dir.mkdir(parents=True, exist_ok=True)
         self._shot_counter = 0
         self.current_scenario_shots: List[str] = []
+        self.ime_offset_warnings: List[str] = []
 
     # --- Low-level ADB helpers ---
 
@@ -303,7 +304,13 @@ class AvdImeDriver:
         self.shell("ime", "set", IME_ID)
         time.sleep(0.6)
 
-    def open_harness(self, mode: str = "text", clear: bool = True, wait_ime_s: float = 12.0) -> HarnessState:
+    def open_harness(
+        self,
+        mode: str = "text",
+        clear: bool = True,
+        wait_ime_s: float = 12.0,
+        auto_recover_offset: bool = True,
+    ) -> HarnessState:
         args = [
             "am", "start",
             "--activity-clear-top",
@@ -319,7 +326,7 @@ class AvdImeDriver:
         while time.time() < deadline:
             last_state = self.query_state()
             if last_state.ime_visible and last_state.ime_inset_px > 200:
-                return last_state
+                return self.verify_or_recover_ime_surface(last_state, auto_recover=auto_recover_offset)
             time.sleep(0.35)
         if last_state is None:
             raise RuntimeError("Failed to query harness state")
@@ -382,6 +389,85 @@ class AvdImeDriver:
     def ime_input_shown(self) -> bool:
         out = self.shell("dumpsys", "input_method", check=False)
         return "mInputShown=true" in out
+
+    def ime_surface_top(self) -> Optional[float]:
+        """Returns SurfaceFlinger's displayed Y translation (ty) for the active InputMethod layer."""
+        sf_out = self.shell("dumpsys", "SurfaceFlinger", check=False)
+        lines = sf_out.splitlines()
+        for i, line in enumerate(lines):
+            if re.search(r"^\s*(?:Layer\s+\[\d+\]\s+)?InputMethod#\d+\b", line):
+                snippet = "\n".join(lines[i:i + 8])
+                m_ty = re.search(r"\btoDisplayTransform=\{[^}]*\bty=([-\d.]+)", snippet)
+                if m_ty:
+                    return float(m_ty.group(1))
+        for i, line in enumerate(lines):
+            if "InputMethod#" in line:
+                snippet = "\n".join(lines[i:i + 6])
+                m_ty = re.search(r"\btoDisplayTransform=\{[^}]*\bty=([-\d.]+)", snippet)
+                if m_ty:
+                    return float(m_ty.group(1))
+        return None
+
+    def ime_surface_offset_px(self, state: Optional[HarnessState] = None) -> Optional[float]:
+        """Returns (sf_ty - (screen_h - ime_inset_px)), or None if layer transform is unavailable."""
+        s = state or self.query_state()
+        sf_ty = self.ime_surface_top()
+        if sf_ty is None:
+            return None
+        expected_top = s.screen_h - s.ime_inset_px
+        return sf_ty - expected_top
+
+    def verify_or_recover_ime_surface(
+        self,
+        state: HarnessState,
+        auto_recover: bool = True,
+        tolerance_px: float = 4.0,
+    ) -> HarnessState:
+        """
+        Checks whether SurfaceFlinger's InputMethod layer matches expected top (screen_h - ime_inset_px).
+        If a stuck insets_animation leash offset is detected (issue #47), logs a clear diagnostic and
+        optionally recovers via hide/re-show instead of letting later taps land shifted.
+        """
+        offset = self.ime_surface_offset_px(state)
+        if offset is None or abs(offset) <= tolerance_px:
+            return state
+
+        # Allow one brief settle period in case a show animation is still finishing.
+        time.sleep(0.25)
+        state = self.query_state()
+        sf_ty = self.ime_surface_top()
+        if sf_ty is None:
+            return state
+        expected_top = state.screen_h - state.ime_inset_px
+        offset = sf_ty - expected_top
+        if abs(offset) <= tolerance_px:
+            return state
+
+        msg = (
+            f"Stuck InputMethod surface offset detected: expectedTop={expected_top} "
+            f"sf_ty={sf_ty:.1f} offset={offset:+.1f}px navBarInsetPx={state.nav_bar_inset_px}"
+        )
+        print(f"    [WARN] {msg}")
+        self.ime_offset_warnings.append(msg)
+
+        if not auto_recover:
+            return state
+
+        # Attempt clean hide + re-show to release the stuck insets_animation leash.
+        if self.ime_input_shown():
+            self.shell("input", "keyevent", "KEYCODE_BACK", check=False)
+            time.sleep(0.35)
+        self.shell("am", "broadcast", "-a", f"{PKG}.debug.ACTION_SHOW_IME", "-p", PKG, check=False)
+        deadline = time.time() + 6.0
+        while time.time() < deadline:
+            time.sleep(0.3)
+            state = self.query_state()
+            if state.ime_visible and state.ime_inset_px > 200:
+                new_offset = self.ime_surface_offset_px(state)
+                if new_offset is not None and abs(new_offset) <= tolerance_px:
+                    print(f"    [INFO] Recovered InputMethod surface offset (offset={new_offset:+.1f}px)")
+                    return state
+        return state
 
     def ime_frame_top(self, fallback_top: int = 1419) -> int:
         out = self.shell("dumpsys", "window", "windows", check=False)
@@ -808,6 +894,7 @@ class AvdImeDriver:
             f"- **Serial**: `{self.serial}`",
             f"- **Passed**: `{passed_count}/{len(results)}`",
             f"- **Crash Markers**: `{', '.join(crash_markers) if crash_markers else 'None'}`",
+            f"- **IME Surface Offset Warnings**: `{len(self.ime_offset_warnings)}`",
             "",
             "## Scenarios",
             "",

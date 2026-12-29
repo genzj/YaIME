@@ -6,12 +6,15 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.RectF
 import android.inputmethodservice.InputMethodService
+import android.os.Build
 import android.os.SystemClock
 import android.text.InputType
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -203,8 +206,25 @@ class YaImeService : InputMethodService() {
             clipToPadding = false
         }
 
+        // Pre-seed nav-bar padding synchronously before the first measure/layout pass so the IME
+        // window doesn't resize mid-show animation and strand its insets_animation leash (issue #47).
+        val initialNavPadding = resolveInitialNavBarPadding()
+        column.setPadding(initialNavPadding.left, 0, initialNavPadding.right, initialNavPadding.bottom)
+
         ViewCompat.setOnApplyWindowInsetsListener(column) { v, insets ->
-            val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            val rawNav = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            val fallback = if (rawNav.left == 0 && rawNav.right == 0 && rawNav.bottom == 0 && !v.isLaidOut) {
+                resolveInitialNavBarPadding()
+            } else {
+                ImeNavBarInsetsPolicy.Padding.ZERO
+            }
+            val nav = ImeNavBarInsetsPolicy.resolveAppliedPadding(
+                dispatchedLeft = rawNav.left,
+                dispatchedRight = rawNav.right,
+                dispatchedBottom = rawNav.bottom,
+                isLaidOut = v.isLaidOut,
+                fallbackMetricsPadding = fallback
+            )
             if (v.paddingLeft != nav.left || v.paddingRight != nav.right || v.paddingBottom != nav.bottom) {
                 v.setPadding(nav.left, 0, nav.right, nav.bottom)
                 v.post {
@@ -768,6 +788,45 @@ class YaImeService : InputMethodService() {
         emojiSearchBar?.applyPalette(palette)
         heightResizeBar?.applyPalette(palette)
         applyImeNavigationBarTheme(palette)
+    }
+
+    private fun resolveInitialNavBarPadding(): ImeNavBarInsetsPolicy.Padding {
+        val imeWindow = window?.window
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val wm = imeWindow?.windowManager ?: getSystemService(WindowManager::class.java)
+            val rawInsets = runCatching {
+                wm?.currentWindowMetrics?.windowInsets?.getInsets(WindowInsets.Type.navigationBars())
+            }.getOrNull()
+            val attrs = imeWindow?.attributes
+            if (rawInsets != null && attrs != null) {
+                val fitsNavBar = (attrs.fitInsetsTypes and WindowInsets.Type.navigationBars()) != 0
+                val fitSides = attrs.fitInsetsSides
+                return ImeNavBarInsetsPolicy.maskByFitInsets(
+                    left = rawInsets.left,
+                    right = rawInsets.right,
+                    bottom = rawInsets.bottom,
+                    fitsNavBar = fitsNavBar,
+                    fitLeft = (fitSides and WindowInsets.Side.LEFT) != 0,
+                    fitRight = (fitSides and WindowInsets.Side.RIGHT) != 0,
+                    fitBottom = (fitSides and WindowInsets.Side.BOTTOM) != 0
+                )
+            }
+            if (rawInsets != null) {
+                return ImeNavBarInsetsPolicy.Padding(
+                    left = rawInsets.left.coerceAtLeast(0),
+                    right = rawInsets.right.coerceAtLeast(0),
+                    bottom = rawInsets.bottom.coerceAtLeast(0)
+                )
+            }
+        }
+        val rootInsets = imeWindow?.decorView?.rootWindowInsets ?: return ImeNavBarInsetsPolicy.Padding.ZERO
+        val nav = WindowInsetsCompat.toWindowInsetsCompat(rootInsets)
+            .getInsets(WindowInsetsCompat.Type.navigationBars())
+        return ImeNavBarInsetsPolicy.Padding(
+            left = nav.left.coerceAtLeast(0),
+            right = nav.right.coerceAtLeast(0),
+            bottom = nav.bottom.coerceAtLeast(0)
+        )
     }
 
     @Suppress("DEPRECATION")
