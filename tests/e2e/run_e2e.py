@@ -2474,17 +2474,18 @@ def sc_rime_redeploy(d: AvdImeDriver) -> None:
     time.sleep(0.2)
     assert_eq(d.query_state().text, "中国", "Before redeploy, ztgm+space should commit 中国")
 
-    # Open Settings, scroll to the RIME redeploy button, and tap it
+    # Open Settings -> General & Clipboard, scroll to the RIME redeploy button, and tap it
     d.shell("logcat", "-c")
     d.shell("am", "start", "-n", "info.genzj.yaime/.settings.SettingsActivity")
     time.sleep(0.8)
+    assert_true(d.tap_ui_text("通用与剪贴板", pause_s=0.6), "Should open GeneralSettingsActivity")
     for _ in range(4):
         d.shell("input", "swipe", "540", "1900", "540", "400", "250")
         time.sleep(0.3)
     d.shell("uiautomator", "dump", "/sdcard/yaime_redeploy_ui.xml")
     xml = d.shell("cat", "/sdcard/yaime_redeploy_ui.xml")
     m = re.search(r'text="重新部署 RIME 词库"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
-    assert_true(m is not None, "Could not locate Redeploy button in SettingsActivity")
+    assert_true(m is not None, "Could not locate Redeploy button in GeneralSettingsActivity")
     bx = (int(m.group(1)) + int(m.group(3))) // 2
     by = (int(m.group(2)) + int(m.group(4))) // 2
     d.checkpoint("rime_redeploy_settings_button")
@@ -3348,6 +3349,35 @@ def sc_settings_multilevel(d: AvdImeDriver) -> None:
         )
 
 
+def sc_ime_surface_alignment(d: AvdImeDriver) -> None:
+    """Regression for #47: fresh IME starts must not strand the insets_animation leash at +navBarInsetPx."""
+    from avd_driver import IME_ID, PKG
+
+    d.set_pref(grid_style="UNIFORM_6COL", height_portrait_dp=268)
+    for i in range(1, 6):
+        d.shell("am", "force-stop", PKG, check=False)
+        d.shell("ime", "reset", check=False)
+        time.sleep(0.25)
+        d.shell("ime", "enable", IME_ID)
+        d.shell("ime", "set", IME_ID)
+        time.sleep(0.35)
+
+        state = d.open_harness(mode="text", clear=True, wait_ime_s=12.0, auto_recover_offset=False)
+        time.sleep(0.4)
+        state = d.query_state()
+        assert_true(state.ime_visible, f"iter {i}: IME should be visible")
+        sf_ty = d.ime_surface_top()
+        assert_true(sf_ty is not None, f"iter {i}: SurfaceFlinger InputMethod layer ty missing")
+        expected_top = state.screen_h - state.ime_inset_px
+        offset = sf_ty - expected_top
+        assert_true(
+            abs(offset) <= 2.0,
+            f"iter {i}: IME surface offset={offset:+.1f}px (sf_ty={sf_ty}, expectedTop={expected_top}, nav={state.nav_bar_inset_px})",
+        )
+    d.checkpoint("ime_surface_aligned_portrait")
+    d.wait_for_rime_ready(timeout_s=60.0)
+
+
 SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "luanxu17_uniform": sc_luanxu17_uniform,
     "luanxu17_expanded": sc_luanxu17_expanded,
@@ -3387,6 +3417,7 @@ SCENARIOS: Dict[str, Callable[[AvdImeDriver], None]] = {
     "en_qwerty_flick_down_hints": sc_en_qwerty_flick_down_hints,
     "en_t9_shift_led": sc_en_t9_shift_led,
     "settings_multilevel": sc_settings_multilevel,
+    "ime_surface_alignment": sc_ime_surface_alignment,
 }
 
 
