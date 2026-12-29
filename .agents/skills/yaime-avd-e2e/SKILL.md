@@ -41,7 +41,7 @@ First-time provisioning (installs `uv` if needed, provisions AVD + `clean-base` 
 uv sync                    # sync Python + pytest + editable yaime-e2e package directly
 ```
 
-Day-to-day AVD lifecycle via `scripts/avd_ctl.py` (or `scripts/avd_session.sh`):
+Day-to-day AVD lifecycle via `scripts/avd_ctl.py`:
 ```bash
 python3 scripts/avd_ctl.py status              # Check running AVDs and active IME
 python3 scripts/avd_ctl.py start               # Headless fast boot from clean-base snapshot
@@ -130,7 +130,7 @@ After every test run:
 When investigating a bug or user report:
 1. Copy [examples/sample_repro_test.py](./examples/sample_repro_test.py) to a temporary script in the conversation scratch directory and run it with `uv run python /path/to/repro.py` (imports `yaime_e2e` directly with zero `sys.path` patching).
 2. Clear logcat (`adb -s emulator-5554 logcat -c`), run the repro script, and capture screenshots right before and after the failure.
-3. Collect full diagnostics via `driver.collect_diagnostics()` (or `./scripts/avd_session.sh logcat <out.txt>`), which records:
+3. Collect full diagnostics via `driver.collect_diagnostics()` (or `python3 scripts/avd_ctl.py logcat <out.txt>`), which records:
    - `YaIME-RimeJNI`, `YaIME-RimeEngine`, `YAIME_HARNESS`, `AndroidRuntime:E`, `DEBUG:F`
    - `dumpsys input_method`
 4. If geometry or windowing looks wrong, also collect:
@@ -152,5 +152,5 @@ Use [references/troubleshooting-checklist.md](./references/troubleshooting-check
 Before closing the loop:
 1. Add or update an automated assertion + screenshot checkpoint in the matching domain suite under `tests/e2e/suites/test_<domain>.py` (and register any new scenario in `SCENARIO_CATALOG` in `tests/e2e/src/yaime_e2e/cli.py`; add unit tests in `tests/e2e/unit/` for any new helper logic and JVM unit tests if pure Kotlin logic).
 2. Rebuild (`./gradlew testDebugUnitTest assembleDebug`), run `uv run pytest tests/e2e/unit`, re-run the failing scenario and `uv run yaime-e2e --scenario all`, and visually re-verify the updated screenshot checkpoint.
-3. Stop the AVD (`./scripts/avd_session.sh stop`) when finished.
+3. Stop the AVD (`python3 scripts/avd_ctl.py stop`) when finished.
 4. **Always build the release APK after E2E passes**: run `./gradlew assembleRelease -PyaimeSignReleaseWithDebug=true` to verify release compilation/R8 shrinking + the `>= 5 MiB` release size guardrail, and leave `app/build/outputs/apk/release/app-release.apk` ready for physical device installation. If the size guardrail aborts, stop and ask the developer for confirmation before fixing or updating `scripts/release/footprint-baseline.json`.

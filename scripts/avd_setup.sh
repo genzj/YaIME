@@ -67,7 +67,7 @@ if [ ! -d "$AVD_DIR" ]; then
     grep -q '^hw.ramSize=' "$CFG" || echo 'hw.ramSize=4096' >> "$CFG"
     grep -q '^disk.dataPartition.size=' "$CFG" || echo 'disk.dataPartition.size=4G' >> "$CFG"
     grep -q '^hw.gpu.enabled=' "$CFG" || echo 'hw.gpu.enabled=yes' >> "$CFG"
-    grep -q '^hw.gpu.mode=' "$CFG" || echo 'hw.gpu.mode=swiftshader_indirect' >> "$CFG"
+    grep -q '^hw.gpu.mode=' "$CFG" || echo 'hw.gpu.mode=swiftshader' >> "$CFG"
 else
     echo "[3/5] AVD $AVD_NAME already exists."
 fi
@@ -80,7 +80,7 @@ if [ ! -d "$SNAPSHOT_DIR" ]; then
     EMU_LOG="/tmp/yaime_avd_setup.log"
     "$EMULATOR" -avd "$AVD_NAME" \
         -no-window -no-audio -no-boot-anim \
-        -gpu swiftshader_indirect \
+        -gpu swiftshader \
         -no-snapshot-load -no-snapshot-save \
         -port 5554 >"$EMU_LOG" 2>&1 &
     EMU_PID=$!

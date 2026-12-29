@@ -73,7 +73,7 @@ def start_avd(gui: bool = False, cold: bool = False) -> str:
     if gui:
         args += ["-gpu", "auto"]
     else:
-        args += ["-no-window", "-gpu", "swiftshader_indirect"]
+        args += ["-no-window", "-gpu", "swiftshader"]
 
     if cold or not SNAPSHOT_DIR.exists():
         args += ["-no-snapshot-load"]

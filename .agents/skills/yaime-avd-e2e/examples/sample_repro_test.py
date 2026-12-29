@@ -3,7 +3,7 @@
 Minimal template for a targeted YaIME AVD bug reproduction or new E2E test script.
 
 Run (from repo root, after `uv sync`):
-  ./scripts/avd_session.sh start
+  python3 scripts/avd_ctl.py start
   uv run python /path/to/repro.py
 """
 from __future__ import annotations

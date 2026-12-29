@@ -36,7 +36,7 @@ rime-data/
 third_party/
 ├── fcitx5-prebuilt.lock            # Pinned repo & commit SHA for prebuilt Android librime + deps
 └── fcitx5-prebuilt/                # Sparse-fetched static libs (gitignored; fetched via script from lockfile)
-scripts/                            # update_rime_ice.sh, fetch_librime_prebuilt.sh, verify_rime_schemas.py, avd_ctl.py, avd_setup.sh, avd_session.sh, release/
+scripts/                            # update_rime_ice.sh, fetch_librime_prebuilt.sh, verify_rime_schemas.py, avd_ctl.py, avd_setup.sh, release/
 pyproject.toml / .python-version    # uv-managed Python toolchain, pytest config, editable yaime-e2e package & `yaime-e2e` CLI
 tests/
 ├── test_check_footprint.py         # Release size & flash footprint guardrail unit tests
