@@ -99,9 +99,11 @@ Always run the fastest tier that covers your change before escalating to heavier
 | Tier | Scope | Command | Speed |
 |---|---|---|---|
 | **Tier 1: Host RIME Schema Verification** | `yaime_luanxu17`, `yaime_en_t9`, `yaime_en_qwerty` algebra, dictionaries, real-pinyin comments, regressions, userdb delete | Activate skill **`yaime-rime-verifier`** (`.agents/skills/yaime-rime-verifier/SKILL.md`):<br>`python3 scripts/verify_rime_schemas.py`<br>*(or `meson test -C build/rime-verifier --verbose`)* | ~5s |
-| **Tier 2: Host Unit Tests (JVM + Python)** | Kotlin (`KeyGestureDetector`, `CrossPopupLayout`, `RealPinyinFormatter`, `LayoutIntegrity`, `ImePreferences`) + Python (`yaime_e2e` driver/helpers/CLI, `check_footprint`, TOML RIME cases) | `./gradlew testDebugUnitTest`<br>`uv run pytest tests/e2e/unit tests/test_check_footprint.py tests/test_rime_schema_cases.py` | ~2–5s |
+| **Tier 2: Host Unit Tests (JVM + Python)** | Kotlin (`KeyGestureDetector`, `CrossPopupLayout`, `RealPinyinFormatter`, `LayoutIntegrity`, `ImePreferences`) + Python (`yaime_e2e` driver/helpers/CLI, `avd_ctl`, `check_footprint`, TOML RIME cases) | `./gradlew testDebugUnitTest`<br>`uv run pytest tests/e2e/unit tests/test_avd_ctl.py tests/test_check_footprint.py tests/test_rime_schema_cases.py` | ~2–5s |
 | **Tier 3: AVD E2E + Visual Loopback** | Real touch/flick/long-press-slide gestures, Android 15 window insets, `InputConnection`, visual rendering (Light/Dark, popups, height resize), `logcat` crash audit | Activate skill **`yaime-avd-e2e`** (`.agents/skills/yaime-avd-e2e/SKILL.md`):<br>`python3 scripts/avd_ctl.py start`<br>`uv run yaime-e2e --scenario all`<br>`python3 scripts/avd_ctl.py stop` | ~30s |
 | **Post-E2E: Release Build & Footprint Gate** | Full R8/ProGuard minified release build (`app-release.apk` ready for physical device install) + `>= 5 MiB` build-size check (and optional host flash check) | `./gradlew assembleRelease -PyaimeSignReleaseWithDebug=true`<br>*(optional flash check: `python3 scripts/release/check_footprint.py --mode flash`)* | ~45s |
+
+> **GitHub Actions CI vs. Release gating**: `.github/workflows/ci.yml` runs Tiers 1 & 2 on every PR and push to `main` (skipping Tier 3 to keep PR CI fast). `.github/workflows/release.yml` runs **all three tiers** (`verify` for Tiers 1 & 2, `verify-flash-usage` for build-size/flash gates, and `verify-e2e` for Tier 3 KVM AVD E2E) on tagged releases (`v*.*.*` / `mode=release`), and all three must pass before human reviewers are prompted to approve `build-sign-publish`.
 
 ## 5. Iterative Development Methodology
 
