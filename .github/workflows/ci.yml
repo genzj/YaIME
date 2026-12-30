@@ -43,10 +43,10 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Tier 2 — Run Python E2E helper, footprint & RIME case unit tests
+      - name: Tier 2 — Run Python E2E helper, AVD controller, footprint & RIME case unit tests
         run: |
           uv sync --locked
-          uv run pytest tests/e2e/unit tests/test_check_footprint.py tests/test_rime_schema_cases.py
+          uv run pytest tests/e2e/unit tests/test_avd_ctl.py tests/test_check_footprint.py tests/test_rime_schema_cases.py
 
       - name: Cache prebuilt librime (keyed on lockfile)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
