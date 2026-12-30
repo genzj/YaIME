@@ -7,6 +7,8 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}"
+ANDROID_USER_HOME="${ANDROID_USER_HOME:-$HOME/.android}"
+AVD_HOME="${ANDROID_AVD_HOME:-$ANDROID_USER_HOME/avd}"
 AVD_NAME="${YAIME_AVD_NAME:-yaime_api35}"
 SYS_IMG="system-images;android-35;default;x86_64"
 CMDLINE_URL="${ANDROID_CMDLINE_TOOLS_URL:-https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip}"
@@ -18,7 +20,10 @@ fi
 
 export ANDROID_HOME="$SDK_ROOT"
 export ANDROID_SDK_ROOT="$SDK_ROOT"
+export ANDROID_USER_HOME
+export ANDROID_AVD_HOME="$AVD_HOME"
 export YAIME_AVD_NAME="$AVD_NAME"
+mkdir -p "$ANDROID_AVD_HOME"
 
 SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
 AVDMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/avdmanager"
@@ -49,9 +54,9 @@ else
 fi
 
 # 3. Create AVD yaime_api35 if missing
-AVD_DIR="$HOME/.android/avd/${AVD_NAME}.avd"
-if [ ! -d "$AVD_DIR" ]; then
-    echo "[3/5] Creating AVD $AVD_NAME (pixel_7, API 35 x86_64) ..."
+AVD_DIR="$ANDROID_AVD_HOME/${AVD_NAME}.avd"
+if [ ! -f "$AVD_DIR/config.ini" ]; then
+    echo "[3/5] Creating AVD $AVD_NAME (pixel_7, API 35 x86_64) in $ANDROID_AVD_HOME ..."
     echo "no" | "$AVDMANAGER" create avd \
         --name "$AVD_NAME" \
         --package "$SYS_IMG" \
@@ -59,6 +64,13 @@ if [ ! -d "$AVD_DIR" ]; then
         --force
 
     CFG="$AVD_DIR/config.ini"
+    if [ ! -f "$CFG" ]; then
+        echo "ERROR: Expected AVD config at $CFG after avdmanager create avd." >&2
+        echo "  ANDROID_USER_HOME=$ANDROID_USER_HOME" >&2
+        echo "  ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >&2
+        "$AVDMANAGER" list avd >&2 || true
+        exit 1
+    fi
     # Ensure soft keyboard always appears even when host has a physical keyboard
     sed -i 's/^hw.keyboard=.*/hw.keyboard=no/' "$CFG" || true
     grep -q '^hw.keyboard=' "$CFG" || echo 'hw.keyboard=no' >> "$CFG"
@@ -68,7 +80,7 @@ if [ ! -d "$AVD_DIR" ]; then
     grep -q '^hw.gpu.enabled=' "$CFG" || echo 'hw.gpu.enabled=yes' >> "$CFG"
     grep -q '^hw.gpu.mode=' "$CFG" || echo 'hw.gpu.mode=swiftshader' >> "$CFG"
 else
-    echo "[3/5] AVD $AVD_NAME already exists."
+    echo "[3/5] AVD $AVD_NAME already exists at $AVD_DIR."
 fi
 
 # 4. Boot once headlessly, configure deterministic settings, and save clean-base snapshot
