@@ -34,7 +34,7 @@ class InlineComposingPreviewPolicyTest {
         val preview = InlineComposingPreviewPolicy.resolveInlinePreview(
             state = state,
             selector = selector,
-            currentMode = InputMode.LUANXU_17,
+            currentMode = InputMode.CHINESE,
             isEnglishQwerty = false,
             shiftState = ShiftState.LOWER,
             isEmojiSearchActive = false
@@ -44,7 +44,7 @@ class InlineComposingPreviewPolicyTest {
         val plan = InlineComposingPreviewPolicy.resolveAutoCommitPlan(
             state = state,
             selector = selector,
-            currentMode = InputMode.LUANXU_17,
+            currentMode = InputMode.CHINESE,
             isEnglishQwerty = false,
             shiftState = ShiftState.LOWER,
             isEmojiSearchActive = false
@@ -70,13 +70,13 @@ class InlineComposingPreviewPolicyTest {
         assertEquals(
             "的",
             InlineComposingPreviewPolicy.resolveInlinePreview(
-                singleKeyD, selectorD, InputMode.LUANXU_17, false, ShiftState.LOWER, false
+                singleKeyD, selectorD, InputMode.CHINESE, false, ShiftState.LOWER, false
             )
         )
         assertEquals(
             AutoCommitPlan(commitCandidateIndex = 0, commitToLearn = true, consumeSingleShift = false),
             InlineComposingPreviewPolicy.resolveAutoCommitPlan(
-                singleKeyD, selectorD, InputMode.LUANXU_17, false, ShiftState.LOWER, false
+                singleKeyD, selectorD, InputMode.CHINESE, false, ShiftState.LOWER, false
             )
         )
 
@@ -96,7 +96,7 @@ class InlineComposingPreviewPolicyTest {
         assertEquals(
             "我的",
             InlineComposingPreviewPolicy.resolveInlinePreview(
-                oddKeyWxd, selectorWxd, InputMode.LUANXU_17, false, ShiftState.LOWER, false
+                oddKeyWxd, selectorWxd, InputMode.CHINESE, false, ShiftState.LOWER, false
             )
         )
     }
@@ -120,12 +120,12 @@ class InlineComposingPreviewPolicyTest {
         val selector = PinyinCandidateFilter.compute(state, selectedPinyin = "teng")
 
         val preview = InlineComposingPreviewPolicy.resolveInlinePreview(
-            state, selector, InputMode.LUANXU_17, false, ShiftState.LOWER, false
+            state, selector, InputMode.CHINESE, false, ShiftState.LOWER, false
         )
         assertEquals("疼", preview)
 
         val plan = InlineComposingPreviewPolicy.resolveAutoCommitPlan(
-            state, selector, InputMode.LUANXU_17, false, ShiftState.LOWER, false
+            state, selector, InputMode.CHINESE, false, ShiftState.LOWER, false
         )
         assertEquals(AutoCommitPlan(commitCandidateIndex = 2, commitToLearn = true, consumeSingleShift = false), plan)
     }
@@ -147,7 +147,7 @@ class InlineComposingPreviewPolicyTest {
         val selector = PinyinCandidateFilter.compute(state, selectedPinyin = null)
 
         val preview = InlineComposingPreviewPolicy.resolveInlinePreview(
-            state, selector, InputMode.LUANXU_17, false, ShiftState.LOWER, false
+            state, selector, InputMode.CHINESE, false, ShiftState.LOWER, false
         )
         assertEquals("听说", preview)
 
@@ -169,13 +169,13 @@ class InlineComposingPreviewPolicyTest {
         assertEquals(
             "不跑",
             InlineComposingPreviewPolicy.resolveInlinePreview(
-                partialAmbiguous, selPao, InputMode.LUANXU_17, false, ShiftState.LOWER, false
+                partialAmbiguous, selPao, InputMode.CHINESE, false, ShiftState.LOWER, false
             )
         )
         assertEquals(
             2,
             InlineComposingPreviewPolicy.resolveAutoCommitPlan(
-                partialAmbiguous, selPao, InputMode.LUANXU_17, false, ShiftState.LOWER, false
+                partialAmbiguous, selPao, InputMode.CHINESE, false, ShiftState.LOWER, false
             )?.commitCandidateIndex
         )
     }
@@ -195,11 +195,11 @@ class InlineComposingPreviewPolicyTest {
         assertEquals(
             "听",
             InlineComposingPreviewPolicy.resolveInlinePreview(
-                withPrefix, selPrefix, InputMode.LUANXU_17, false, ShiftState.LOWER, false
+                withPrefix, selPrefix, InputMode.CHINESE, false, ShiftState.LOWER, false
             )
         )
         val plan = InlineComposingPreviewPolicy.resolveAutoCommitPlan(
-            withPrefix, selPrefix, InputMode.LUANXU_17, false, ShiftState.LOWER, false
+            withPrefix, selPrefix, InputMode.CHINESE, false, ShiftState.LOWER, false
         )
         assertEquals(AutoCommitPlan(commitCandidateIndex = null, commitToLearn = false, consumeSingleShift = false), plan)
 
@@ -216,7 +216,7 @@ class InlineComposingPreviewPolicyTest {
         assertEquals(
             "bt",
             InlineComposingPreviewPolicy.resolveInlinePreview(
-                noPrefix, selEmpty, InputMode.LUANXU_17, false, ShiftState.LOWER, false
+                noPrefix, selEmpty, InputMode.CHINESE, false, ShiftState.LOWER, false
             )
         )
     }
@@ -303,12 +303,12 @@ class InlineComposingPreviewPolicyTest {
 
         assertNull(
             InlineComposingPreviewPolicy.resolveInlinePreview(
-                composing, selector, InputMode.LUANXU_17, false, ShiftState.LOWER, isEmojiSearchActive = true
+                composing, selector, InputMode.CHINESE, false, ShiftState.LOWER, isEmojiSearchActive = true
             )
         )
         assertNull(
             InlineComposingPreviewPolicy.resolveAutoCommitPlan(
-                composing, selector, InputMode.LUANXU_17, false, ShiftState.LOWER, isEmojiSearchActive = true
+                composing, selector, InputMode.CHINESE, false, ShiftState.LOWER, isEmojiSearchActive = true
             )
         )
 
@@ -316,12 +316,70 @@ class InlineComposingPreviewPolicyTest {
         val idleSelector = PinyinCandidateFilter.compute(idle, selectedPinyin = null)
         assertNull(
             InlineComposingPreviewPolicy.resolveInlinePreview(
-                idle, idleSelector, InputMode.LUANXU_17, false, ShiftState.LOWER, isEmojiSearchActive = false
+                idle, idleSelector, InputMode.CHINESE, false, ShiftState.LOWER, isEmojiSearchActive = false
             )
         )
         assertNull(
             InlineComposingPreviewPolicy.resolveAutoCommitPlan(
-                idle, idleSelector, InputMode.LUANXU_17, false, ShiftState.LOWER, isEmojiSearchActive = false
+                idle, idleSelector, InputMode.CHINESE, false, ShiftState.LOWER, isEmojiSearchActive = false
+            )
+        )
+    }
+
+    @Test
+    fun fullPinyin26PreviewsTopCandidateAndChineseCapsLockForcesUppercase() {
+        val p26State = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.FULL_PINYIN_26,
+            rawInput = "nihaoma",
+            preedit = "你hao ma",
+            realPinyinHint = "你 hao ma",
+            candidates = listOf(RimeCandidate("好吗", ""), RimeCandidate("好嘛", ""))
+        )
+        val p26Selector = PinyinCandidateFilter.compute(p26State, selectedPinyin = null)
+        assertEquals(
+            "你好吗",
+            InlineComposingPreviewPolicy.resolveInlinePreview(
+                p26State, p26Selector, InputMode.CHINESE, false, ShiftState.LOWER, false
+            )
+        )
+        assertEquals(
+            AutoCommitPlan(commitCandidateIndex = 0, commitToLearn = true, consumeSingleShift = false),
+            InlineComposingPreviewPolicy.resolveAutoCommitPlan(
+                p26State, p26Selector, InputMode.CHINESE, false, ShiftState.LOWER, false
+            )
+        )
+
+        val capsEnState = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.ENGLISH_QWERTY,
+            rawInput = "hel",
+            preedit = "hel",
+            candidates = listOf(RimeCandidate("hello", ""))
+        )
+        val capsSelector = PinyinCandidateFilter.compute(capsEnState, selectedPinyin = null)
+        assertEquals(
+            "HEL",
+            InlineComposingPreviewPolicy.resolveInlinePreview(
+                capsEnState,
+                capsSelector,
+                InputMode.CHINESE,
+                isEnglishQwerty = false,
+                shiftState = ShiftState.CAPS_LOCK,
+                isEmojiSearchActive = false,
+                isChineseCapsEnglish = true
+            )
+        )
+        assertEquals(
+            AutoCommitPlan(commitCandidateIndex = null, commitToLearn = false, consumeSingleShift = false),
+            InlineComposingPreviewPolicy.resolveAutoCommitPlan(
+                capsEnState,
+                capsSelector,
+                InputMode.CHINESE,
+                isEnglishQwerty = false,
+                shiftState = ShiftState.CAPS_LOCK,
+                isEmojiSearchActive = false,
+                isChineseCapsEnglish = true
             )
         )
     }

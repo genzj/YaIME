@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import info.genzj.yaime.haptics.ClassicHapticDuration
 import info.genzj.yaime.haptics.HapticStrength
 import info.genzj.yaime.haptics.HapticTheme
+import info.genzj.yaime.keyboard.model.ChineseLayoutMode
 import info.genzj.yaime.keyboard.model.EnglishLayoutMode
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.theme.ThemeAppearanceMode
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 data class ImeSettings(
+    val chineseMode: ChineseLayoutMode = ChineseLayoutMode.FULL_PINYIN_26,
     val luanxu17GridStyle: Luanxu17GridStyle = Luanxu17GridStyle.UNIFORM_6COL,
     val showLuanxuFinalsHint: Boolean = true,
     val englishMode: EnglishLayoutMode = EnglishLayoutMode.QWERTY_26,
@@ -27,7 +29,8 @@ data class ImeSettings(
     val hapticClassicDuration: ClassicHapticDuration = ClassicHapticDuration.DEFAULT,
     val themeId: String = ThemeCatalog.DEFAULT_THEME_ID,
     val themeAppearanceMode: ThemeAppearanceMode = ThemeAppearanceMode.DEFAULT,
-    val clipboardTtlDays: Int = ImePreferences.DEFAULT_CLIPBOARD_TTL_DAYS
+    val clipboardTtlDays: Int = ImePreferences.DEFAULT_CLIPBOARD_TTL_DAYS,
+    val setupWizardCompleted: Boolean = false
 )
 
 class ImePreferences(context: Context) {
@@ -51,6 +54,14 @@ class ImePreferences(context: Context) {
     }
 
     fun current(): ImeSettings = _settings.value
+
+    fun setChineseMode(mode: ChineseLayoutMode) {
+        prefs.edit().putString(KEY_CHINESE_MODE, mode.name).apply()
+    }
+
+    fun setSetupWizardCompleted(completed: Boolean) {
+        prefs.edit().putBoolean(KEY_SETUP_WIZARD_COMPLETED, completed).apply()
+    }
 
     fun setLuanxu17GridStyle(style: Luanxu17GridStyle) {
         prefs.edit().putString(KEY_GRID_STYLE, style.name).apply()
@@ -116,6 +127,12 @@ class ImePreferences(context: Context) {
     }
 
     private fun readSettings(): ImeSettings {
+        val chineseMode = runCatching {
+            ChineseLayoutMode.valueOf(
+                prefs.getString(KEY_CHINESE_MODE, ChineseLayoutMode.FULL_PINYIN_26.name)!!
+            )
+        }.getOrDefault(ChineseLayoutMode.FULL_PINYIN_26)
+
         val gridStyle = runCatching {
             Luanxu17GridStyle.valueOf(
                 prefs.getString(KEY_GRID_STYLE, Luanxu17GridStyle.UNIFORM_6COL.name)!!
@@ -153,6 +170,7 @@ class ImePreferences(context: Context) {
         )
 
         return ImeSettings(
+            chineseMode = chineseMode,
             luanxu17GridStyle = gridStyle,
             showLuanxuFinalsHint = prefs.getBoolean(KEY_SHOW_FINALS_HINT, true),
             englishMode = englishMode,
@@ -172,12 +190,15 @@ class ImePreferences(context: Context) {
             themeAppearanceMode = themeAppearanceMode,
             clipboardTtlDays = clampClipboardTtlDays(
                 prefs.getInt(KEY_CLIPBOARD_TTL_DAYS, DEFAULT_CLIPBOARD_TTL_DAYS)
-            )
+            ),
+            setupWizardCompleted = prefs.getBoolean(KEY_SETUP_WIZARD_COMPLETED, false)
         )
     }
 
     companion object {
         private const val PREFS_NAME = "yaime_settings"
+        private const val KEY_CHINESE_MODE = "chinese_layout_mode"
+        private const val KEY_SETUP_WIZARD_COMPLETED = "setup_wizard_completed"
         private const val KEY_GRID_STYLE = "luanxu17_grid_style"
         private const val KEY_SHOW_FINALS_HINT = "show_luanxu_finals_hint"
         private const val KEY_ENGLISH_MODE = "english_layout_mode"

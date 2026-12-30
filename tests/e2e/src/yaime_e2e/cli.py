@@ -24,6 +24,8 @@ class ScenarioSpec:
 
 
 SCENARIO_CATALOG: Tuple[ScenarioSpec, ...] = (
+    # 26-Key Chinese Full Pinyin
+    ScenarioSpec("pinyin26_poc_smoke", "test_pinyin26.py", ("chinese", "rime", "visual")),
     # Luanxu 17 Core
     ScenarioSpec("luanxu17_uniform", "test_luanxu17_core.py", ("chinese",)),
     ScenarioSpec("luanxu17_expanded", "test_luanxu17_core.py", ("chinese",)),

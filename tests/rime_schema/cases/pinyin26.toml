@@ -1,0 +1,296 @@
+# Issue #23: 26-Key Chinese Full Pinyin (yaime_pinyin26) verification suite
+
+# 1. Core full pinyin phrases & sentences
+[[candidate]]
+label = "p26_nihao"
+schema = "yaime_pinyin26"
+keys = "nihao"
+expected_text = "你好"
+max_rank = 0
+verify_commit = true
+
+[[candidate]]
+label = "p26_tingshuo"
+schema = "yaime_pinyin26"
+keys = "tingshuo"
+expected_text = "听说"
+max_rank = 0
+
+[[candidate]]
+label = "p26_zhonghuarenmingongheguo"
+schema = "yaime_pinyin26"
+keys = "zhonghuarenmingongheguo"
+expected_text = "中华人民共和国"
+max_rank = 0
+
+[[candidate]]
+label = "p26_pinyin"
+schema = "yaime_pinyin26"
+keys = "pinyin"
+expected_text = "拼音"
+max_rank = 1
+
+# 2. Syllable separator (分词 ')
+[[candidate]]
+label = "p26_sep_xian"
+schema = "yaime_pinyin26"
+keys = "xi'an"
+expected_text = "西安"
+max_rank = 0
+verify_commit = true
+
+[[candidate]]
+label = "p26_sep_fangan"
+schema = "yaime_pinyin26"
+keys = "fang'an"
+expected_text = "方案"
+max_rank = 0
+
+# 3. Super-jianpin (超级简拼)
+[[candidate]]
+label = "p26_jianpin_nh"
+schema = "yaime_pinyin26"
+keys = "nh"
+expected_text = "你好"
+window = 10
+
+[[candidate]]
+label = "p26_jianpin_chsh"
+schema = "yaime_pinyin26"
+keys = "chsh"
+expected_text = "城市"
+window = 10
+
+[[candidate]]
+label = "p26_jianpin_wsm"
+schema = "yaime_pinyin26"
+keys = "wsm"
+expected_text = "为什么"
+window = 10
+
+[[candidate]]
+label = "p26_jianpin_zhrmghg"
+schema = "yaime_pinyin26"
+keys = "zhrmghg"
+expected_text = "中华人民共和国"
+max_rank = 0
+
+# 4. v <-> ü / u tolerance
+[[candidate]]
+label = "p26_v_nv"
+schema = "yaime_pinyin26"
+keys = "nv"
+expected_text = "女"
+window = 5
+
+[[candidate]]
+label = "p26_v_lv"
+schema = "yaime_pinyin26"
+keys = "lv"
+expected_text = "绿"
+window = 10
+
+[[candidate]]
+label = "p26_v_nve"
+schema = "yaime_pinyin26"
+keys = "nve"
+expected_text = "虐"
+window = 10
+
+[[candidate]]
+label = "p26_v_lve"
+schema = "yaime_pinyin26"
+keys = "lve"
+expected_text = "略"
+window = 10
+
+[[candidate]]
+label = "p26_v_nvren"
+schema = "yaime_pinyin26"
+keys = "nvren"
+expected_text = "女人"
+max_rank = 0
+
+[[candidate]]
+label = "p26_v_qv"
+schema = "yaime_pinyin26"
+keys = "qv"
+expected_text = "去"
+window = 5
+
+# 5. Typo auto-correction
+[[candidate]]
+label = "p26_typo_nihoa"
+schema = "yaime_pinyin26"
+keys = "nihoa"
+expected_text = "你好"
+window = 5
+
+[[candidate]]
+label = "p26_typo_zhogn"
+schema = "yaime_pinyin26"
+keys = "zhogn"
+expected_text = "中"
+window = 10
+
+[[candidate]]
+label = "p26_typo_hzi"
+schema = "yaime_pinyin26"
+keys = "hzi"
+expected_text = "只"
+window = 15
+
+# 6. Pinned candidates (pin_cand_filter)
+[[candidate]]
+label = "p26_pin_d"
+schema = "yaime_pinyin26"
+keys = "d"
+expected_text = "的"
+max_rank = 0
+
+[[candidate]]
+label = "p26_pin_m"
+schema = "yaime_pinyin26"
+keys = "m"
+expected_text = "吗"
+max_rank = 0
+
+[[candidate]]
+label = "p26_pin_hm"
+schema = "yaime_pinyin26"
+keys = "hm"
+expected_text = "后面"
+max_rank = 0
+
+# 7. Mixed English (melt_eng + cn_en + autocap_filter + reduce_english_filter)
+[[candidate]]
+label = "p26_eng_iphone"
+schema = "yaime_pinyin26"
+keys = "iphone"
+expected_text = "iPhone"
+window = 15
+
+[[candidate]]
+label = "p26_eng_autocap_hello"
+schema = "yaime_pinyin26"
+keys = "Hello"
+expected_text = "Hello"
+max_rank = 0
+
+[[candidate]]
+label = "p26_cnen_Txu_upper"
+schema = "yaime_pinyin26"
+keys = "Txu"
+expected_text = "T恤"
+max_rank = 0
+
+[[candidate]]
+label = "p26_cnen_txu"
+schema = "yaime_pinyin26"
+keys = "txu"
+expected_text = "T恤"
+window = 45
+
+[[candidate]]
+label = "p26_cnen_Xguang_upper"
+schema = "yaime_pinyin26"
+keys = "Xguang"
+expected_text = "X光"
+max_rank = 0
+
+[[candidate]]
+label = "p26_cnen_xguang"
+schema = "yaime_pinyin26"
+keys = "xguang"
+expected_text = "X光"
+window = 45
+
+[[candidate]]
+label = "p26_cnen_hongbuff"
+schema = "yaime_pinyin26"
+keys = "hongbuff"
+expected_text = "红Buff"
+max_rank = 0
+
+[[order]]
+label = "p26_reduce_english_rug"
+schema = "yaime_pinyin26"
+keys = "rug"
+expected_before = "如果"
+expected_after = "rug"
+window = 120
+
+# 7b. Mixed English-first & Chinese-first 1-tap candidates (yaime_mixed_en_cn.lua)
+[[candidate]]
+label = "p26_mixed_Test_sep_zhongwen"
+schema = "yaime_pinyin26"
+keys = "Test'zhongwen"
+expected_text = "Test中文"
+window = 5
+verify_commit = true
+
+[[candidate]]
+label = "p26_mixed_Testzhongwen"
+schema = "yaime_pinyin26"
+keys = "Testzhongwen"
+expected_text = "Test中文"
+window = 5
+
+[[candidate]]
+label = "p26_mixed_testzhongwen"
+schema = "yaime_pinyin26"
+keys = "testzhongwen"
+expected_text = "test中文"
+window = 10
+
+[[candidate]]
+label = "p26_mixed_iphonezhongwen"
+schema = "yaime_pinyin26"
+keys = "iphonezhongwen"
+expected_text = "iPhone中文"
+window = 10
+
+[[candidate]]
+label = "p26_mixed_zhongwentest"
+schema = "yaime_pinyin26"
+keys = "zhongwentest"
+expected_text = "中文test"
+window = 10
+
+# Pure-Chinese non-regression guards (ambiguous pinyin prefixes an/he/man/can must stay #0 Chinese)
+[[candidate]]
+label = "p26_pure_cn_anquan"
+schema = "yaime_pinyin26"
+keys = "anquan"
+expected_text = "安全"
+max_rank = 0
+
+[[candidate]]
+label = "p26_pure_cn_hezuo"
+schema = "yaime_pinyin26"
+keys = "hezuo"
+expected_text = "合作"
+max_rank = 0
+
+[[candidate]]
+label = "p26_pure_cn_manman"
+schema = "yaime_pinyin26"
+keys = "manman"
+expected_text = "慢慢"
+max_rank = 0
+
+[[candidate]]
+label = "p26_pure_cn_canjia"
+schema = "yaime_pinyin26"
+keys = "canjia"
+expected_text = "参加"
+max_rank = 0
+
+# 8. User dictionary phrase learning & candidate deletion
+[[user_dict_delete]]
+label = "p26_userdb_delete"
+schema = "yaime_pinyin26"
+keys = "maolibuyu"
+select_steps = ["猫", "狸", "不", "语"]
+expected_commit = "猫狸不语"
+window = 150

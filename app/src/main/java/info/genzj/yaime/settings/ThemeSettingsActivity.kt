@@ -32,12 +32,15 @@ import info.genzj.yaime.keyboard.gesture.ActiveKeyVisualState
 import info.genzj.yaime.keyboard.gesture.FlickDirection
 import info.genzj.yaime.keyboard.layouts.EnglishLayouts
 import info.genzj.yaime.keyboard.layouts.Luanxu17Layouts
+import info.genzj.yaime.keyboard.layouts.Pinyin26Layout
+import info.genzj.yaime.keyboard.model.ChineseLayoutMode
 import info.genzj.yaime.keyboard.model.KeyAction
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.keyboard.model.PopupOption
 import info.genzj.yaime.keyboard.model.ShiftState
 import info.genzj.yaime.prefs.ImePreferences
 import info.genzj.yaime.rime.IndexedCandidate
+import info.genzj.yaime.rime.PinyinCandidateFilter
 import info.genzj.yaime.rime.PinyinSelectorState
 import info.genzj.yaime.rime.RimeCandidate
 import info.genzj.yaime.rime.RimeSchema
@@ -314,7 +317,7 @@ class ThemeSettingsActivity : AppCompatActivity() {
         }
 
         val stageStack = FrameLayout(this)
-        buildSceneComposing(settings.luanxu17GridStyle, settings.showLuanxuFinalsHint)
+        buildSceneComposing(settings.chineseMode, settings.luanxu17GridStyle, settings.showLuanxuFinalsHint)
         buildSceneSymbols()
         buildSceneFeedback()
 
@@ -387,7 +390,11 @@ class ThemeSettingsActivity : AppCompatActivity() {
         preferences.release()
     }
 
-    private fun buildSceneComposing(gridStyle: Luanxu17GridStyle, showFinalsHint: Boolean) {
+    private fun buildSceneComposing(
+        chineseMode: ChineseLayoutMode,
+        gridStyle: Luanxu17GridStyle,
+        showFinalsHint: Boolean
+    ) {
         val d = resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
         val kbHeightPx = dp(PREVIEW_KB_HEIGHT_DP)
@@ -407,11 +414,14 @@ class ThemeSettingsActivity : AppCompatActivity() {
             isClickable = false
             isFocusable = false
         }
-        populateSampleComposingBar(previewComposingBar)
+        populateSampleComposingBar(previewComposingBar, chineseMode)
 
-        val layout = when (gridStyle) {
-            Luanxu17GridStyle.UNIFORM_6COL -> Luanxu17Layouts.buildUniform6Col(showFinalsHint)
-            Luanxu17GridStyle.SPLIT_3X3 -> Luanxu17Layouts.buildSplit3x3(showFinalsHint)
+        val layout = when (chineseMode) {
+            ChineseLayoutMode.FULL_PINYIN_26 -> Pinyin26Layout.build(isChineseComposing = true)
+            ChineseLayoutMode.LUANXU_17 -> when (gridStyle) {
+                Luanxu17GridStyle.UNIFORM_6COL -> Luanxu17Layouts.buildUniform6Col(showFinalsHint)
+                Luanxu17GridStyle.SPLIT_3X3 -> Luanxu17Layouts.buildSplit3x3(showFinalsHint)
+            }
         }
         previewLuanxuKeyboard = KeyboardView(this).apply {
             previewOnly = true
@@ -550,7 +560,10 @@ class ThemeSettingsActivity : AppCompatActivity() {
         sceneFeedbackRoot.addView(previewEnglishKeyboard, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, enKbHeightPx))
     }
 
-    private fun populateSampleComposingBar(bar: CandidateBarView) {
+    private fun populateSampleComposingBar(
+        bar: CandidateBarView,
+        chineseMode: ChineseLayoutMode = ChineseLayoutMode.LUANXU_17
+    ) {
         val candidates = listOf(
             RimeCandidate("世界", "shijie"),
             RimeCandidate("时间", "shijian"),
@@ -558,6 +571,21 @@ class ThemeSettingsActivity : AppCompatActivity() {
             RimeCandidate("设计", "sheji"),
             RimeCandidate("事件", "shijian")
         )
+        if (chineseMode == ChineseLayoutMode.FULL_PINYIN_26) {
+            val uiState = RimeUiState(
+                isReady = true,
+                activeSchema = RimeSchema.FULL_PINYIN_26,
+                rawInput = "woshijie",
+                preedit = "我shi jie",
+                realPinyinHint = "我 shi jie",
+                highlightedIndex = 0,
+                candidates = candidates,
+                hasMoreCandidates = true
+            )
+            val selectorState = PinyinCandidateFilter.compute(uiState, null)
+            bar.renderRimeState(uiState, selectorState)
+            return
+        }
         val uiState = RimeUiState(
             isReady = true,
             activeSchema = RimeSchema.LUANXU_17,

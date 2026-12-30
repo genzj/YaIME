@@ -234,6 +234,7 @@ class LayoutIntegrityTest {
     @Test
     fun allLayoutsWireSharedSymbolKeyToOpenEmojiOnFlickUpDownAndLongPress() {
         val layouts = listOf(
+            Pinyin26Layout.build(),
             Luanxu17Layouts.buildUniform6Col(showFinalsHint = true),
             Luanxu17Layouts.buildSplit3x3(showFinalsHint = true),
             EnglishLayouts.buildQwerty26(ShiftState.LOWER),
@@ -253,6 +254,7 @@ class LayoutIntegrityTest {
     @Test
     fun chineseAndEnglishLayoutsWire123KeyFlickUpToOpenClipboard() {
         val layouts = listOf(
+            Pinyin26Layout.build(),
             Luanxu17Layouts.buildUniform6Col(showFinalsHint = true),
             Luanxu17Layouts.buildSplit3x3(showFinalsHint = true),
             EnglishLayouts.buildQwerty26(ShiftState.LOWER),
@@ -270,6 +272,7 @@ class LayoutIntegrityTest {
     fun allLanguageKeysExposeIndicatorFlickUpSettingsAndLongPressMenu() {
         assertEquals("中/En", LanguageKeyFactory.PRIMARY_LABEL)
         val chineseLayouts = listOf(
+            Pinyin26Layout.build(isHeightResizeActive = false),
             Luanxu17Layouts.buildUniform6Col(showFinalsHint = true, isHeightResizeActive = false),
             Luanxu17Layouts.buildSplit3x3(showFinalsHint = true, isHeightResizeActive = false)
         )
@@ -513,6 +516,67 @@ class LayoutIntegrityTest {
         assertTrue("|" in en26.keys.first { it.id == "en26_h" }.longPressOptions.map { it.label })
         val numpad = Numpad9Layout.build()
         assertTrue(numpad.keys.flatMap { it.longPressOptions }.all { it.badge == null })
+    }
+
+    @Test
+    fun pinyin26HasAll26LettersLuanxuSymbolParityAndDynamicShiftOrSep() {
+        val idleLower = Pinyin26Layout.build(shiftState = ShiftState.LOWER, isChineseComposing = false)
+        assertValidBounds(idleLower)
+        val letterKeys = idleLower.keys.filter { it.id.startsWith("cn26_") && it.id.length == 6 }
+        assertEquals(26, letterKeys.size)
+        val chars = letterKeys.mapNotNull { (it.primaryAction as? KeyAction.RimeKey)?.rawChar }.toSet()
+        assertEquals(('a'..'z').toSet(), chars)
+        assertTrue(letterKeys.all { !it.showFlickDownHint && !it.flickUpLabel.isNullOrEmpty() })
+        assertTrue(letterKeys.all { it.crossPopup != null && it.crossPopup!!.right.size <= 2 })
+
+        // Idle shows Shift key with long-press CapsLock
+        val shiftKey = idleLower.keys.first { it.id == "cn26_shift" }
+        assertEquals("⇧", shiftKey.primaryLabel)
+        assertEquals(KeyAction.Shift, shiftKey.primaryAction)
+        assertEquals(KeyAction.ToggleCapsLock, shiftKey.longPressAction)
+        assertEquals("拼音", idleLower.keys.first { it.id == "cn26_space" }.secondaryLabel)
+
+        // Composing switches Row 3 left key to 分词 (') with no Shift/CapsLock action
+        val composing = Pinyin26Layout.build(shiftState = ShiftState.LOWER, isChineseComposing = true)
+        assertNull(composing.keys.find { it.id == "cn26_shift" })
+        val sepKey = composing.keys.first { it.id == "cn26_sep" }
+        assertEquals("分词", sepKey.primaryLabel)
+        assertEquals(KeyAction.RimeKey('\''.code, '\''), sepKey.primaryAction)
+        assertNull(sepKey.longPressAction)
+
+        // CapsLock keeps ⇪ active, sets CapsLock LED, uppercases letters, and sets Space badge to EN
+        val caps = Pinyin26Layout.build(shiftState = ShiftState.CAPS_LOCK, isChineseComposing = false)
+        assertTrue(caps.capsLockActive)
+        assertEquals("⇪", caps.keys.first { it.id == "cn26_shift" }.primaryLabel)
+        assertEquals("EN", caps.keys.first { it.id == "cn26_space" }.secondaryLabel)
+        val upperChars = caps.keys
+            .filter { it.id.startsWith("cn26_") && it.id.length == 6 }
+            .mapNotNull { (it.primaryAction as? KeyAction.RimeKey)?.rawChar }
+            .toSet()
+        assertEquals(('A'..'Z').toSet(), upperChars)
+
+        // Verify 100% parity with Luanxu 17's non-letter symbol & CommitPair inventory
+        val lxUniform = Luanxu17Layouts.buildUniform6Col(showFinalsHint = true)
+        val lxSymbols = lxUniform.keys
+            .flatMap { it.crossPopup?.allOptions.orEmpty() }
+            .map { it.label }
+            .filterNot { it.length == 1 && it[0].isLetter() }
+            .toSet()
+        val p26Symbols = idleLower.keys
+            .flatMap { it.crossPopup?.allOptions.orEmpty() }
+            .map { it.label }
+            .filterNot { it.length == 1 && it[0].isLetter() }
+            .toSet()
+        assertTrue(
+            "Pinyin26 must include every Luanxu 17 symbol; missing=${lxSymbols - p26Symbols}",
+            p26Symbols.containsAll(lxSymbols)
+        )
+
+        // Half-width ASCII symbols carry "EN" badge; full-width Chinese & paired delimiters do not
+        val gPopup = idleLower.keys.first { it.id == "cn26_g" }.crossPopup!!
+        assertNull(gPopup.up.first().badge) // "（）"
+        assertEquals("EN", gPopup.down.first().badge) // "("
+        assertEquals("EN", gPopup.right.first().primary.badge) // ")"
     }
 
     private fun assertAll17CodesPresent(layout: KeyboardLayout) {

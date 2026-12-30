@@ -64,6 +64,33 @@ def _build_luanxu17_split_map() -> Dict[str, Rect]:
     return m
 
 
+def _build_pinyin26_map() -> Dict[str, Rect]:
+    row_h = 0.25
+    m: Dict[str, Rect] = {}
+    for i, ch in enumerate("qwertyuiop"):
+        m[ch] = (i * 0.10, 0.0, (i + 1) * 0.10, row_h)
+    for i, ch in enumerate("asdfghjkl"):
+        m[ch] = (0.05 + i * 0.10, row_h, 0.05 + (i + 1) * 0.10, 2 * row_h)
+    m["shift"] = (0.0, 2 * row_h, 0.15, 3 * row_h)
+    m["sep"] = (0.0, 2 * row_h, 0.15, 3 * row_h)
+    for i, ch in enumerate("zxcvbnm"):
+        m[ch] = (0.15 + i * 0.10, 2 * row_h, 0.15 + (i + 1) * 0.10, 3 * row_h)
+    m["backspace"] = (0.85, 2 * row_h, 1.0, 3 * row_h)
+    widths = [
+        ("123", 0.14),
+        ("sym", 0.12),
+        ("comma", 0.12),
+        ("space", 0.34),
+        ("lang", 0.13),
+        ("enter", 0.15),
+    ]
+    x = 0.0
+    for k, w in widths:
+        m[k] = (x, 0.75, min(1.0, x + w), 1.0)
+        x += w
+    return m
+
+
 def _build_en26_map() -> Dict[str, Rect]:
     row_h = 0.25
     m: Dict[str, Rect] = {}
@@ -132,6 +159,7 @@ def _build_numpad9_map() -> Dict[str, Rect]:
 
 
 LAYOUT_MAPS: Dict[str, Dict[str, Rect]] = {
+    "pinyin26": _build_pinyin26_map(),
     "luanxu17_uniform": _build_luanxu17_uniform_map(),
     "luanxu17_split": _build_luanxu17_split_map(),
     "en_qwerty26": _build_en26_map(),

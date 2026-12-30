@@ -183,6 +183,14 @@ object RealPinyinFormatter {
     fun format(schema: RimeSchema, snapshot: RimeContextSnapshot): String {
         if (!snapshot.isComposing) return ""
         return when (schema) {
+            RimeSchema.FULL_PINYIN_26 -> {
+                val (prefix, active) = formatFullPinyin26Parts(snapshot.preedit, snapshot.rawInput)
+                when {
+                    prefix.isNotEmpty() && active.isNotEmpty() -> "$prefix $active"
+                    prefix.isNotEmpty() -> prefix
+                    else -> active
+                }
+            }
             RimeSchema.LUANXU_17 -> formatLuanxu17Parts(
                 rawInput = snapshot.rawInput,
                 preedit = snapshot.preedit,
@@ -192,6 +200,32 @@ object RealPinyinFormatter {
             RimeSchema.ENGLISH_T9 -> formatEnglishT9(snapshot)
             RimeSchema.ENGLISH_QWERTY -> snapshot.preedit.ifEmpty { snapshot.rawInput }
         }
+    }
+
+    /**
+     * Splits a 26-key Full Pinyin `preedit` into `(confirmedPrefix, activePinyin)`.
+     * Preserves RIME's syllable spaces, `'` separators, and `ü` formatting:
+     * - "ni hao"   -> ("", "ni hao")
+     * - "xi'an"    -> ("", "xi'an")
+     * - "nü ren"   -> ("", "nü ren")
+     * - "你hao ma" -> ("你", "hao ma")
+     */
+    fun formatFullPinyin26Parts(preedit: String, rawInput: String): Pair<String, String> {
+        val source = preedit.ifEmpty { rawInput }
+        if (source.isEmpty()) return "" to ""
+
+        var splitIdx = source.length
+        while (splitIdx > 0) {
+            val ch = source[splitIdx - 1]
+            if (isFullPinyinCodeChar(ch)) {
+                splitIdx--
+            } else {
+                break
+            }
+        }
+        val confirmedPrefix = source.substring(0, splitIdx).trim()
+        val activePinyin = source.substring(splitIdx).trim()
+        return confirmedPrefix to activePinyin
     }
 
     /**
@@ -355,6 +389,10 @@ object RealPinyinFormatter {
 
     private fun isActiveCodeChar(ch: Char): Boolean {
         return ch.isAsciiLetter() || ch == ' ' || ch == '\''
+    }
+
+    private fun isFullPinyinCodeChar(ch: Char): Boolean {
+        return ch.isAsciiLetter() || ch == ' ' || ch == '\'' || ch == 'ü' || ch == 'Ü'
     }
 
     private fun Char.isAsciiLetter(): Boolean = this in 'a'..'z' || this in 'A'..'Z'

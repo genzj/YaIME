@@ -44,7 +44,7 @@ class EnglishAutoSpaceTrackerTest {
         assertFalse(
             EnglishPunctuationSpacingPolicy.shouldAppendAutoSpace(
                 committedText = "hello",
-                currentMode = InputMode.LUANXU_17,
+                currentMode = InputMode.CHINESE,
                 directCommitEnglish = false,
                 isEmojiSearchActive = false
             )

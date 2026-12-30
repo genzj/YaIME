@@ -35,6 +35,7 @@ import info.genzj.yaime.haptics.ClassicHapticDuration
 import info.genzj.yaime.haptics.HapticStrength
 import info.genzj.yaime.haptics.HapticTheme
 import info.genzj.yaime.keyboard.emoji.EmojiFrequencyStore
+import info.genzj.yaime.keyboard.model.ChineseLayoutMode
 import info.genzj.yaime.keyboard.model.EnglishLayoutMode
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.prefs.ImePreferences
@@ -371,6 +372,14 @@ class ImeTestHarnessActivity : AppCompatActivity() {
     }
 
     private fun applyPrefIntent(intent: Intent) {
+        intent.getStringExtra("chinese_mode")?.let { raw ->
+            runCatching { ChineseLayoutMode.valueOf(raw) }.getOrNull()?.let {
+                preferences.setChineseMode(it)
+            }
+        }
+        if (intent.hasExtra("setup_wizard_completed")) {
+            preferences.setSetupWizardCompleted(intent.getBooleanExtra("setup_wizard_completed", false))
+        }
         intent.getStringExtra("grid_style")?.let { raw ->
             runCatching { Luanxu17GridStyle.valueOf(raw) }.getOrNull()?.let {
                 preferences.setLuanxu17GridStyle(it)
@@ -542,6 +551,8 @@ class ImeTestHarnessActivity : AppCompatActivity() {
             put("screenW", dm.widthPixels)
             put("screenH", dm.heightPixels)
             put("density", dm.density.toDouble())
+            put("chineseMode", s.chineseMode.name)
+            put("setupWizardCompleted", s.setupWizardCompleted)
             put("gridStyle", s.luanxu17GridStyle.name)
             put("finalsHint", s.showLuanxuFinalsHint)
             put("englishMode", s.englishMode.name)

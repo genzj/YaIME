@@ -172,5 +172,24 @@ class RealPinyinFormatterTest {
     @Test
     fun emptySnapshotReturnsEmptyHint() {
         assertEquals("", RealPinyinFormatter.format(RimeSchema.LUANXU_17, RimeContextSnapshot.EMPTY))
+        assertEquals("", RealPinyinFormatter.format(RimeSchema.FULL_PINYIN_26, RimeContextSnapshot.EMPTY))
+    }
+
+    @Test
+    fun fullPinyin26PreservesSyllablesSeparatorUmlautAndConfirmedPrefix() {
+        assertEquals("" to "ni hao", RealPinyinFormatter.formatFullPinyin26Parts("ni hao", "nihao"))
+        assertEquals("" to "xi'an", RealPinyinFormatter.formatFullPinyin26Parts("xi'an", "xi'an"))
+        assertEquals("" to "nü ren", RealPinyinFormatter.formatFullPinyin26Parts("nü ren", "nvren"))
+        assertEquals("你" to "hao ma", RealPinyinFormatter.formatFullPinyin26Parts("你hao ma", "nihaoma"))
+
+        val snap = RimeContextSnapshot(
+            rawInput = "nihaoma",
+            preedit = "你hao ma",
+            commitPreview = "你好吗",
+            highlightedIndex = 0,
+            candidates = arrayOf(RimeCandidate("好吗", "")),
+            hasMoreCandidates = false
+        )
+        assertEquals("你 hao ma", RealPinyinFormatter.format(RimeSchema.FULL_PINYIN_26, snap))
     }
 }

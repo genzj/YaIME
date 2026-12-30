@@ -27,6 +27,7 @@ PKG = "info.genzj.yaime"
 HARNESS_COMPONENT = f"{PKG}/{PKG}.debug.ImeTestHarnessActivity"
 SETTINGS_COMPONENT = f"{PKG}/{PKG}.settings.SettingsActivity"
 HEIGHT_PREVIEW_COMPONENT = f"{PKG}/{PKG}.settings.HeightPreviewActivity"
+SETUP_WIZARD_COMPONENT = f"{PKG}/{PKG}.settings.SetupWizardActivity"
 
 # Normalized [0..1] key rectangles mirroring Kotlin layout definitions
 Rect = Tuple[float, float, float, float]
@@ -49,6 +50,8 @@ class HarnessState:
     finals_hint: bool
     english_mode: str
     height_portrait_dp: int
+    chinese_mode: str = "FULL_PINYIN_26"
+    setup_wizard_completed: bool = False
     english_auto_cap: bool = True
     ui_label_language: str = "FOLLOW_INPUT_LAYOUT"
     theme_id: str = "default"
@@ -92,6 +95,8 @@ class HarnessState:
             screen_w=int(data.get("screenW", 1080)),
             screen_h=int(data.get("screenH", 2400)),
             density=float(data.get("density", 2.625)),
+            chinese_mode=data.get("chineseMode", "FULL_PINYIN_26"),
+            setup_wizard_completed=bool(data.get("setupWizardCompleted", False)),
             grid_style=data.get("gridStyle", "UNIFORM_6COL"),
             finals_hint=bool(data.get("finalsHint", True)),
             english_mode=data.get("englishMode", "QWERTY_26"),

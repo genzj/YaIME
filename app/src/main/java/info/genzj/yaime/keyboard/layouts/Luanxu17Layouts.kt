@@ -307,7 +307,7 @@ object Luanxu17Layouts {
 
         return KeyboardLayout(
             id = "luanxu17_uniform_6col",
-            mode = InputMode.LUANXU_17,
+            mode = InputMode.CHINESE,
             keys = keys
         )
     }
@@ -489,7 +489,7 @@ object Luanxu17Layouts {
 
         return KeyboardLayout(
             id = "luanxu17_split_3x3",
-            mode = InputMode.LUANXU_17,
+            mode = InputMode.CHINESE,
             keys = keys
         )
     }

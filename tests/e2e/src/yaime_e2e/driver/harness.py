@@ -220,6 +220,8 @@ class HarnessClient:
 
     def set_pref(
         self,
+        chinese_mode: Optional[str] = None,
+        setup_wizard_completed: Optional[bool] = None,
         grid_style: Optional[str] = None,
         finals_hint: Optional[bool] = None,
         english_mode: Optional[str] = None,
@@ -240,6 +242,10 @@ class HarnessClient:
         seed_clipboard_age_days: Optional[int] = None,
     ) -> HarnessState:
         args = ["am", "broadcast", "-a", f"{PKG}.debug.ACTION_SET_PREF", "-p", PKG]
+        if chinese_mode is not None:
+            args += ["--es", "chinese_mode", chinese_mode]
+        if setup_wizard_completed is not None:
+            args += ["--ez", "setup_wizard_completed", "true" if setup_wizard_completed else "false"]
         if grid_style is not None:
             args += ["--es", "grid_style", grid_style]
         if finals_hint is not None:

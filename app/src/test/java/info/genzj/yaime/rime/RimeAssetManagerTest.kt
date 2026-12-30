@@ -20,9 +20,12 @@ class RimeAssetManagerTest {
         File(buildDir, "rime_ice.table.bin").writeBytes(byteArrayOf(1, 2, 3))
         File(buildDir, "melt_eng.table.bin").writeBytes(byteArrayOf(4, 5))
         File(buildDir, "yaime_luanxu17.schema.yaml").writeText("schema: {}")
+        File(buildDir, "yaime_pinyin26.schema.yaml").writeText("schema: {}")
+        File(buildDir, "yaime_pinyin26.prism.bin").writeBytes(byteArrayOf(7, 8, 9))
 
         val cnDict = File(shared, "cn_dicts/base.dict.yaml").apply { parentFile?.mkdirs(); writeText("x") }
         val enDict = File(shared, "en_dicts/en.dict.yaml").apply { parentFile?.mkdirs(); writeText("y") }
+        val cnEnStableDb = File(shared, "en_dicts/cn_en.txt").apply { writeText("T恤\tTxu\n") }
         val rootRimeDict = File(shared, "rime_ice.dict.yaml").apply { writeText("z") }
         val rootExtrasDict = File(shared, "yaime_extras.dict.yaml").apply { writeText("w") }
         val rootMeltDict = File(shared, "melt_eng.dict.yaml").apply { writeText("m") }
@@ -38,7 +41,8 @@ class RimeAssetManagerTest {
 
         assertTrue(removed)
         assertFalse(cnDict.parentFile!!.exists())
-        assertFalse(enDict.parentFile!!.exists())
+        assertFalse(enDict.exists())
+        assertTrue(cnEnStableDb.exists())
         assertFalse(rootRimeDict.exists())
         assertFalse(rootExtrasDict.exists())
         assertFalse(rootMeltDict.exists())

@@ -9,6 +9,7 @@ from yaime_e2e.driver.layouts import LAYOUT_MAPS
 @pytest.mark.parametrize(
     ("layout_name", "required_keys"),
     [
+        ("pinyin26", set("abcdefghijklmnopqrstuvwxyz") | {"shift", "sep", "backspace", "123", "sym", "comma", "space", "lang", "enter"}),
         ("luanxu17_uniform", {"h", "s", "z", "b", "x", "m", "backspace", "123", "sym", "comma", "space", "lang", "enter"}),
         ("luanxu17_split", {"h", "m", "p0", "p1", "p2", "p3", "backspace", "123", "sym", "space", "lang", "enter"}),
         ("en_qwerty26", set("abcdefghijklmnopqrstuvwxyz") | {"shift", "backspace", "123", "sym", "comma", "space", "period", "lang", "enter"}),

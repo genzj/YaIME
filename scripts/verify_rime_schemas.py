@@ -38,6 +38,13 @@ UPSTREAM_FILES = (
 EXCLUDED_UPSTREAM_FILES = (
     "cn_dicts/tencent.dict.yaml",
     "cn_dicts/41448.dict.yaml",
+    "en_dicts/cn_en_abc.txt",
+    "en_dicts/cn_en_double_pinyin.txt",
+    "en_dicts/cn_en_flypy.txt",
+    "en_dicts/cn_en_jiajia.txt",
+    "en_dicts/cn_en_mspy.txt",
+    "en_dicts/cn_en_sogou.txt",
+    "en_dicts/cn_en_ziguang.txt",
 )
 
 
@@ -60,10 +67,16 @@ def stage_rime_dir(target: Path, upstream: Path = UPSTREAM, overlay: Path = OVER
 
 
 def prune_raw_dict_sources(shared_dir: Path) -> None:
-    for dir_name in ("cn_dicts", "en_dicts"):
-        d = shared_dir / dir_name
-        if d.exists():
-            shutil.rmtree(d)
+    cn_dir = shared_dir / "cn_dicts"
+    if cn_dir.exists():
+        shutil.rmtree(cn_dir)
+    en_dir = shared_dir / "en_dicts"
+    if en_dir.is_dir():
+        for f in list(en_dir.iterdir()):
+            if f.is_file() and (f.name.endswith(".dict.yaml") or f.name != "cn_en.txt"):
+                f.unlink()
+        if not any(en_dir.iterdir()):
+            en_dir.rmdir()
     for f in shared_dir.glob("*.dict.yaml"):
         f.unlink()
 
@@ -246,7 +259,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         prune_raw_dict_sources(shared_dir)
         assert not (shared_dir / "cn_dicts").exists()
-        assert not (shared_dir / "en_dicts").exists()
+        assert (shared_dir / "en_dicts" / "cn_en.txt").is_file()
+        assert not list((shared_dir / "en_dicts").glob("*.dict.yaml"))
         assert not list(shared_dir.glob("*.dict.yaml"))
 
         print(
