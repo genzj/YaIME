@@ -50,10 +50,10 @@ tests/
     ├── run_e2e.py                  # Thin backwards-compatible CLI shim -> yaime_e2e.cli:main
     ├── conftest.py                 # Pytest fixtures (session `driver`, auto-reset `ime_session`) & FAIL screenshot/report hooks
     ├── src/yaime_e2e/
-    │   ├── cli.py                  # `uv run yaime-e2e` CLI & canonical 39-scenario catalog
+    │   ├── cli.py                  # `uv run yaime-e2e` CLI & canonical 43-scenario catalog
     │   ├── driver/                 # Split ADB/harness/layouts/gestures/ui_xml/artifacts driver (`AvdImeDriver`)
     │   └── helpers/                # `ImeSession`, Page Objects (`CandidateBar`, `EmojiPanel`, `ClipboardPanel`, `SettingsNavigator`), `wait_until`, `image`
-    ├── suites/                     # 10 domain E2E pytest suites (39 AVD scenarios)
+    ├── suites/                     # 11 domain E2E pytest suites (43 AVD scenarios)
     └── unit/                       # Modular host-only unit tests for driver & helpers (zero AVD required)
 .agents/skills/yaime-rime-verifier/ # Project-level skill for Tier 1 Meson/Ninja RIME verifier & TOML cases
 .agents/skills/yaime-avd-e2e/       # Project-level skill for autonomous AVD E2E testing & triage

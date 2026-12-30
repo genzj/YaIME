@@ -44,7 +44,7 @@ def _verify_panel_pin_delete_and_clear(d, ime_session: ImeSession, s, bar: Candi
     for item in ("ClipboardDelta", "ClipboardGamma", "ClipboardBeta", "ClipboardAlpha"):
         d.set_clipboard(item)
     bar.dismiss_quick_paste(pause_s=0.2)
-    d.flick_key("luanxu17_uniform", "123", "up", state=s)
+    d.flick_key("pinyin26", "123", "up", state=s)
     time.sleep(0.25)
     d.checkpoint("clip_05_panel_active_light")
 
@@ -146,7 +146,7 @@ def test_clipboard(ime_session: ImeSession) -> None:
 
         ime_session.set_night_mode(True)
         s_dark = d.open_harness(mode="text", clear=True)
-        d.flick_key("luanxu17_uniform", "123", "up", state=s_dark)
+        d.flick_key("pinyin26", "123", "up", state=s_dark)
         time.sleep(0.35)
         st = d.query_state()
         assert st.clipboard_active_count == 1

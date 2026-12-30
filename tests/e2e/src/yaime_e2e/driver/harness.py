@@ -240,8 +240,11 @@ class HarnessClient:
         seed_clipboard_active: Optional[str] = None,
         seed_clipboard_pinned: Optional[str] = None,
         seed_clipboard_age_days: Optional[int] = None,
+        clear_all_prefs: Optional[bool] = None,
     ) -> HarnessState:
         args = ["am", "broadcast", "-a", f"{PKG}.debug.ACTION_SET_PREF", "-p", PKG]
+        if clear_all_prefs is not None:
+            args += ["--ez", "clear_all_prefs", "true" if clear_all_prefs else "false"]
         if chinese_mode is not None:
             args += ["--es", "chinese_mode", chinese_mode]
         if setup_wizard_completed is not None:

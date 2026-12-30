@@ -372,6 +372,9 @@ class ImeTestHarnessActivity : AppCompatActivity() {
     }
 
     private fun applyPrefIntent(intent: Intent) {
+        if (intent.getBooleanExtra("clear_all_prefs", false)) {
+            getSharedPreferences("yaime_settings", Context.MODE_PRIVATE).edit().clear().commit()
+        }
         intent.getStringExtra("chinese_mode")?.let { raw ->
             runCatching { ChineseLayoutMode.valueOf(raw) }.getOrNull()?.let {
                 preferences.setChineseMode(it)

@@ -9,9 +9,10 @@ from yaime_e2e.helpers import CandidateBar, ExpandedCandidates, ImeSession
 
 
 @pytest.mark.chinese
+@pytest.mark.luanxu17
 def test_luanxu17_uniform(ime_session: ImeSession) -> None:
     """Baseline Luanxu 17 Uniform 6-col composing, zero-initial input, and Light/Dark checkpoints."""
-    d, s = ime_session.start(mode="text")
+    d, s = ime_session.start(mode="text", chinese_mode="LUANXU_17")
     assert s is not None
     d.checkpoint("lx17_uniform_light")
 
@@ -38,9 +39,10 @@ def test_luanxu17_uniform(ime_session: ImeSession) -> None:
 
 
 @pytest.mark.chinese
+@pytest.mark.luanxu17
 def test_luanxu17_expanded(ime_session: ImeSession) -> None:
     """Expand 4-column candidate grid and commit a candidate cell."""
-    d, s = ime_session.start(mode="text")
+    d, s = ime_session.start(mode="text", chinese_mode="LUANXU_17")
     assert s is not None
     d.tap_keys("luanxu17_uniform", ["h", "l"], state=s)
     time.sleep(0.2)
@@ -54,9 +56,10 @@ def test_luanxu17_expanded(ime_session: ImeSession) -> None:
 
 
 @pytest.mark.chinese
+@pytest.mark.luanxu17
 def test_luanxu17_split(ime_session: ImeSession) -> None:
     """Split 3x3 layout with center punctuation strip and Pinyin input."""
-    d, s = ime_session.start(mode="text", grid_style="SPLIT_3X3")
+    d, s = ime_session.start(mode="text", chinese_mode="LUANXU_17", grid_style="SPLIT_3X3")
     assert s is not None
     d.checkpoint("lx17_split3x3")
 
@@ -71,9 +74,10 @@ def test_luanxu17_split(ime_session: ImeSession) -> None:
 
 
 @pytest.mark.chinese
-def test_lx17_backspace_enter_space_switch(ime_session: ImeSession) -> None:
+@pytest.mark.luanxu17
+def test_luanxu17_backspace_enter_space_switch(ime_session: ImeSession) -> None:
     """Bugs #6, #7, #8: Luanxu 17 Backspace cancel, Enter literal commit, and lang key round-trip."""
-    d, s = ime_session.start(mode="text", english_auto_cap=False)
+    d, s = ime_session.start(mode="text", chinese_mode="LUANXU_17", english_auto_cap=False)
     assert s is not None
 
     # Bug #6: H L Sh JK ('haishi') + 4x Backspace -> empty ''
@@ -105,9 +109,10 @@ def test_lx17_backspace_enter_space_switch(ime_session: ImeSession) -> None:
 
 
 @pytest.mark.chinese
-def test_lx17_multichar_backspace_syllables(ime_session: ImeSession) -> None:
+@pytest.mark.luanxu17
+def test_luanxu17_multichar_backspace_syllables(ime_session: ImeSession) -> None:
     """Issue #1: Multi-char Luanxu 17 BackSpace syllable hints and single-char candidates."""
-    d, s = ime_session.start(mode="text")
+    d, s = ime_session.start(mode="text", chinese_mode="LUANXU_17")
     assert s is not None
     bar = CandidateBar(d, s)
 
@@ -155,9 +160,10 @@ def test_lx17_multichar_backspace_syllables(ime_session: ImeSession) -> None:
 
 
 @pytest.mark.chinese
-def test_lx17_composing_ui_feedback(ime_session: ImeSession) -> None:
+@pytest.mark.luanxu17
+def test_luanxu17_composing_ui_feedback(ime_session: ImeSession) -> None:
     """Issue #27 Route 2: Luanxu 17 inline top-candidate preview, pills, partial selection, and Dark contrast."""
-    d, s = ime_session.start(mode="text")
+    d, s = ime_session.start(mode="text", chinese_mode="LUANXU_17")
     assert s is not None
     bar = CandidateBar(d, s)
 

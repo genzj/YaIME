@@ -18,7 +18,7 @@ def test_height_resize(ime_session: ImeSession) -> None:
     orig_inset = s0.ime_inset_px
 
     # Long-press 中/En key -> select "↕ 高度调节"
-    d.long_press_slide_key("luanxu17_uniform", "lang", slide_dx_dp=20.0, hold_ms=420, state=s0)
+    d.long_press_slide_key("pinyin26", "lang", slide_dx_dp=20.0, hold_ms=420, state=s0)
     time.sleep(0.25)
 
     s_open = d.query_state()
@@ -150,7 +150,7 @@ def test_haptic_settings(ime_session: ImeSession) -> None:
     s_wood = ime_session.set_pref(haptic_theme="WOOD", haptic_strength="LIGHT")
     assert s_wood.haptic_theme == "WOOD"
     assert s_wood.haptic_strength == "LIGHT"
-    d.tap_keys("luanxu17_uniform", ["m", "w", "space"], state=s_wood)
+    d.tap_keys("pinyin26", ["n", "i", "space"], state=s_wood)
     assert len(d.query_state().text.strip()) >= 1
 
 
@@ -168,7 +168,7 @@ def test_settings_single_back(ime_session: ImeSession) -> None:
     s = d.open_harness(mode="text", clear=True)
     nav = SettingsNavigator(d, s.screen_w, s.screen_h)
     assert s.ime_visible
-    d.flick_lang_to_settings("luanxu17_uniform", state=s)
+    d.flick_lang_to_settings("pinyin26", state=s)
     nav.assert_top_activity("SettingsActivity")
     assert d.task_activity_count("info.genzj.yaime ") == 1
     d.checkpoint("issue13_settings_from_ime_existing_task")
@@ -177,7 +177,7 @@ def test_settings_single_back(ime_session: ImeSession) -> None:
     nav.assert_top_activity("ImeTestHarnessActivity")
     s_back = d.query_state()
     assert s_back.ime_visible
-    d.tap_keys("luanxu17_uniform", ["m", "w", "space"], state=s_back)
+    d.tap_keys("pinyin26", ["n", "i", "space"], state=s_back)
     assert len(d.query_state().text.strip()) >= 1
     d.checkpoint("issue13_returned_single_back_typed")
 
@@ -188,7 +188,7 @@ def test_settings_single_back(ime_session: ImeSession) -> None:
     d.press_home()
 
     s2 = d.open_harness(mode="text", clear=True)
-    d.flick_lang_to_settings("luanxu17_uniform", state=s2)
+    d.flick_lang_to_settings("pinyin26", state=s2)
     nav.assert_top_activity("SettingsActivity")
     assert d.task_activity_count("info.genzj.yaime ") == 1
     d.press_back(pause_s=0.9)
@@ -201,7 +201,7 @@ def test_settings_single_back(ime_session: ImeSession) -> None:
     time.sleep(1.5)
     nav.assert_top_activity("SearchActivity")
     assert d.ime_input_shown()
-    d.flick_lang_to_settings("luanxu17_uniform", state=None)
+    d.flick_lang_to_settings("pinyin26", state=None)
     nav.assert_top_activity("SettingsActivity")
     assert d.task_activity_count("info.genzj.yaime ") == 1
     d.press_back(pause_s=0.9)
@@ -261,12 +261,13 @@ def test_settings_multilevel(ime_session: ImeSession) -> None:
         assert nav.has_text(expected, xml=xml_hub), f"Settings hub must contain entry {expected!r}"
     d.checkpoint("issue30_01_hub_light")
 
-    # 2. ChineseSettingsActivity -> split grid -> live summary updates
+    # 2. ChineseSettingsActivity -> switch to Luanxu 17 + split grid -> live summary updates
     assert nav.tap_text("中文输入", pause_s=0.6)
     nav.assert_top_activity("ChineseSettingsActivity")
     d.checkpoint("issue30_02_chinese_light")
+    assert nav.tap_text("百度乱序17拼音", pause_s=0.4)
     assert nav.tap_text("左右分离+中栏标点", pause_s=0.4)
-    ime_session.set_pref(grid_style="SPLIT_3X3")  # mark dirty for cleanup
+    ime_session.set_pref(chinese_mode="LUANXU_17", grid_style="SPLIT_3X3")  # mark dirty for cleanup
     d.press_back(pause_s=0.5)
     assert nav.has_text("左右分离"), "Settings hub summary must reflect updated Chinese split grid"
 
@@ -312,3 +313,106 @@ def test_settings_multilevel(ime_session: ImeSession) -> None:
     )
     d.checkpoint("issue30_07_system_ime_settings")
     d.press_back(pause_s=0.5)
+
+
+@pytest.mark.settings
+@pytest.mark.visual
+def test_setup_wizard_and_chinese_settings(ime_session: ImeSession) -> None:
+    """Issue #64: Full 4-step SetupWizardActivity, ChineseSettingsActivity live switching, and fresh-pref fallback."""
+    d, s = ime_session.start(mode="text", chinese_mode="LUANXU_17")
+    assert s is not None
+    assert s.chinese_mode == "LUANXU_17"
+
+    # 1. Fresh-preference fallback -> defaults to FULL_PINYIN_26 and setup_wizard_completed=False
+    s_fresh = ime_session.set_pref(clear_all_prefs=True)
+    assert s_fresh.chinese_mode == "FULL_PINYIN_26", (
+        f"Fresh preferences must default to FULL_PINYIN_26, got {s_fresh.chinese_mode!r}"
+    )
+    assert not s_fresh.setup_wizard_completed, "Fresh preferences must default setup_wizard_completed=False"
+
+    # 2. Launch Settings from launcher and open SetupWizardActivity via "快速设置向导"
+    d.open_settings_from_launcher(clear_task=True)
+    nav = SettingsNavigator(d, s.screen_w, s.screen_h)
+    nav.assert_top_activity("SettingsActivity")
+    assert nav.tap_text("快速设置向导", pause_s=0.6), "Could not open SetupWizardActivity from Settings hub"
+    nav.assert_top_activity("SetupWizardActivity")
+
+    # Step 1: Choose Layout (26-Key default vs Luanxu 17 grid toggle visibility)
+    xml1 = nav.dump_xml()
+    assert nav.has_text("选择中文键盘布局", xml=xml1)
+    assert nav.has_text("26键全拼（推荐 / 默认）", xml=xml1)
+    assert not nav.has_text("乱序17键位排布风格", xml=xml1), "Luanxu grid selector must stay hidden for 26-Key default"
+    d.checkpoint("wizard_01_step1_layout_p26")
+
+    assert nav.tap_text("百度乱序17拼音", pause_s=0.4)
+    xml1_lx = nav.dump_xml()
+    assert nav.has_text("乱序17键位排布风格", xml=xml1_lx), "Luanxu grid selector must appear when Luanxu 17 is chosen"
+    assert nav.tap_text("26键全拼（推荐 / 默认）", pause_s=0.4)
+    assert not nav.has_text("乱序17键位排布风格"), "Luanxu grid selector must hide when switching back to 26-Key"
+
+    # Step 2: Theme & Appearance live KeyboardView preview
+    assert nav.tap_text("下一步", pause_s=0.5)
+    xml2 = nav.dump_xml()
+    assert nav.has_text("选择键盘外观主题", xml=xml2)
+    d.checkpoint("wizard_02_step2_theme_light")
+
+    assert nav.tap_text("强制深色模式", pause_s=0.4)
+    assert nav.tap_text("Catppuccin", pause_s=0.4)
+    d.checkpoint("wizard_03_step2_theme_catppuccin_dark")
+    assert nav.tap_text("跟随系统深浅色", pause_s=0.4)
+    assert nav.tap_text("经典默认", pause_s=0.4) or nav.tap_text("默认", pause_s=0.4)
+
+    # Step 3: Enable & Switch IME system status (Step 2 theme list scrolls, so scroll to bottom nav bar)
+    nav.require_tap_scrolling("下一步", pause_s=0.5)
+    xml3 = nav.dump_xml()
+    assert nav.has_text("已在系统设置中启用 YaIME", xml=xml3)
+    assert nav.has_text("已将 YaIME 设为当前输入法", xml=xml3)
+    d.checkpoint("wizard_04_step3_enable_ime")
+
+    # Step 4: Ready -> 完成 marks setup_wizard_completed=True
+    assert nav.tap_text("下一步", pause_s=0.5)
+    xml4 = nav.dump_xml()
+    assert nav.has_text("完成", xml=xml4)
+    assert nav.has_text("更多设置 ›", xml=xml4)
+    d.checkpoint("wizard_05_step4_ready")
+
+    assert nav.tap_text("完成", pause_s=0.6)
+    s_done = d.open_harness(mode="text", clear=True)
+    assert s_done.setup_wizard_completed, "Tapping 完成 in SetupWizardActivity must persist setup_wizard_completed=True"
+    assert s_done.chinese_mode == "FULL_PINYIN_26"
+
+    # 3. Re-enter SetupWizardActivity from Settings hub -> Step 4 '更多设置 ›' returns to SettingsActivity
+    d.open_settings_from_launcher()
+    nav.assert_top_activity("SettingsActivity")
+    assert nav.tap_text("快速设置向导", pause_s=0.6)
+    nav.assert_top_activity("SetupWizardActivity")
+    for _ in range(3):
+        nav.require_tap_scrolling("下一步", pause_s=0.4)
+    assert nav.tap_text("更多设置 ›", pause_s=0.6)
+    nav.assert_top_activity("SettingsActivity")
+
+    # 4. ChineseSettingsActivity live switching + Luanxu-only controls visibility + hub summary
+    assert nav.tap_text("中文输入", pause_s=0.6)
+    nav.assert_top_activity("ChineseSettingsActivity")
+    xml_cn_p26 = nav.dump_xml()
+    assert not nav.has_text("键位排布风格", xml=xml_cn_p26), "Luanxu grid controls must be hidden in 26-Key mode"
+    assert nav.has_text("支持全拼", xml=xml_cn_p26)
+    d.checkpoint("chinese_settings_01_pinyin26")
+
+    assert nav.tap_text("百度乱序17拼音", pause_s=0.45)
+    xml_cn_lx = nav.dump_xml()
+    assert nav.has_text("键位排布风格", xml=xml_cn_lx), "Luanxu grid controls must appear when Luanxu 17 is selected"
+    assert nav.has_text("按键上显示韵母映射提示", xml=xml_cn_lx)
+    d.checkpoint("chinese_settings_02_luanxu17")
+
+    d.press_back(pause_s=0.5)
+    nav.assert_top_activity("SettingsActivity")
+    assert nav.has_text("百度乱序17"), "Settings hub summary must update to 百度乱序17"
+
+    assert nav.tap_text("中文输入", pause_s=0.6)
+    assert nav.tap_text("26键全拼", pause_s=0.45)
+    assert not nav.has_text("键位排布风格"), "Luanxu grid controls must hide again when switching back to 26-Key"
+    d.press_back(pause_s=0.5)
+    nav.assert_top_activity("SettingsActivity")
+    assert nav.has_text("26键全拼"), "Settings hub summary must update back to 26键全拼"
+

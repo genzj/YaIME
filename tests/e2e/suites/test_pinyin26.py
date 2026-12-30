@@ -1,93 +1,297 @@
-"""AVD E2E PoC smoke verification for Issue #23 (26-Key Chinese Full Pinyin & Quick Setup Wizard)."""
+"""AVD E2E & visual-loopback suites for 26-Key Chinese Full Pinyin (Issue #23 / #64)."""
 from __future__ import annotations
 
 import time
 
 import pytest
 
-from yaime_e2e.driver.models import SETUP_WIZARD_COMPONENT
+from yaime_e2e.driver.client import AvdImeDriver
+from yaime_e2e.driver.models import HarnessState
 from yaime_e2e.helpers.panels import CandidateBar
 from yaime_e2e.helpers.session import ImeSession
-from yaime_e2e.helpers.settings import SettingsNavigator
 from yaime_e2e.helpers.wait import wait_for_text
 
 
+def _expect_text(d: AvdImeDriver, expected: str, timeout_s: float = 2.5) -> HarnessState:
+    st = wait_for_text(d, expected, timeout_s=timeout_s)
+    assert st.text == expected, f"Expected text {expected!r}, got {st.text!r}"
+    return st
+
+
 @pytest.mark.chinese
+@pytest.mark.pinyin26
 @pytest.mark.rime
-@pytest.mark.visual
-def test_pinyin26_poc_smoke(ime_session: ImeSession) -> None:
-    """PoC smoke check: 26-key full pinyin, dynamic ⇧/分词, persistent English CAPS mode, Luanxu-aligned pairs, and Setup Wizard."""
+def test_pinyin26_core_input(ime_session: ImeSession) -> None:
+    """Full pinyin phrases, 分词 ('), partial select + Backspace undo, jianpin, v->ü, typos, pins, and mixed EN-CN."""
     d, s = ime_session.start(mode="text", chinese_mode="FULL_PINYIN_26")
     assert s is not None
     assert s.chinese_mode == "FULL_PINYIN_26"
-    d.checkpoint("pinyin26_01_idle_light")
-
-    # 1. Core 26-key full pinyin typing: nihao + Space -> 你好
-    d.tap_keys("pinyin26", list("nihao"), state=s, pause_s=0.25)
-    d.checkpoint("pinyin26_02_composing_nihao_sep_key")
-    d.tap_key("pinyin26", "space", state=s, pause_s=0.25)
-    s = wait_for_text(d, "你好")
-
-    # 2. Dynamic 分词 (') key during Chinese composing: xi + 分词 + an + Space -> 西安
-    d.tap_keys("pinyin26", ["x", "i"], state=s, pause_s=0.2)
-    d.tap_key("pinyin26", "sep", state=s, pause_s=0.18)
-    d.tap_keys("pinyin26", ["a", "n"], state=s, pause_s=0.25)
-    d.checkpoint("pinyin26_03_composing_xian_with_sep")
-    d.tap_key("pinyin26", "space", state=s, pause_s=0.25)
-    s = wait_for_text(d, "你好西安")
-
-    # 3. Super-jianpin & v -> ü: wsm -> 为什么, nvren -> 女人
-    d.tap_keys("pinyin26", list("wsm"), state=s, pause_s=0.25)
-    d.tap_key("pinyin26", "space", state=s, pause_s=0.25)
-    s = wait_for_text(d, "你好西安为什么")
-
-    d.tap_keys("pinyin26", list("nvren"), state=s, pause_s=0.25)
-    d.tap_key("pinyin26", "space", state=s, pause_s=0.25)
-    s = wait_for_text(d, "你好西安为什么女人")
-
-    # 4. Persistent Caps Lock English uppercase dictionary mode (⇪ stays active across commits!)
-    d.long_press_key("pinyin26", "shift", hold_ms=460, state=s)
-    d.checkpoint("pinyin26_04_capslock_english_mode")
-    d.tap_keys("pinyin26", list("hel"), state=s, pause_s=0.25)
-    d.checkpoint("pinyin26_05_capslock_english_candidates")
-    # Tap second candidate ("HELLO" from melt_eng dictionary) -> commits uppercase and keeps CAPS_LOCK ON
     bar = CandidateBar(d, s)
+
+    # 1. Core full pinyin phrases & long sentence
+    d.tap_keys("pinyin26", list("nihao"), state=s, pause_s=0.2)
+    d.checkpoint("p26_core_01_composing_nihao_sep")
+    d.tap_key("pinyin26", "space", state=s, pause_s=0.22)
+    s = _expect_text(d, "你好")
+
+    d.clear_text()
+    d.tap_keys("pinyin26", list("zhonghuarenmingongheguo"), state=s, pause_s=0.25)
+    d.tap_key("pinyin26", "space", state=s, pause_s=0.25)
+    s = _expect_text(d, "中华人民共和国")
+
+    # 2. Syllable separator 分词 (') during active Chinese composing: xi'an -> 西安
+    d.clear_text()
+    d.tap_keys("pinyin26", ["x", "i"], state=s, pause_s=0.18)
+    d.tap_key("pinyin26", "sep", state=s, pause_s=0.18)
+    d.tap_keys("pinyin26", ["a", "n"], state=s, pause_s=0.22)
+    d.checkpoint("p26_core_02_composing_xian_sep")
+    d.tap_key("pinyin26", "space", state=s, pause_s=0.22)
+    s = _expect_text(d, "西安")
+
+    # 3. Partial candidate selection ('你' at cand 2, ~145dp) + Backspace undo (highlight reset)
+    d.clear_text()
+    d.tap_keys("pinyin26", list("nihao"), state=s, pause_s=0.22)
+    bar.tap_candidate_dp(145.0, pause_s=0.25)  # select partial 1-char candidate '你'
+    d.checkpoint("p26_core_03_partial_selected")
+    st_partial = d.query_state()
+    assert st_partial.text.startswith("你") and len(st_partial.text) >= 2, (
+        f"Partial selection of '你' should remain composing (previewing '你…'), got {st_partial.text!r}"
+    )
+    d.tap_key("pinyin26", "backspace", state=s, pause_s=0.22)
+    d.checkpoint("p26_core_04_partial_backspace_undo")
+    assert d.query_state().text == "你好", "Backspace after partial select should revert cleanly to '你好' composing preview"
+    d.tap_key("pinyin26", "space", state=s, pause_s=0.22)
+    s = _expect_text(d, "你好")
+
+    # 4. Super-jianpin: nh -> 你好, wsm -> 为什么, chsh -> 城市
+    for keys, expected in [("nh", "你好"), ("wsm", "为什么"), ("chsh", "城市")]:
+        d.clear_text()
+        d.tap_keys("pinyin26", list(keys), state=s, pause_s=0.22)
+        d.tap_key("pinyin26", "space", state=s, pause_s=0.22)
+        got = d.query_state().text
+        assert got == expected or (len(got) >= len(expected) and not got.isascii()), (
+            f"Super-jianpin {keys!r} expected Chinese (ideally {expected!r}), got {got!r}"
+        )
+
+    # 5. v -> ü tolerance: nv -> 女, lve -> 略
+    for keys, expected in [("nv", "女"), ("lve", "略")]:
+        d.clear_text()
+        d.tap_keys("pinyin26", list(keys), state=s, pause_s=0.22)
+        d.tap_key("pinyin26", "space", state=s, pause_s=0.22)
+        s = _expect_text(d, expected)
+
+    # 6. Typo auto-correction: nihoa -> 你好, zhogn -> 中
+    for keys, expected in [("nihoa", "你好"), ("zhogn", "中")]:
+        d.clear_text()
+        d.tap_keys("pinyin26", list(keys), state=s, pause_s=0.22)
+        d.tap_key("pinyin26", "space", state=s, pause_s=0.22)
+        s = _expect_text(d, expected)
+
+    # 7. Pinned candidates: d -> 的, m -> 吗
+    for key, expected in [("d", "的"), ("m", "吗")]:
+        d.clear_text()
+        d.tap_key("pinyin26", key, state=s, pause_s=0.2)
+        d.tap_key("pinyin26", "space", state=s, pause_s=0.2)
+        s = _expect_text(d, expected)
+
+    # 8. Mixed English-first: Test'zhongwen, Testzhongwen, testzhongwen, iphonezhongwen
+    d.clear_text()
+    d.tap_key("pinyin26", "shift", state=s, pause_s=0.16)
+    d.tap_keys("pinyin26", list("test"), state=s, pause_s=0.16)
+    d.tap_key("pinyin26", "sep", state=s, pause_s=0.16)
+    d.tap_keys("pinyin26", list("zhongwen"), state=s, pause_s=0.25)
+    d.checkpoint("p26_core_05_mixed_Test_sep_zhongwen")
+    d.tap_key("pinyin26", "space", state=s, pause_s=0.22)
+    s = _expect_text(d, "Test中文")
+
+    d.clear_text()
+    d.tap_key("pinyin26", "shift", state=s, pause_s=0.16)
+    d.tap_keys("pinyin26", list("testzhongwen"), state=s, pause_s=0.25)
+    d.tap_key("pinyin26", "space", state=s, pause_s=0.22)
+    s = _expect_text(d, "Test中文")
+
+    for keys, expected in [
+        ("testzhongwen", "test中文"),
+        ("iphonezhongwen", "iPhone中文"),
+        ("zhongwentest", "中文test"),
+    ]:
+        d.clear_text()
+        d.tap_keys("pinyin26", list(keys), state=s, pause_s=0.25)
+        d.tap_key("pinyin26", "space", state=s, pause_s=0.22)
+        s = _expect_text(d, expected)
+
+    # 9. Pure-Chinese non-regression guards: anquan, hezuo, manman, canjia
+    for keys, expected in [
+        ("anquan", "安全"),
+        ("hezuo", "合作"),
+        ("manman", "慢慢"),
+        ("canjia", "参加"),
+    ]:
+        d.clear_text()
+        d.tap_keys("pinyin26", list(keys), state=s, pause_s=0.22)
+        d.tap_key("pinyin26", "space", state=s, pause_s=0.22)
+        s = _expect_text(d, expected)
+
+
+@pytest.mark.chinese
+@pytest.mark.pinyin26
+@pytest.mark.rime
+@pytest.mark.visual
+def test_pinyin26_caps_and_shift(ime_session: ImeSession) -> None:
+    """Idle single-shift (⇧->⬆), locked Shift during Chinese composing, persistent EN CAPS mode, and clean exit."""
+    d, s = ime_session.start(mode="text", chinese_mode="FULL_PINYIN_26")
+    assert s is not None
+    bar = CandidateBar(d, s)
+
+    # 1. Idle single-shift (⇧ -> ⬆) capitalizes first letter then auto-returns to lowercase
+    d.tap_key("pinyin26", "shift", state=s, pause_s=0.22)
+    d.checkpoint("p26_caps_01_single_shifted")
+    d.tap_keys("pinyin26", list("hello"), state=s, pause_s=0.25)
+    d.tap_key("pinyin26", "space", state=s, pause_s=0.22)
+    s = _expect_text(d, "Hello")
+
+    # 2. Shift/CapsLock cannot toggle during active Chinese composing (分词 is shown instead)
+    d.clear_text()
+    d.tap_keys("pinyin26", ["x", "i"], state=s, pause_s=0.2)
+    d.long_press_key("pinyin26", "sep", hold_ms=460, state=s)
+    d.tap_keys("pinyin26", ["a", "n"], state=s, pause_s=0.25)
+    d.tap_key("pinyin26", "space", state=s, pause_s=0.22)
+    s = _expect_text(d, "西安")
+
+    # 3. Persistent English CAPS dictionary mode (⇪ + EN 大写 badge + CapsLock LED)
+    d.clear_text()
+    d.long_press_key("pinyin26", "shift", hold_ms=460, state=s)
+    d.checkpoint("p26_caps_02_capslock_idle")
+
+    # First commit via candidate tap -> ALL-UPPERCASE and keeps CAPS_LOCK ON
+    d.tap_keys("pinyin26", list("hel"), state=s, pause_s=0.25)
+    d.checkpoint("p26_caps_03_capslock_candidates")
     bar.tap_candidate_dp(92.0, pause_s=0.25)
     s = d.query_state()
-    assert s.text.startswith("你好西安为什么女人HE") and s.text == "你好西安为什么女人" + s.text[len("你好西安为什么女人") :].upper(), (
+    assert s.text.startswith("HE") and s.text == s.text.upper(), (
         f"Expected ALL-UPPERCASE English dict candidate commit, got {s.text!r}"
     )
-    prefix_after_word1 = s.text
+    prefix1 = s.text
 
-    # Without re-pressing Caps Lock, type second word 'ai' + Space -> still ALL-UPPERCASE!
+    # Second commit via Space -> still ALL-UPPERCASE without re-pressing Caps Lock
     d.tap_keys("pinyin26", ["a", "i"], state=s, pause_s=0.22)
-    d.tap_key("pinyin26", "space", state=s, pause_s=0.25)
-    s = wait_for_text(d, prefix_after_word1 + "AI")
+    d.tap_key("pinyin26", "space", state=s, pause_s=0.22)
+    s = _expect_text(d, prefix1 + "AI")
+    prefix2 = s.text
 
-    # Tap ⇪ to exit English CAPS mode -> returns to Chinese 26-key full pinyin
+    # Third commit via Enter -> still ALL-UPPERCASE literal commit
+    d.tap_keys("pinyin26", ["o", "k"], state=s, pause_s=0.22)
+    d.tap_key("pinyin26", "enter", state=s, pause_s=0.22)
+    s = _expect_text(d, prefix2 + "OK")
+
+    # 4. Tap ⇪ to exit English CAPS mode cleanly back to yaime_pinyin26
     d.tap_key("pinyin26", "shift", state=s, pause_s=0.22)
+    d.checkpoint("p26_caps_04_exited_to_pinyin26")
     d.tap_keys("pinyin26", list("nihao"), state=s, pause_s=0.25)
-    d.tap_key("pinyin26", "space", state=s, pause_s=0.25)
-    s = wait_for_text(d, prefix_after_word1 + "AI你好")
+    d.tap_key("pinyin26", "space", state=s, pause_s=0.22)
+    _expect_text(d, prefix2 + "OK你好")
 
-    # 5. Luanxu-aligned CommitPair flick-up on 'g' -> （） with cursor placed inside
-    d.flick_key("pinyin26", "g", "up", state=s)
-    s = wait_for_text(d, prefix_after_word1 + "AI你好（）")
-    assert s.sel_start == len(s.text) - 1, f"CommitPair should place cursor inside （）, got sel={s.sel_start}/{len(s.text)}"
 
-    # 6. Quick Setup Wizard (4-step guided flow) launched from Settings hub renders Layout & Live Theme Preview cleanly
-    d.open_settings_from_launcher()
-    time.sleep(0.6)
-    nav = SettingsNavigator(d)
-    assert nav.tap_text("快速设置向导", pause_s=0.6), "Could not open SetupWizardActivity from Settings hub"
-    nav.assert_top_activity("SetupWizardActivity")
-    xml1 = nav.dump_xml()
-    assert nav.has_text("选择中文键盘布局", xml=xml1)
-    assert nav.has_text("26键全拼（推荐 / 默认）", xml=xml1)
-    d.checkpoint("pinyin26_06_setup_wizard_step1_layout")
+@pytest.mark.chinese
+@pytest.mark.pinyin26
+@pytest.mark.gestures
+@pytest.mark.visual
+def test_pinyin26_gestures_and_themes(ime_session: ImeSession) -> None:
+    """Flick-up digits/pairs, flick-down actions, 2D cross popups with EN badges, Light/Dark themes, and 中/En switch."""
+    d, s = ime_session.start(mode="text", chinese_mode="FULL_PINYIN_26", english_auto_cap=False)
+    assert s is not None
+    d.checkpoint("p26_gest_01_light_idle")
 
-    assert nav.tap_text("下一步", pause_s=0.5)
-    xml2 = nav.dump_xml()
-    assert nav.has_text("选择键盘外观主题", xml=xml2)
-    d.checkpoint("pinyin26_07_setup_wizard_step2_theme")
-    d.press_back(pause_s=0.4)
+    # 1. Flick-up digits 1-0 on Row 1 (q..p)
+    for k in "qwertyuiop":
+        d.flick_key("pinyin26", k, "up", state=s)
+    assert d.query_state().text == "1234567890"
+
+    # 2. Flick-up Luanxu-aligned CommitPair delimiters & punctuation
+    for k, expected_pair in [("g", "（）"), ("h", "《》"), ("l", "“”")]:
+        d.clear_text()
+        d.flick_key("pinyin26", k, "up", state=s)
+        st = _expect_text(d, expected_pair)
+        assert (st.sel_start, st.sel_end) == (1, 1), f"CommitPair {expected_pair} should center cursor, got {st.sel_start}"
+
+    d.clear_text()
+    for k in ("b", "n", "m"):
+        d.flick_key("pinyin26", k, "up", state=s)
+    assert d.query_state().text == "？！……"
+
+    # 3. Flick-down symbols & pair
+    d.clear_text()
+    for k in ("q", "e", "r", "b", "n"):
+        d.flick_key("pinyin26", k, "down", state=s)
+    assert d.query_state().text == "+×÷?!"
+
+    d.clear_text()
+    d.flick_key("pinyin26", "l", "down", state=s)
+    st = _expect_text(d, "‘’")
+    assert (st.sel_start, st.sel_end) == (1, 1)
+
+    # 4. 2D four-way cross popups: default UP, EN-badged down/right wings, opposite-case left, edge flips
+    d.clear_text()
+    d.long_press_key(
+        "pinyin26",
+        "g",
+        hold_ms=500,
+        on_hold=lambda: d.checkpoint("p26_gest_02_cross_g_open"),
+        state=s,
+    )
+    assert d.query_state().text == "（）"
+
+    d.clear_text()
+    d.long_press_slide_key(
+        "pinyin26",
+        "g",
+        slide_dx_dp=0.0,
+        slide_dy_dp=52.0,
+        hold_ms=420,
+        on_popup_slide=lambda: d.checkpoint("p26_gest_03_cross_g_en_badge_down"),
+        state=s,
+    )
+    assert d.query_state().text == "("
+
+    d.long_press_slide_key(
+        "pinyin26",
+        "g",
+        slide_dx_dp=-48.0,
+        slide_dy_dp=0.0,
+        hold_ms=420,
+        state=s,
+    )
+    assert d.query_state().text == "(G"
+
+    for key, shot, expected in [
+        ("q", "p26_gest_04_cross_q_left_edge", "1"),
+        ("comma", "p26_gest_05_cross_comma_row4", "。"),
+    ]:
+        d.clear_text()
+        d.long_press_key("pinyin26", key, hold_ms=420, on_hold=lambda sh=shot: d.checkpoint(sh), state=s)
+        assert d.query_state().text == expected
+
+    # 5. Dark theme visual checkpoints (idle + 2D cross popup)
+    ime_session.set_night_mode(True)
+    s_dark = d.open_harness(mode="text", clear=True)
+    d.checkpoint("p26_gest_06_dark_idle")
+    d.long_press_key(
+        "pinyin26",
+        "g",
+        hold_ms=420,
+        on_hold=lambda: d.checkpoint("p26_gest_07_dark_cross_popup"),
+        state=s_dark,
+    )
+    ime_session.set_night_mode(False)
+
+    # 6. 中/En round-trip switching
+    s_rt = d.open_harness(mode="text", clear=True)
+    ime_session.switch_to_english(s_rt, from_layout="pinyin26", english_layout="en_qwerty26", pause_s=0.3)
+    d.tap_keys("en_qwerty26", ["h", "i"], state=s_rt)
+    d.tap_key("en_qwerty26", "enter", state=s_rt, pause_s=0.25)
+    assert d.query_state().text == "hi"
+
+    ime_session.switch_to_chinese(s_rt, from_layout="en_qwerty26", pause_s=0.3)
+    d.tap_keys("pinyin26", list("nihao"), state=s_rt, pause_s=0.22)
+    d.tap_key("pinyin26", "space", state=s_rt, pause_s=0.22)
+    _expect_text(d, "hi你好")

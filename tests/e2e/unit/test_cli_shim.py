@@ -1,4 +1,4 @@
-"""Host-only unit tests for yaime-e2e CLI argument translation and 39-scenario catalog integrity."""
+"""Host-only unit tests for yaime-e2e CLI argument translation and 43-scenario catalog integrity."""
 from __future__ import annotations
 
 import ast
@@ -14,10 +14,10 @@ from yaime_e2e.cli import (
 )
 
 
-def test_scenario_catalog_has_all_40_unique_scenarios() -> None:
+def test_scenario_catalog_has_all_43_unique_scenarios() -> None:
     names = [s.name for s in SCENARIO_CATALOG]
-    assert len(names) == 40
-    assert len(set(names)) == 40
+    assert len(names) == 43
+    assert len(set(names)) == 43
     assert set(SCENARIO_MAP.keys()) == set(names)
 
 
@@ -49,13 +49,13 @@ def test_cli_build_pytest_args_specific_and_unknown_scenarios() -> None:
 
 def test_format_scenario_list_mentions_every_scenario() -> None:
     listing = format_scenario_list()
-    assert "40 total" in listing
+    assert "43 total" in listing
     for spec in SCENARIO_CATALOG:
         assert spec.name in listing
 
 
 def test_every_catalog_scenario_exists_in_its_suite_file() -> None:
-    """Static AST check verifying all 39 catalog entries correspond to real test_<name> functions."""
+    """Static AST check verifying all 43 catalog entries correspond to real test_<name> functions."""
     funcs_by_file: dict[str, set[str]] = {}
     for spec in SCENARIO_CATALOG:
         suite_path: Path = SUITES_DIR / spec.suite_file

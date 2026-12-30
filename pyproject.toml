@@ -24,7 +24,9 @@ packages = ["tests/e2e/src/yaime_e2e"]
 addopts = "-ra"
 testpaths = ["tests/e2e/unit", "tests/e2e/suites", "tests"]
 markers = [
-    "chinese: Luanxu 17 Pinyin input & composing flows",
+    "chinese: Chinese input & composing flows (26-Key Full Pinyin & Luanxu 17)",
+    "pinyin26: 26-Key Chinese Full Pinyin flows",
+    "luanxu17: Baidu Luanxu 17 Pinyin flows",
     "rime: RIME dictionary, disambiguation, userdb & redeploy",
     "english: English QWERTY 26-key & T9 9-key flows",
     "gestures: Flick, long-press, 2D cross popup & hold-to-repeat",

@@ -14,13 +14,13 @@ def test_uri_pinyin_switch(ime_session: ImeSession) -> None:
     """Issue #28: URI stays Luanxu 17, EN URI forces QWERTY26 direct-commit, EMAIL forces EN 26-key, '网络' tab."""
     d, _ = ime_session.start(mode="text")
 
-    # 1. Focus URI editor -> stays in Luanxu 17 Pinyin by default
+    # 1. Focus URI editor -> stays in Chinese Pinyin by default
     s_uri = d.open_harness(mode="uri", clear=True)
-    d.checkpoint("uri_01_stays_luanxu17")
-    d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s_uri)
+    d.checkpoint("uri_01_stays_chinese")
+    d.tap_keys("pinyin26", list("zhongguo"), state=s_uri)
     time.sleep(0.25)
-    d.tap_key("luanxu17_uniform", "space", state=s_uri, pause_s=0.25)
-    assert d.query_state().text == "中国", "URI editor should stay in Luanxu 17 Pinyin and compose Chinese directly"
+    d.tap_key("pinyin26", "space", state=s_uri, pause_s=0.25)
+    assert d.query_state().text == "中国", "URI editor should stay in Chinese Pinyin and compose Chinese directly"
 
     # 2. Switch to English in URI -> type https://www.test.com
     d.clear_text()
@@ -79,7 +79,7 @@ def test_uri_pinyin_switch(ime_session: ImeSession) -> None:
 @pytest.mark.integration
 def test_focus_cursor_autocommit(ime_session: ImeSession) -> None:
     """Issue #27: Auto-commit on cursor & focus change across Luanxu 17, T9, QWERTY, and Emoji search."""
-    d, s = ime_session.start(mode="multi_focus", english_auto_cap=False)
+    d, s = ime_session.start(mode="multi_focus", chinese_mode="LUANXU_17", english_auto_cap=False)
     assert s is not None
     bar = CandidateBar(d, s)
 
