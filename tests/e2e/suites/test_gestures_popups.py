@@ -9,9 +9,10 @@ from yaime_e2e.helpers import CandidateBar, ImeSession, PanelBottomBar
 
 
 @pytest.mark.gestures
-def test_gestures_flick_longpress(ime_session: ImeSession) -> None:
+@pytest.mark.luanxu17
+def test_luanxu17_gestures_flick_longpress(ime_session: ImeSession) -> None:
     """Flick up/down symbols, paired quotes cursor centering, long-press slide, and Issue #40 T9 digits."""
-    d, s = ime_session.start(mode="text")
+    d, s = ime_session.start(mode="text", chinese_mode="LUANXU_17")
     assert s is not None
 
     d.flick_key("luanxu17_uniform", "h", direction="up", state=s)
@@ -58,9 +59,10 @@ def test_gestures_flick_longpress(ime_session: ImeSession) -> None:
 
 
 @pytest.mark.gestures
-def test_lx17_longpress_26_letters(ime_session: ImeSession) -> None:
+@pytest.mark.luanxu17
+def test_luanxu17_longpress_26_letters(ime_session: ImeSession) -> None:
     """Bug #5: Long-press lowercase & uppercase letters via 2D cross popup in Luanxu 17."""
-    d, s = ime_session.start(mode="text")
+    d, s = ime_session.start(mode="text", chinese_mode="LUANXU_17")
     assert s is not None
 
     d.long_press_slide_key(
@@ -86,10 +88,11 @@ def test_lx17_longpress_26_letters(ime_session: ImeSession) -> None:
 
 
 @pytest.mark.gestures
+@pytest.mark.luanxu17
 @pytest.mark.visual
-def test_cross_popup_2d(ime_session: ImeSession) -> None:
+def test_luanxu17_cross_popup_2d(ime_session: ImeSession) -> None:
     """Issue #24: 2D 4-way cross long-press layout, default UP commit, edge flipping, and EN accents."""
-    d, s = ime_session.start(mode="text", english_auto_cap=False)
+    d, s = ime_session.start(mode="text", chinese_mode="LUANXU_17", english_auto_cap=False)
     assert s is not None
 
     # 1. Center key WZ: hold-release -> UP '6', slide down -> '=', slide right-bottom -> 'E'
@@ -197,17 +200,17 @@ def test_repeat_space_and_backspace(ime_session: ImeSession) -> None:
     assert s is not None
     bottom = PanelBottomBar(d, s)
 
-    # 1a. Luanxu 17 Space idle hold-to-repeat
-    d.checkpoint("repeat_01_lx17_space_clean")
-    d.long_press_key("luanxu17_uniform", "space", hold_ms=720, state=s)
+    # 1a. Chinese (26-Key Full Pinyin) Space idle hold-to-repeat
+    d.checkpoint("repeat_01_cn_space_clean")
+    d.long_press_key("pinyin26", "space", hold_ms=720, state=s)
     st = d.query_state()
     assert len(st.text) >= 4 and all(ch == " " for ch in st.text), f"Got {st.text!r}"
 
-    # 1b. Luanxu 17 Space hold while composing commits then repeats spaces
+    # 1b. Chinese Space hold while composing commits then repeats spaces
     d.clear_text()
-    d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s)
+    d.tap_keys("pinyin26", list("zhongguo"), state=s)
     time.sleep(0.2)
-    d.long_press_key("luanxu17_uniform", "space", hold_ms=780, state=s)
+    d.long_press_key("pinyin26", "space", hold_ms=780, state=s)
     st = d.query_state()
     assert st.text.startswith("中国") and len(st.text) >= 5 and all(ch == " " for ch in st.text[2:]), f"Got {st.text!r}"
 
@@ -326,15 +329,15 @@ def test_lang_key_shortcuts(ime_session: ImeSession) -> None:
     d.checkpoint("issue9_03_ent9_light_en_bold")
 
     ime_session.switch_to_chinese(s_t9, from_layout="en_t9", pause_s=0.3)
-    ime_session.set_pref(grid_style="SPLIT_3X3", english_mode="QWERTY_26")
+    ime_session.set_pref(chinese_mode="LUANXU_17", grid_style="SPLIT_3X3", english_mode="QWERTY_26")
     d.checkpoint("issue9_04_lx17_split_light_zh_bold")
 
-    # 5. Uniform 6-col: Long-press 中/En -> slide left to Settings
-    ime_session.set_pref(grid_style="UNIFORM_6COL")
+    # 5. Chinese 26-key: Long-press 中/En -> slide left to Settings
+    ime_session.set_pref(chinese_mode="FULL_PINYIN_26", grid_style="UNIFORM_6COL")
     s_u = d.open_harness(mode="text", clear=True)
     orig_u_inset = s_u.ime_inset_px
     d.long_press_slide_key(
-        "luanxu17_uniform",
+        "pinyin26",
         "lang",
         slide_dx_dp=-65.0,
         hold_ms=420,
@@ -349,13 +352,13 @@ def test_lang_key_shortcuts(ime_session: ImeSession) -> None:
 
     # 6. Long-press 中/En -> toggle inline height resize bar open & closed
     s_u2 = d.query_state()
-    d.long_press_slide_key("luanxu17_uniform", "lang", slide_dx_dp=20.0, hold_ms=420, state=s_u2)
+    d.long_press_slide_key("pinyin26", "lang", slide_dx_dp=20.0, hold_ms=420, state=s_u2)
     time.sleep(0.3)
     s_resizing = d.query_state()
     assert s_resizing.ime_inset_px > orig_u_inset + int(20 * s_u2.density)
 
     d.long_press_slide_key(
-        "luanxu17_uniform",
+        "pinyin26",
         "lang",
         slide_dx_dp=20.0,
         hold_ms=420,

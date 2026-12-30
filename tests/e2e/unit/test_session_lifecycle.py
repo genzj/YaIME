@@ -18,7 +18,7 @@ class _RecordingDriver:
 
     def open_harness(self, mode: str = "text", clear: bool = True):
         self.events.append(("open_harness", mode, clear))
-        return HarnessState.from_json({"mode": mode, "imeVisible": True})
+        return HarnessState.from_json({"mode": mode, "imeVisible": True, "chineseMode": "FULL_PINYIN_26"})
 
     def press_back(self, pause_s: float = 0.75) -> None:
         self.events.append(("back",))
@@ -84,3 +84,16 @@ def test_ime_session_skips_unnecessary_cleanup_when_clean() -> None:
     drv.events.clear()
     session.cleanup()
     assert drv.events == []
+
+
+def test_ime_session_switch_to_english_infers_active_chinese_layout() -> None:
+    drv = _RecordingDriver()
+    session = ImeSession(drv)  # type: ignore[arg-type]
+    p26_state = HarnessState.from_json({"chineseMode": "FULL_PINYIN_26"})
+    lx_state = HarnessState.from_json({"chineseMode": "LUANXU_17"})
+
+    session.switch_to_english(p26_state, english_layout="en_qwerty26", pause_s=0.0)
+    session.switch_to_english(lx_state, english_layout="en_qwerty26", pause_s=0.0)
+
+    assert ("tap_key", "pinyin26", "lang") in drv.events
+    assert ("tap_key", "luanxu17_uniform", "lang") in drv.events

@@ -225,7 +225,7 @@ def test_en_auto_space_punct(ime_session: ImeSession) -> None:
     d.tap_keys("en_qwerty26", ["h", "e", "l", "l", "o"], state=s)
     d.tap_key("en_qwerty26", "space", state=s, pause_s=0.25)
     d.tap_key("en_qwerty26", "lang", state=s, pause_s=0.3)
-    d.tap_key("luanxu17_uniform", "lang", state=s, pause_s=0.3)
+    d.tap_key("pinyin26", "lang", state=s, pause_s=0.3)
     d.tap_key("en_qwerty26", "comma", state=s, pause_s=0.25)
     assert d.query_state().text == "hello ,"
 

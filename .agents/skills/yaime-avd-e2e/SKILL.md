@@ -24,7 +24,7 @@ Use this runbook to execute a complete autonomous E2E testing and troubleshootin
     - `yaime_e2e.driver` (`client.py`, `adb.py`, `harness.py`, `layouts.py`, `gestures.py`, `ui_xml.py`, `artifacts.py`, `models.py`)
     - `yaime_e2e.helpers` (`session.py`, `panels.py`, `settings.py`, `wait.py`, `image.py`, `keyboard.py`)
     - `yaime_e2e.cli` (`uv run yaime-e2e` entrypoint + canonical `SCENARIO_CATALOG`)
-  - Domain E2E suites live in `tests/e2e/suites/test_*.py` (10 modules, 39 scenarios); fixtures & `FAIL_<name>.png`/`report.md` hooks live in `tests/e2e/conftest.py`.
+  - Domain E2E suites live in `tests/e2e/suites/test_*.py` (11 modules, 43 scenarios); fixtures & `FAIL_<name>.png`/`report.md` hooks live in `tests/e2e/conftest.py`.
   - Modular host-only unit tests for the driver & helpers live in `tests/e2e/unit/test_*.py` (run in <1s without an AVD).
 - **Detailed Protocol**: See [references/harness-protocol.md](./references/harness-protocol.md) for all intent extras, broadcast actions, preference keys, and layout coordinate formulas.
 
@@ -64,7 +64,7 @@ Validation: `start` prints the ADB serial (typically `emulator-5554`) only after
 # Fast host-only unit tests for yaime_e2e driver/helpers, footprint checks, and TOML RIME schema cases (no AVD needed):
 uv run pytest tests/e2e/unit tests/test_check_footprint.py tests/test_rime_schema_cases.py
 
-# Build debug APK & run full AVD E2E suite (all 39 scenarios):
+# Build debug APK & run full AVD E2E suite (all 43 scenarios):
 ./gradlew assembleDebug
 uv run yaime-e2e --scenario all
 # (Backwards-compatible shim also works: uv run python tests/e2e/run_e2e.py --scenario all)
@@ -73,7 +73,7 @@ uv run yaime-e2e --scenario all
 uv run yaime-e2e --list
 
 # Fast targeted iteration (reuse installed APK with --skip-install):
-uv run yaime-e2e --scenario luanxu17_uniform,cross_popup_2d --skip-install
+uv run yaime-e2e --scenario pinyin26_core_input,luanxu17_uniform,luanxu17_cross_popup_2d --skip-install
 uv run yaime-e2e --tag english --fail-fast --skip-install
 uv run pytest tests/e2e/suites -m "chinese and not slow" -k disambiguation -x --skip-install
 ```
@@ -82,8 +82,9 @@ uv run pytest tests/e2e/suites -m "chinese and not slow" -k disambiguation -x --
 
 Never append scenarios to `tests/e2e/run_e2e.py` (CLI shim only). Place every new or updated test in its matching domain file and register any new scenario in `SCENARIO_CATALOG` (`tests/e2e/src/yaime_e2e/cli.py`):
 
-- `test_luanxu17_core.py` (`@pytest.mark.chinese`) — Uniform/Split layouts, expanded candidates, composing UI feedback, backspace/enter
-- `test_luanxu17_rime.py` (`@pytest.mark.chinese`, `@pytest.mark.rime`) — Pinyin disambiguation pills, userdb drag-delete, RIME redeploy
+- `test_pinyin26.py` (`@pytest.mark.chinese`, `@pytest.mark.pinyin26`) — 26-Key Full Pinyin core input, mixed EN-CN, Shift/CapsLock English mode, gestures & Light/Dark themes
+- `test_luanxu17_core.py` (`@pytest.mark.chinese`, `@pytest.mark.luanxu17`) — Uniform/Split layouts, expanded candidates, composing UI feedback, backspace/enter
+- `test_luanxu17_rime.py` (`@pytest.mark.chinese`, `@pytest.mark.luanxu17`, `@pytest.mark.rime`) — Luanxu-17 Pinyin disambiguation pills, userdb drag-delete, RIME redeploy
 - `test_english_input.py` (`@pytest.mark.english`) — QWERTY/T9 modes, Enter/Backspace/Space, OOV candidate tap, auto-space retraction
 - `test_english_caps_hints.py` (`@pytest.mark.english`, `@pytest.mark.visual`) — Shift/CapsLock LED, auto-capitalization, QWERTY flick-down hints, T9 Shift LED
 - `test_gestures_popups.py` (`@pytest.mark.gestures`) — Flick/long-press, 26-letter long-press, 2D cross popup, hold-to-repeat, lang-key shortcuts

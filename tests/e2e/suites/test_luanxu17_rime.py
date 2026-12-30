@@ -9,10 +9,11 @@ from yaime_e2e.helpers import CandidateBar, ExpandedCandidates, ImeSession, Sett
 
 
 @pytest.mark.chinese
+@pytest.mark.luanxu17
 @pytest.mark.rime
-def test_pinyin_disambiguation(ime_session: ImeSession) -> None:
+def test_luanxu17_pinyin_disambiguation(ime_session: ImeSession) -> None:
     """Bug #1: Pinyin disambiguation pills for ambiguous combinations (MS+WZ, NR+NR)."""
-    d, s = ime_session.start(mode="text")
+    d, s = ime_session.start(mode="text", chinese_mode="LUANXU_17")
     assert s is not None
     bar = CandidateBar(d, s)
 
@@ -95,10 +96,11 @@ def _create_tysm_user_phrase(d, state) -> str:
 
 
 @pytest.mark.chinese
+@pytest.mark.luanxu17
 @pytest.mark.rime
-def test_candidate_drag_delete(ime_session: ImeSession) -> None:
+def test_luanxu17_candidate_drag_delete(ime_session: ImeSession) -> None:
     """Press-and-drag-up user-dictionary word deletion in CandidateBarView and ExpandedCandidateView."""
-    d, s = ime_session.start(mode="text")
+    d, s = ime_session.start(mode="text", chinese_mode="LUANXU_17")
     assert s is not None
     bar = CandidateBar(d, s)
 
@@ -180,11 +182,12 @@ def test_candidate_drag_delete(ime_session: ImeSession) -> None:
 
 
 @pytest.mark.chinese
+@pytest.mark.luanxu17
 @pytest.mark.rime
 @pytest.mark.slow
-def test_rime_redeploy(ime_session: ImeSession) -> None:
+def test_luanxu17_rime_redeploy(ime_session: ImeSession) -> None:
     """Tapping Redeploy in Settings must preserve live Chinese IME input and yaime_extras overlay."""
-    d, s = ime_session.start(mode="text")
+    d, s = ime_session.start(mode="text", chinese_mode="LUANXU_17")
     assert s is not None
     nav = SettingsNavigator(d, s.screen_w, s.screen_h)
 

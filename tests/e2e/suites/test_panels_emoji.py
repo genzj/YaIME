@@ -14,7 +14,7 @@ def test_numpad_and_symbols(ime_session: ImeSession) -> None:
     d, s = ime_session.start(mode="text")
     assert s is not None
 
-    d.tap_key("luanxu17_uniform", "123", state=s, pause_s=0.3)
+    d.tap_key("pinyin26", "123", state=s, pause_s=0.3)
     d.checkpoint("numpad9")
     d.tap_keys("numpad9", ["1", "2", "3"], state=s)
     assert d.query_state().text == "123"
@@ -79,7 +79,7 @@ def test_en_sym_panel_l10n(ime_session: ImeSession) -> None:
     # 7. Switch back to Chinese and confirm symbol panel reverts to Chinese labels on '常用'
     ime_session.switch_to_chinese(s_t9, from_layout="en_t9", pause_s=0.3)
     ime_session.set_pref(english_mode="QWERTY_26")
-    d.tap_key("luanxu17_uniform", "sym", state=s_t9, pause_s=0.45)
+    d.tap_key("pinyin26", "sym", state=s_t9, pause_s=0.45)
     d.checkpoint("issue41_07_cn_symbols_restored")
     PanelBottomBar(d, s_t9).tap_return(pause_s=0.3)
 
@@ -92,7 +92,7 @@ def test_emoji_input(ime_session: ImeSession) -> None:
     emoji = EmojiPanel(d, s)
 
     # 1. Flick UP on 符 -> frequent slot 0 (😂)
-    d.flick_key("luanxu17_uniform", "sym", direction="up", state=s)
+    d.flick_key("pinyin26", "sym", direction="up", state=s)
     time.sleep(0.3)
     d.checkpoint("emoji_open_flick_up")
     emoji.tap_frequent(0, pause_s=0.25)
@@ -100,14 +100,14 @@ def test_emoji_input(ime_session: ImeSession) -> None:
 
     # 2. Flick DOWN on 符 -> frequent slot 2 (👍)
     d.clear_text()
-    d.flick_key("luanxu17_uniform", "sym", direction="down", state=s)
+    d.flick_key("pinyin26", "sym", direction="down", state=s)
     time.sleep(0.3)
     emoji.tap_frequent(2, pause_s=0.25)
     assert d.query_state().text == "👍"
 
     # 3. Long-press 符 -> switch to Nature category & promote to Top-10 #1
     d.clear_text()
-    d.long_press_key("luanxu17_uniform", "sym", hold_ms=420, state=s)
+    d.long_press_key("pinyin26", "sym", hold_ms=420, state=s)
     time.sleep(0.35)
     d.checkpoint("emoji_open_longpress")
 
@@ -118,12 +118,12 @@ def test_emoji_input(ime_session: ImeSession) -> None:
     assert nature_emoji in ("🐵", "🐒", "🐶", "🐱"), f"Got unexpected Nature emoji {nature_emoji!r}"
 
     for _ in range(2):
-        d.long_press_key("luanxu17_uniform", "sym", hold_ms=420, state=s)
+        d.long_press_key("pinyin26", "sym", hold_ms=420, state=s)
         time.sleep(0.25)
         emoji.tap_grid(0, pause_s=0.25)
 
     d.clear_text()
-    d.flick_key("luanxu17_uniform", "sym", direction="up", state=s)
+    d.flick_key("pinyin26", "sym", direction="up", state=s)
     time.sleep(0.3)
     d.checkpoint("emoji_frequent_promoted")
     emoji.tap_frequent(0, pause_s=0.25)
@@ -131,13 +131,13 @@ def test_emoji_input(ime_session: ImeSession) -> None:
 
     # 4. Inline Emoji Search -> Chinese search ("中国" -> 🇨🇳)
     d.clear_text()
-    d.flick_key("luanxu17_uniform", "sym", direction="up", state=s)
+    d.flick_key("pinyin26", "sym", direction="up", state=s)
     time.sleep(0.3)
     s_search = emoji.open_search(pause_s=0.35)
     d.checkpoint("emoji_search_idle")
     assert s_search.ime_inset_px > s.ime_inset_px + int(40 * s.density)
 
-    d.tap_keys("luanxu17_uniform", ["z", "t", "g", "m"], state=s)
+    d.tap_keys("pinyin26", list("zhongguo"), state=s)
     time.sleep(0.3)
     d.checkpoint("emoji_search_cn_live")
     assert d.query_state().text == "", "Typing Chinese in Emoji Search must NOT leak text into host EditText"
@@ -164,7 +164,7 @@ def test_emoji_input(ime_session: ImeSession) -> None:
     # 7. Dark mode visual checkpoint
     ime_session.set_night_mode(True)
     s_dark = d.open_harness(mode="text", clear=True)
-    d.flick_key("luanxu17_uniform", "sym", direction="up", state=s_dark)
+    d.flick_key("pinyin26", "sym", direction="up", state=s_dark)
     time.sleep(0.3)
     d.checkpoint("emoji_tab_dark")
     EmojiPanel(d, s_dark).tap_return(pause_s=0.2)

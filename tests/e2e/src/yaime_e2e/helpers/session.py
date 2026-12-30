@@ -7,10 +7,8 @@ from typing import Any, Dict, Optional, Tuple
 from yaime_e2e.driver.client import AvdImeDriver
 from yaime_e2e.driver.models import HarnessState
 
-# TODO(backlog): Rename existing Luanxu-17-specific E2E test suites/cases once multi-layout
-# Chinese E2E coverage expands; keep LUANXU_17 here so all 39 legacy scenarios stay deterministic.
 BASELINE_PREFS: Dict[str, Any] = {
-    "chinese_mode": "LUANXU_17",
+    "chinese_mode": "FULL_PINYIN_26",
     "setup_wizard_completed": True,
     "grid_style": "UNIFORM_6COL",
     "finals_hint": True,
@@ -82,11 +80,14 @@ class ImeSession:
     def switch_to_english(
         self,
         state: HarnessState,
-        from_layout: str = "luanxu17_uniform",
+        from_layout: Optional[str] = None,
         english_layout: str = "en_qwerty26",
         pause_s: float = 0.35,
     ) -> None:
-        self.driver.tap_key(from_layout, "lang", state=state, pause_s=pause_s)
+        layout = from_layout
+        if layout is None:
+            layout = "luanxu17_uniform" if state.chinese_mode == "LUANXU_17" else "pinyin26"
+        self.driver.tap_key(layout, "lang", state=state, pause_s=pause_s)
         self._english_layout_active = english_layout
 
     def switch_to_chinese(

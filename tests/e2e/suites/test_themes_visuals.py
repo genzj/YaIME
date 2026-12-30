@@ -50,14 +50,14 @@ def test_theme_palettes(ime_session: ImeSession) -> None:
 
     s_dark = d.open_harness(mode="text", clear=True)
     assert s_dark.theme_id == "gruvbox"
-    d.tap_keys("luanxu17_uniform", ["m", "w"], state=s_dark)
+    d.tap_keys("pinyin26", list("nihao"), state=s_dark)
     d.checkpoint("theme_live_ime_gruvbox_dark")
 
     # 4. Live IME under Light OS with Rose Pine Dawn + Tokyo Night Dark preview
     ime_session.set_night_mode(False)
     ime_session.set_pref(theme_id="rose_pine")
     s_light = d.open_harness(mode="text", clear=True)
-    d.tap_keys("luanxu17_uniform", ["m", "w"], state=s_light)
+    d.tap_keys("pinyin26", list("nihao"), state=s_light)
     d.checkpoint("theme_live_ime_rose_pine_light")
 
     ime_session.set_pref(theme_id="tokyo_night")
@@ -106,23 +106,23 @@ def test_theme_appearance_mode(ime_session: ImeSession) -> None:
     s_fd = d.open_harness(mode="text", clear=True)
     assert s_fd.theme_appearance_mode == "FORCE_DARK"
 
-    d.tap_keys("luanxu17_uniform", ["m", "w"], state=s_fd)
+    d.tap_keys("pinyin26", list("nihao"), state=s_fd)
     time.sleep(0.25)
     shot_ime_fd = d.checkpoint("issue12_04_force_dark_live_ime_composing")
     assert png_region_mean_luma(shot_ime_fd, 40, kb_top, s_fd.screen_w - 40, kb_bot) < 85.0
 
-    d.tap_key("luanxu17_uniform", "space", state=s_fd)
+    d.tap_key("pinyin26", "space", state=s_fd)
     d.clear_text()
     d.long_press_slide_key(
-        "luanxu17_uniform",
-        "m",
+        "pinyin26",
+        "g",
         slide_dx_dp=0.0,
         hold_ms=420,
         on_popup_open=lambda: d.checkpoint("issue12_05_force_dark_live_ime_popup"),
         state=s_fd,
     )
 
-    d.tap_key("luanxu17_uniform", "sym", state=s_fd, pause_s=0.3)
+    d.tap_key("pinyin26", "sym", state=s_fd, pause_s=0.3)
     shot_sym_fd = d.checkpoint("issue12_06_force_dark_live_ime_symbols")
     assert png_region_mean_luma(shot_sym_fd, 40, kb_top, s_fd.screen_w - 40, kb_bot) < 85.0
 
@@ -205,9 +205,10 @@ def test_dismiss_button(ime_session: ImeSession) -> None:
 
 
 @pytest.mark.visual
-def test_key_hint_alignment(ime_session: ImeSession) -> None:
+@pytest.mark.luanxu17
+def test_luanxu17_key_hint_alignment(ime_session: ImeSession) -> None:
     """Issue #11: Optical centering of fullwidth punctuation and aligned flick-down hints across heights/layouts."""
-    d, s = ime_session.start(mode="text")
+    d, s = ime_session.start(mode="text", chinese_mode="LUANXU_17")
     assert s is not None and s.ime_visible
     d.checkpoint("issue11_01_uniform_268dp_light")
 
@@ -252,16 +253,16 @@ def test_ui_label_language(ime_session: ImeSession) -> None:
     dl, dt, dr, _ = d.keyboard_deck_bounds(s)
     sym_tile0 = (dl + int((dr - dl) * (1.0 / 12.0)), dt + int(60 * s.density))
 
-    # 1. FORCE_ENGLISH on Chinese Luanxu 17
+    # 1. FORCE_ENGLISH on Chinese 26-key Full Pinyin
     ime_session.set_pref(ui_label_language="FORCE_ENGLISH")
     time.sleep(0.35)
     assert d.query_state().ui_label_language == "FORCE_ENGLISH"
-    d.checkpoint("uilang_01_lx17_force_en")
-    d.tap_key("luanxu17_uniform", "sym", state=s, pause_s=0.45)
-    d.checkpoint("uilang_02_lx17_sym_force_en")
+    d.checkpoint("uilang_01_cn_force_en")
+    d.tap_key("pinyin26", "sym", state=s, pause_s=0.45)
+    d.checkpoint("uilang_02_cn_sym_force_en")
     d.tap(*sym_tile0, pause_s=0.3)
     assert d.query_state().text == "，"
-    d.tap_key("luanxu17_uniform", "123", state=s, pause_s=0.35)
+    d.tap_key("pinyin26", "123", state=s, pause_s=0.35)
     d.checkpoint("uilang_03_numpad_force_en")
     d.tap_key("numpad9", "return", state=s, pause_s=0.3)
 

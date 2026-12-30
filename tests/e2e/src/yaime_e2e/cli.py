@@ -25,18 +25,20 @@ class ScenarioSpec:
 
 SCENARIO_CATALOG: Tuple[ScenarioSpec, ...] = (
     # 26-Key Chinese Full Pinyin
-    ScenarioSpec("pinyin26_poc_smoke", "test_pinyin26.py", ("chinese", "rime", "visual")),
+    ScenarioSpec("pinyin26_core_input", "test_pinyin26.py", ("chinese", "pinyin26", "rime")),
+    ScenarioSpec("pinyin26_caps_and_shift", "test_pinyin26.py", ("chinese", "pinyin26", "rime", "visual")),
+    ScenarioSpec("pinyin26_gestures_and_themes", "test_pinyin26.py", ("chinese", "pinyin26", "gestures", "visual")),
     # Luanxu 17 Core
-    ScenarioSpec("luanxu17_uniform", "test_luanxu17_core.py", ("chinese",)),
-    ScenarioSpec("luanxu17_expanded", "test_luanxu17_core.py", ("chinese",)),
-    ScenarioSpec("luanxu17_split", "test_luanxu17_core.py", ("chinese",)),
-    ScenarioSpec("lx17_backspace_enter_space_switch", "test_luanxu17_core.py", ("chinese",)),
-    ScenarioSpec("lx17_multichar_backspace_syllables", "test_luanxu17_core.py", ("chinese",)),
-    ScenarioSpec("lx17_composing_ui_feedback", "test_luanxu17_core.py", ("chinese",)),
+    ScenarioSpec("luanxu17_uniform", "test_luanxu17_core.py", ("chinese", "luanxu17")),
+    ScenarioSpec("luanxu17_expanded", "test_luanxu17_core.py", ("chinese", "luanxu17")),
+    ScenarioSpec("luanxu17_split", "test_luanxu17_core.py", ("chinese", "luanxu17")),
+    ScenarioSpec("luanxu17_backspace_enter_space_switch", "test_luanxu17_core.py", ("chinese", "luanxu17")),
+    ScenarioSpec("luanxu17_multichar_backspace_syllables", "test_luanxu17_core.py", ("chinese", "luanxu17")),
+    ScenarioSpec("luanxu17_composing_ui_feedback", "test_luanxu17_core.py", ("chinese", "luanxu17")),
     # Luanxu 17 RIME
-    ScenarioSpec("pinyin_disambiguation", "test_luanxu17_rime.py", ("chinese", "rime")),
-    ScenarioSpec("candidate_drag_delete", "test_luanxu17_rime.py", ("chinese", "rime")),
-    ScenarioSpec("rime_redeploy", "test_luanxu17_rime.py", ("chinese", "rime", "slow")),
+    ScenarioSpec("luanxu17_pinyin_disambiguation", "test_luanxu17_rime.py", ("chinese", "luanxu17", "rime")),
+    ScenarioSpec("luanxu17_candidate_drag_delete", "test_luanxu17_rime.py", ("chinese", "luanxu17", "rime")),
+    ScenarioSpec("luanxu17_rime_redeploy", "test_luanxu17_rime.py", ("chinese", "luanxu17", "rime", "slow")),
     # English Input
     ScenarioSpec("english_modes", "test_english_input.py", ("english",)),
     ScenarioSpec("en_enter_backspace_space", "test_english_input.py", ("english",)),
@@ -48,9 +50,9 @@ SCENARIO_CATALOG: Tuple[ScenarioSpec, ...] = (
     ScenarioSpec("en_qwerty_flick_down_hints", "test_english_caps_hints.py", ("english", "visual")),
     ScenarioSpec("en_t9_shift_led", "test_english_caps_hints.py", ("english", "visual")),
     # Gestures & Popups
-    ScenarioSpec("gestures_flick_longpress", "test_gestures_popups.py", ("gestures",)),
-    ScenarioSpec("lx17_longpress_26_letters", "test_gestures_popups.py", ("gestures",)),
-    ScenarioSpec("cross_popup_2d", "test_gestures_popups.py", ("gestures", "visual")),
+    ScenarioSpec("luanxu17_gestures_flick_longpress", "test_gestures_popups.py", ("gestures", "luanxu17")),
+    ScenarioSpec("luanxu17_longpress_26_letters", "test_gestures_popups.py", ("gestures", "luanxu17")),
+    ScenarioSpec("luanxu17_cross_popup_2d", "test_gestures_popups.py", ("gestures", "luanxu17", "visual")),
     ScenarioSpec("repeat_space_and_backspace", "test_gestures_popups.py", ("gestures",)),
     ScenarioSpec("lang_key_shortcuts", "test_gestures_popups.py", ("gestures", "visual")),
     # Panels & Emoji
@@ -63,7 +65,7 @@ SCENARIO_CATALOG: Tuple[ScenarioSpec, ...] = (
     ScenarioSpec("theme_palettes", "test_themes_visuals.py", ("theme", "visual")),
     ScenarioSpec("theme_appearance_mode", "test_themes_visuals.py", ("theme", "visual")),
     ScenarioSpec("dismiss_button", "test_themes_visuals.py", ("visual",)),
-    ScenarioSpec("key_hint_alignment", "test_themes_visuals.py", ("visual",)),
+    ScenarioSpec("luanxu17_key_hint_alignment", "test_themes_visuals.py", ("visual", "luanxu17")),
     ScenarioSpec("ui_label_language", "test_themes_visuals.py", ("visual", "settings")),
     # Settings
     ScenarioSpec("height_resize", "test_settings.py", ("settings", "visual")),
@@ -71,6 +73,7 @@ SCENARIO_CATALOG: Tuple[ScenarioSpec, ...] = (
     ScenarioSpec("haptic_settings", "test_settings.py", ("settings",)),
     ScenarioSpec("settings_single_back", "test_settings.py", ("settings",)),
     ScenarioSpec("settings_multilevel", "test_settings.py", ("settings", "visual")),
+    ScenarioSpec("setup_wizard_and_chinese_settings", "test_settings.py", ("settings", "visual")),
     # IME Integration
     ScenarioSpec("uri_pinyin_switch", "test_ime_integration.py", ("integration",)),
     ScenarioSpec("focus_cursor_autocommit", "test_ime_integration.py", ("integration",)),
