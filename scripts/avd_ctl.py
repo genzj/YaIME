@@ -14,13 +14,29 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping
 import os
 import pathlib
 import subprocess
 import sys
 import time
 
+
+def _resolve_avd_paths(
+    env: Mapping[str, str] | None = None,
+    home: pathlib.Path | None = None,
+) -> tuple[pathlib.Path, pathlib.Path]:
+    source = os.environ if env is None else env
+    home_dir = pathlib.Path.home() if home is None else home
+    user_home_raw = source.get("ANDROID_USER_HOME", "").strip()
+    user_home = pathlib.Path(user_home_raw) if user_home_raw else (home_dir / ".android")
+    avd_home_raw = source.get("ANDROID_AVD_HOME", "").strip()
+    avd_home = pathlib.Path(avd_home_raw) if avd_home_raw else (user_home / "avd")
+    return user_home, avd_home
+
+
 SDK_ROOT = pathlib.Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or (pathlib.Path.home() / "Android/Sdk"))
+ANDROID_USER_HOME, AVD_HOME = _resolve_avd_paths()
 AVD_NAME = os.environ.get("YAIME_AVD_NAME", "yaime_api35")
 PORT = int(os.environ.get("YAIME_AVD_PORT", "5554"))
 BOOT_TIMEOUT_S = int(os.environ.get("YAIME_AVD_BOOT_TIMEOUT", "150"))
@@ -29,12 +45,18 @@ ADB = str(SDK_ROOT / "platform-tools/adb")
 EMULATOR = str(SDK_ROOT / "emulator/emulator")
 PID_FILE = pathlib.Path(f"/tmp/yaime_avd_{PORT}.pid")
 LOG_FILE = pathlib.Path(f"/tmp/yaime_avd_{PORT}.log")
-SNAPSHOT_DIR = pathlib.Path.home() / f".android/avd/{AVD_NAME}.avd/snapshots/clean-base"
+SNAPSHOT_DIR = AVD_HOME / f"{AVD_NAME}.avd/snapshots/clean-base"
 DEFAULT_LINUX_QT_PLATFORMS = frozenset({"xcb", "vnc", "offscreen", "linuxfb", "minimal"})
 
 
 def _env() -> dict[str, str]:
-    return {**os.environ, "ANDROID_HOME": str(SDK_ROOT), "ANDROID_SDK_ROOT": str(SDK_ROOT)}
+    return {
+        **os.environ,
+        "ANDROID_HOME": str(SDK_ROOT),
+        "ANDROID_SDK_ROOT": str(SDK_ROOT),
+        "ANDROID_USER_HOME": str(ANDROID_USER_HOME),
+        "ANDROID_AVD_HOME": str(AVD_HOME),
+    }
 
 
 def _bundled_qt_platforms(sdk_root: pathlib.Path | None = None) -> frozenset[str]:

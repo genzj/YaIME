@@ -186,3 +186,41 @@ def test_init_snapshot_always_stops_avd_on_failure(monkeypatch: pytest.MonkeyPat
     assert calls[-1] == "stop"
     assert calls.count("stop") == 2
 
+
+def test_resolve_avd_paths_defaults_to_home_dot_android_even_with_xdg(tmp_path: Path) -> None:
+    user_home, avd_home = avd_ctl._resolve_avd_paths(
+        env={"XDG_CONFIG_HOME": str(tmp_path / ".config")},
+        home=tmp_path,
+    )
+    assert user_home == tmp_path / ".android"
+    assert avd_home == tmp_path / ".android" / "avd"
+
+
+def test_resolve_avd_paths_respects_android_user_home_and_avd_home(tmp_path: Path) -> None:
+    custom_user = tmp_path / "custom-android"
+    user_home, avd_home = avd_ctl._resolve_avd_paths(
+        env={"ANDROID_USER_HOME": str(custom_user)},
+        home=tmp_path,
+    )
+    assert user_home == custom_user
+    assert avd_home == custom_user / "avd"
+
+    custom_avd = tmp_path / "custom-avds"
+    user_home2, avd_home2 = avd_ctl._resolve_avd_paths(
+        env={"ANDROID_USER_HOME": str(custom_user), "ANDROID_AVD_HOME": str(custom_avd)},
+        home=tmp_path,
+    )
+    assert user_home2 == custom_user
+    assert avd_home2 == custom_avd
+
+
+def test_env_exports_android_user_home_and_avd_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    custom_user = tmp_path / ".android"
+    custom_avd = custom_user / "avd"
+    monkeypatch.setattr(avd_ctl, "ANDROID_USER_HOME", custom_user)
+    monkeypatch.setattr(avd_ctl, "AVD_HOME", custom_avd)
+
+    env = avd_ctl._env()
+    assert env["ANDROID_USER_HOME"] == str(custom_user)
+    assert env["ANDROID_AVD_HOME"] == str(custom_avd)
+

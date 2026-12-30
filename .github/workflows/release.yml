@@ -259,6 +259,8 @@ jobs:
       contents: read
     env:
       YAIME_AVD_BOOT_TIMEOUT: '300'
+      ANDROID_USER_HOME: /home/runner/.android
+      ANDROID_AVD_HOME: /home/runner/.android/avd
 
     steps:
       - name: Checkout exact release tag (with rime-ice submodule)
