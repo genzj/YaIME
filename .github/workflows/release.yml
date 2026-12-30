@@ -99,6 +99,16 @@ jobs:
       - name: Tier 1 — Verify RIME overlay schemas
         run: python3 scripts/verify_rime_schemas.py
 
+      - name: Set up uv for Python unit tests
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Tier 2 — Run Python E2E helper, AVD controller, footprint & RIME case unit tests
+        run: |
+          uv sync --locked
+          uv run pytest tests/e2e/unit tests/test_avd_ctl.py tests/test_check_footprint.py tests/test_rime_schema_cases.py
+
       - name: Cache prebuilt librime (keyed on lockfile)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -239,9 +249,107 @@ jobs:
             --apk-dir app/build/outputs/apk/release \
             --github-step-summary
 
+  verify-e2e:
+    name: Tier 3 — AVD E2E Tests
+    needs: [verify]
+    if: github.event_name == 'push' || inputs.mode == 'release'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      YAIME_AVD_BOOT_TIMEOUT: '300'
+
+    steps:
+      - name: Checkout exact release tag (with rime-ice submodule)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ needs.verify.outputs.release_tag }}
+          submodules: true
+          fetch-depth: 1
+
+      - name: Enable KVM permissions for Android Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Cache prebuilt librime (keyed on lockfile)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: third_party/fcitx5-prebuilt
+          key: fcitx5-prebuilt-${{ hashFiles('third_party/fcitx5-prebuilt.lock') }}
+
+      - name: Fetch pinned prebuilt librime
+        run: ./scripts/fetch_librime_prebuilt.sh
+
+      - name: Set up JDK 17 for debug APK build
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Ensure pinned Android NDK, CMake, Platform-Tools & Emulator are installed
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;28.0.13004108" \
+            "cmake;3.22.1" \
+            "platform-tools" \
+            "emulator"
+
+      - name: Set up uv for Python E2E runner
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Sync locked Python E2E environment
+        run: uv sync --locked
+
+      - name: Build debug APK (includes ImeTestHarnessActivity)
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Provision Android 15 AVD (yaime_api35) and clean-base snapshot
+        run: ./scripts/avd_setup.sh
+
+      - name: Tier 3 — Run full AVD E2E & visual-loopback suite
+        run: |
+          python3 scripts/avd_ctl.py start
+          uv run yaime-e2e --scenario all --out-dir test-artifacts/release-e2e
+
+      - name: Stop AVD and preserve emulator log
+        if: always()
+        run: |
+          python3 scripts/avd_ctl.py stop || true
+          mkdir -p test-artifacts/release-e2e
+          if [ -f /tmp/yaime_avd_5554.log ]; then
+            cp /tmp/yaime_avd_5554.log test-artifacts/release-e2e/emulator.log
+          fi
+
+      - name: Publish Tier 3 E2E report to Job Summary
+        if: always()
+        run: |
+          if [ -f test-artifacts/release-e2e/report.md ]; then
+            cat test-artifacts/release-e2e/report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Tier 3 AVD E2E Report Missing" >> "$GITHUB_STEP_SUMMARY"
+            echo "The E2E run did not produce \`test-artifacts/release-e2e/report.md\`." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload Tier 3 E2E report, diagnostics & screenshots (14d)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: yaime-tier3-e2e-${{ needs.verify.outputs.release_tag }}
+          path: test-artifacts/release-e2e/
+          retention-days: 14
+          if-no-files-found: warn
+
   build-sign-publish:
     name: Build, Hybrid PQC Sign & Draft Release
-    needs: [verify, verify-flash-usage]
+    needs: [verify, verify-flash-usage, verify-e2e]
     if: github.event_name == 'push' || inputs.mode == 'release'
     runs-on: ubuntu-26.04
     timeout-minutes: 40

@@ -18,11 +18,10 @@ fi
 
 export ANDROID_HOME="$SDK_ROOT"
 export ANDROID_SDK_ROOT="$SDK_ROOT"
+export YAIME_AVD_NAME="$AVD_NAME"
 
 SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
 AVDMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/avdmanager"
-ADB="$SDK_ROOT/platform-tools/adb"
-EMULATOR="$SDK_ROOT/emulator/emulator"
 
 # 1. Install Android cmdline-tools if missing
 if [ ! -x "$SDKMANAGER" ]; then
@@ -76,48 +75,7 @@ fi
 SNAPSHOT_DIR="$AVD_DIR/snapshots/clean-base"
 if [ ! -d "$SNAPSHOT_DIR" ]; then
     echo "[4/5] First headless boot to configure AVD and save 'clean-base' snapshot ..."
-    "$ADB" start-server >/dev/null 2>&1 || true
-    EMU_LOG="/tmp/yaime_avd_setup.log"
-    "$EMULATOR" -avd "$AVD_NAME" \
-        -no-window -no-audio -no-boot-anim \
-        -gpu swiftshader \
-        -no-snapshot-load -no-snapshot-save \
-        -port 5554 >"$EMU_LOG" 2>&1 &
-    EMU_PID=$!
-
-    cleanup_emu() {
-        "$ADB" -s emulator-5554 emu kill >/dev/null 2>&1 || true
-        wait "$EMU_PID" 2>/dev/null || true
-    }
-    trap cleanup_emu EXIT
-
-    echo "Waiting for emulator-5554 to finish booting..."
-    "$ADB" -s emulator-5554 wait-for-device
-    for _ in $(seq 1 120); do
-        BOOT="$("$ADB" -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
-        if [ "$BOOT" = "1" ]; then
-            break
-        fi
-        sleep 1
-    done
-    sleep 3
-
-    # Deterministic test settings: disable animations, stay awake, show IME with hard keyboard
-    "$ADB" -s emulator-5554 shell settings put global window_animation_scale 0
-    "$ADB" -s emulator-5554 shell settings put global transition_animation_scale 0
-    "$ADB" -s emulator-5554 shell settings put global animator_duration_scale 0
-    "$ADB" -s emulator-5554 shell settings put secure show_ime_with_hard_keyboard 1
-    "$ADB" -s emulator-5554 shell settings put system screen_off_timeout 1800000
-    "$ADB" -s emulator-5554 shell svc power stayon true
-    "$ADB" -s emulator-5554 shell wm dismiss-keyguard || true
-    "$ADB" -s emulator-5554 shell input keyevent 82 || true
-    sleep 2
-
-    echo "Saving Quick Boot snapshot 'clean-base' ..."
-    "$ADB" -s emulator-5554 emu avd snapshot save clean-base
-    sleep 2
-    cleanup_emu
-    trap - EXIT
+    python3 "$REPO_ROOT/scripts/avd_ctl.py" init-snapshot
     echo "[4/5] Snapshot 'clean-base' saved."
 else
     echo "[4/5] Snapshot 'clean-base' already exists."
@@ -126,7 +84,11 @@ fi
 # 5. Provision uv-managed Python E2E toolchain (.venv + pytest + editable yaime-e2e)
 if command -v uv >/dev/null 2>&1; then
     echo "[5/5] Syncing uv Python environment in $REPO_ROOT ..."
-    (cd "$REPO_ROOT" && uv sync)
+    if [ -f "$REPO_ROOT/uv.lock" ]; then
+        (cd "$REPO_ROOT" && uv sync --locked)
+    else
+        (cd "$REPO_ROOT" && uv sync)
+    fi
 else
     echo "[5/5] WARNING: 'uv' is not installed; skipping Python E2E venv sync." >&2
     echo "      Install uv (https://docs.astral.sh/uv/getting-started/installation/):" >&2

@@ -23,6 +23,7 @@ import time
 SDK_ROOT = pathlib.Path(os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or (pathlib.Path.home() / "Android/Sdk"))
 AVD_NAME = os.environ.get("YAIME_AVD_NAME", "yaime_api35")
 PORT = int(os.environ.get("YAIME_AVD_PORT", "5554"))
+BOOT_TIMEOUT_S = int(os.environ.get("YAIME_AVD_BOOT_TIMEOUT", "150"))
 SERIAL = f"emulator-{PORT}"
 ADB = str(SDK_ROOT / "platform-tools/adb")
 EMULATOR = str(SDK_ROOT / "emulator/emulator")
@@ -231,7 +232,7 @@ def start_avd(gui: bool = False, cold: bool = False, gpu: str | None = None) -> 
         )
     PID_FILE.write_text(str(proc.pid), encoding="utf-8")
 
-    wait_ready(timeout_s=150, proc=proc)
+    wait_ready(timeout_s=BOOT_TIMEOUT_S, proc=proc)
     print(SERIAL)
     return SERIAL
 
@@ -264,25 +265,27 @@ def init_snapshot() -> None:
     stop_avd()
     print(f"Cold booting {AVD_NAME} to configure deterministic settings and save 'clean-base' snapshot...")
     start_avd(gui=False, cold=True)
-    time.sleep(3.0)
-    settings_cmds = [
-        ("settings", "put", "global", "window_animation_scale", "0"),
-        ("settings", "put", "global", "transition_animation_scale", "0"),
-        ("settings", "put", "global", "animator_duration_scale", "0"),
-        ("settings", "put", "secure", "show_ime_with_hard_keyboard", "1"),
-        ("settings", "put", "system", "screen_off_timeout", "1800000"),
-        ("svc", "power", "stayon", "true"),
-        ("wm", "dismiss-keyguard",),
-        ("input", "keyevent", "82"),
-    ]
-    for cmd in settings_cmds:
-        _adb("shell", *cmd, check=False)
-    time.sleep(2.0)
-    print("Saving Quick Boot snapshot 'clean-base'...")
-    res = _adb("emu", "avd", "snapshot", "save", "clean-base", check=True, timeout=60)
-    print(res.stdout.strip())
-    time.sleep(1.5)
-    stop_avd()
+    try:
+        time.sleep(3.0)
+        settings_cmds = [
+            ("settings", "put", "global", "window_animation_scale", "0"),
+            ("settings", "put", "global", "transition_animation_scale", "0"),
+            ("settings", "put", "global", "animator_duration_scale", "0"),
+            ("settings", "put", "secure", "show_ime_with_hard_keyboard", "1"),
+            ("settings", "put", "system", "screen_off_timeout", "1800000"),
+            ("svc", "power", "stayon", "true"),
+            ("wm", "dismiss-keyguard",),
+            ("input", "keyevent", "82"),
+        ]
+        for cmd in settings_cmds:
+            _adb("shell", *cmd, check=False)
+        time.sleep(2.0)
+        print("Saving Quick Boot snapshot 'clean-base'...")
+        res = _adb("emu", "avd", "snapshot", "save", "clean-base", check=True, timeout=60)
+        print(res.stdout.strip())
+        time.sleep(1.5)
+    finally:
+        stop_avd()
     print("Snapshot 'clean-base' saved successfully.")
 
 

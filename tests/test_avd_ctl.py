@@ -162,3 +162,27 @@ def test_wait_ready_timeout_includes_log_tail(tmp_path: Path, monkeypatch: pytes
         avd_ctl.wait_ready(timeout_s=1, proc=fake_proc)
 
     assert "booting slowly" in str(exc_info.value)
+
+
+def test_init_snapshot_always_stops_avd_on_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+    monkeypatch.setattr(avd_ctl, "stop_avd", lambda: calls.append("stop"))
+    monkeypatch.setattr(avd_ctl, "start_avd", lambda **kwargs: calls.append(f"start:{kwargs}") or "emulator-5554")
+    monkeypatch.setattr(avd_ctl.time, "sleep", lambda _s: None)
+
+    def _fake_adb(*args: str, **_kwargs):
+        if args[:3] == ("emu", "avd", "snapshot"):
+            raise RuntimeError("snapshot save failed")
+        res = mock.Mock()
+        res.stdout = ""
+        return res
+
+    monkeypatch.setattr(avd_ctl, "_adb", _fake_adb)
+
+    with pytest.raises(RuntimeError, match="snapshot save failed"):
+        avd_ctl.init_snapshot()
+
+    assert calls[0] == "stop"
+    assert calls[-1] == "stop"
+    assert calls.count("stop") == 2
+

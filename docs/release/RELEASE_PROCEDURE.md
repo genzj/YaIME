@@ -142,7 +142,7 @@ None of the CI signing keys from `generate_keys_offline.sh` is used for `git tag
    ./scripts/rime_verifier_setup.sh          # ensure Tier 1 Meson/Ninja + librime + tomlplusplus deps
    python3 scripts/verify_rime_schemas.py
    ./gradlew testDebugUnitTest lintRelease
-   uv run pytest tests/e2e/unit tests/test_check_footprint.py tests/test_rime_schema_cases.py
+   uv run pytest tests/e2e/unit tests/test_avd_ctl.py tests/test_check_footprint.py tests/test_rime_schema_cases.py
    # Run AVD E2E + visual loopback suite (yaime-avd-e2e skill; requires `uv sync`)
    python3 scripts/avd_ctl.py start
    uv run yaime-e2e --scenario all
@@ -167,10 +167,12 @@ None of the CI signing keys from `generate_keys_offline.sh` is used for `git tag
    git push origin v0.2.0
    ```
 4. **Approve the GitHub Actions `release` Environment gate**:
-   - Job 1 (`verify`) runs Tier 1 + Tier 2 tests and checks tag == `baseVersionName`.
+   - Job 1 (`verify`) validates tag == `baseVersionName` and runs **Tier 1** (host RIME schema verifier) + **Tier 2** (Python unit tests, JVM unit tests, release compile, and lint).
    - Job 2 (`verify-flash-usage`) builds the universal release APK (enforcing the `>= 5 MiB` build-size gate) and simulates post-deploy RIME flash usage against `scripts/release/footprint-baseline.json` (aborting if total flash usage grows by **`> 10 MiB`**, with a component and file delta breakdown in the logs and Job Summary).
+   - Job 3 (`verify-e2e`, triggered after `verify` on tagged releases only) provisions a KVM-accelerated Android 15 AVD and runs the full **Tier 3** AVD E2E suite (`uv run yaime-e2e --scenario all`), publishing the report to the Job Summary and uploading `yaime-tier3-e2e-<tag>` (report, `logcat`, emulator log, and screenshots) as a workflow artifact.
+   - All three jobs (`verify`, `verify-flash-usage`, and `verify-e2e`) **must pass** before GitHub notifies required reviewers to approve Job 4 (`build-sign-publish`).
    - If either size or flash guardrail aborts, **do not bypass it**: inspect the component delta table, confirm whether the increase is expected, and raise a new commit on `main` either fixing the regression or updating `scripts/release/footprint-baseline.json` (`python3 scripts/release/check_footprint.py --update-baseline ...`).
-   - Review Job 1 & Job 2 outputs, then click **Approve and deploy** on Job 3 (`build-sign-publish`).
+   - Review the `verify`, `verify-flash-usage`, and `verify-e2e` outputs (and optional E2E screenshots), then click **Approve and deploy** on Job 4 (`build-sign-publish`).
 5. **Review & Publish Draft GitHub Release**:
    - Inspect the generated Draft Release on GitHub:
      - `YaIME-v0.2.0-arm64-v8a.apk`
