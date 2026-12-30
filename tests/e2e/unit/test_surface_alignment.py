@@ -1,6 +1,8 @@
 """Host-only unit tests for filtered SurfaceFlinger parsing and epoch-gated surface verification."""
 from __future__ import annotations
 
+import pytest
+
 from yaime_e2e.driver.adb import AdbClient, parse_ime_surface_top
 from yaime_e2e.driver.harness import HarnessClient
 from yaime_e2e.driver.models import HarnessState
@@ -69,3 +71,59 @@ def test_open_harness_checks_surface_once_per_epoch_and_on_explicit_flag(monkeyp
     # Explicit verify_surface=True always verifies
     harness.open_harness(mode="text", clear=True, verify_surface=True)
     assert verify_calls == [0, 1, 1]
+
+
+def test_open_harness_waits_for_launch_and_retries_cold_start_broadcast(monkeypatch) -> None:
+    monkeypatch.setattr("yaime_e2e.driver.harness.time.sleep", lambda _s: None)
+
+    adb = AdbClient()
+    harness = HarnessClient(adb)
+    shell_calls: list[tuple[str, ...]] = []
+    monkeypatch.setattr(adb, "shell", lambda *args, **kwargs: shell_calls.append(args) or "")
+
+    not_visible = HarnessState.from_json(
+        {"imeVisible": False, "imeInsetPx": 0, "screenH": 2400, "navBarInsetPx": 126}
+    )
+    visible = HarnessState.from_json(
+        {"imeVisible": True, "imeInsetPx": 981, "screenH": 2400, "navBarInsetPx": 126}
+    )
+    responses: list[HarnessState | RuntimeError] = [
+        RuntimeError("Could not parse harness broadcast JSON from: 'Broadcast completed: result=0'"),
+        RuntimeError("Could not parse harness broadcast JSON from: 'Broadcast completed: result=0'"),
+        not_visible,
+        visible,
+    ]
+
+    def _fake_query() -> HarnessState:
+        nxt = responses.pop(0)
+        if isinstance(nxt, Exception):
+            raise nxt
+        return nxt
+
+    monkeypatch.setattr(harness, "query_state", _fake_query)
+    monkeypatch.setattr(harness, "verify_or_recover_ime_surface", lambda st, auto_recover=True: st)
+
+    state = harness.open_harness(mode="text", clear=True, wait_ime_s=5.0)
+    assert state is visible
+    assert not responses
+    assert shell_calls[0][:3] == ("am", "start", "-W")
+    show_ime_broadcasts = [c for c in shell_calls if "ACTION_SHOW_IME" in " ".join(c)]
+    assert len(show_ime_broadcasts) == 2
+
+
+def test_open_harness_raises_with_last_error_when_receiver_never_responds(monkeypatch) -> None:
+    monkeypatch.setattr("yaime_e2e.driver.harness.time.sleep", lambda _s: None)
+    ticks = iter([0.0, 0.2, 0.6, 2.0])
+    monkeypatch.setattr("yaime_e2e.driver.harness.time.time", lambda: next(ticks))
+
+    adb = AdbClient()
+    harness = HarnessClient(adb)
+    monkeypatch.setattr(adb, "shell", lambda *args, **kwargs: "")
+    monkeypatch.setattr(
+        harness,
+        "query_state",
+        lambda: (_ for _ in ()).throw(RuntimeError("Broadcast completed: result=0")),
+    )
+
+    with pytest.raises(RuntimeError, match="Failed to query harness state before timeout.*result=0"):
+        harness.open_harness(mode="text", clear=True, wait_ime_s=1.0)
