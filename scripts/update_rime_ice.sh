@@ -26,9 +26,13 @@ else
     echo "Updated rime-ice submodule: $OLD_SHA -> $NEW_SHA"
 fi
 
-if command -v rime_deployer >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+if command -v rime_deployer >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 \
+    && command -v meson >/dev/null 2>&1 && command -v ninja >/dev/null 2>&1; then
     echo "Validating merged Rime-ICE + YaIME schemas on host..."
     python3 "$ROOT_DIR/scripts/verify_rime_schemas.py"
+else
+    echo "WARNING: Skipping host schema verification (missing rime_deployer, python3, meson, or ninja)." >&2
+    echo "         Run './scripts/rime_verifier_setup.sh' to check required dependencies." >&2
 fi
 
 if [ "$OLD_SHA" != "$NEW_SHA" ]; then

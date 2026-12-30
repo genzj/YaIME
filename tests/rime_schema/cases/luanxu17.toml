@@ -1,0 +1,227 @@
+# Baidu Luanxu 17 Pinyin core, overlay extras, Issue #27 Option B, and ranking checks.
+# See .agents/skills/yaime-rime-verifier/SKILL.md for field documentation.
+
+# --- Core Luanxu 17 Pinyin checks (9) ---
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "ztgm"
+expected_text = "中国"
+expected_comment_substr = "zhong guo"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "bl"
+expected_text = "白"
+expected_comment_substr = "bai"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "ql"
+expected_text = "爱"
+expected_comment_substr = "ai"
+note = "zero-initial Q~ + ai(L)"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "qn"
+expected_text = "安"
+expected_comment_substr = "an"
+note = "zero-initial Q~ + an(N)"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "qt"
+expected_text = "二"
+expected_comment_substr = "er"
+note = "zero-initial Q~ + er(T)"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "jd"
+expected_text = "居"
+expected_comment_substr = "ju"
+note = "j + u(D)"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "jx"
+expected_text = "卷"
+expected_comment_substr = "juan"
+note = "j + uan(X)"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "lx"
+expected_text = "绿"
+expected_comment_substr = "lü"
+note = "l + v(X) -> formatted ü"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "hsys"
+expected_text = "拼音"
+expected_comment_substr = "pin yin"
+note = "p(H)+in(S) + y(Y)+in(S)"
+
+# --- YaIME extras overlay: stacked/novelty chars & symbols (16) ---
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "ltltlt"
+expected_text = "龘"
+expected_comment_substr = "long long long"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "ltlt"
+expected_text = "龖"
+expected_comment_substr = "long long"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "lglglg"
+expected_text = "靐"
+expected_comment_substr = "lei lei lei"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "nfnfnf"
+expected_text = "犇"
+expected_comment_substr = "niu niu niu"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "yzyzyz"
+expected_text = "羴"
+expected_comment_substr = "yang yang yang"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "ydydyd"
+expected_text = "鱻"
+expected_comment_substr = "yu yu yu"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "xzxzxz"
+expected_text = "尛"
+expected_comment_substr = "xiao xiao xiao"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "mngwxz"
+expected_text = "尛"
+expected_comment_substr = "san ge xiao"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "mngwlt"
+expected_text = "龘"
+expected_comment_substr = "san ge long"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "lcgwlt"
+expected_text = "龖"
+expected_comment_substr = "liang ge long"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "mjgwsc"
+expected_text = "㵘"
+expected_comment_substr = "si ge shui"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "bdyb"
+expected_text = "嫑"
+expected_comment_substr = "bu yao"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "gtfd"
+expected_text = "巭"
+expected_comment_substr = "gong fu"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "dldl"
+expected_text = "槑"
+expected_comment_substr = "dai dai"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "swsjdd"
+expected_text = "°C"
+expected_comment_substr = "she shi du"
+
+[[candidate]]
+schema = "yaime_luanxu17"
+keys = "jhhb"
+expected_text = "+"
+expected_comment_substr = "jia hao"
+
+# --- Issue #27 Option B: incomplete single/odd keys top candidates (2) ---
+
+[[candidate]]
+label = "issue27 option-b 'd' -> 的"
+schema = "yaime_luanxu17"
+keys = "d"
+expected_text = "的"
+max_rank = 0
+window = 1
+
+[[candidate]]
+label = "issue27 option-b 'wxd' -> 我的"
+schema = "yaime_luanxu17"
+keys = "wxd"
+expected_text = "我的"
+max_rank = 0
+window = 1
+
+# --- Low-weight overlay invariant: base/ext words MUST rank ahead of yaime_extras (5) ---
+
+[[order]]
+schema = "yaime_luanxu17"
+keys = "bdyb"
+expected_before = "不要"
+expected_after = "嫑"
+window = 60
+
+[[order]]
+schema = "yaime_luanxu17"
+keys = "gtfd"
+expected_before = "功夫"
+expected_after = "巭"
+window = 60
+
+[[order]]
+schema = "yaime_luanxu17"
+keys = "dldl"
+expected_before = "呆呆"
+expected_after = "槑"
+window = 60
+
+[[order]]
+schema = "yaime_luanxu17"
+keys = "swsjdd"
+expected_before = "摄氏度"
+expected_after = "°C"
+window = 60
+
+[[order]]
+schema = "yaime_luanxu17"
+keys = "jhhb"
+expected_before = "加号"
+expected_after = "+"
+window = 60
+
+# --- Weight-0 others.dict.yaml descriptive phrase tie check (1) ---
+
+[[top_co_present]]
+schema = "yaime_luanxu17"
+keys = "mngwxz"
+expected_texts = ["三个小", "尛"]
+max_rank = 1
+window = 10

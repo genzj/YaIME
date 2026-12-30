@@ -1,0 +1,11 @@
+# English 9-key T9 checks (2).
+
+[[candidate]]
+schema = "yaime_en_t9"
+keys = "43556"
+expected_text = "hello"
+
+[[candidate]]
+schema = "yaime_en_t9"
+keys = "96753"
+expected_text = "world"

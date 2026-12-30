@@ -1,0 +1,99 @@
+# English 26-key QWERTY checks (16).
+# Covers in-dict, capitalized, ALL-CAPS, abbreviation, and OOV literal candidates.
+# `verify_commit = true` selects the matched candidate and checks commit text & cleared input.
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "android"
+expected_text = "android"
+verify_commit = true
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "Jacky"
+expected_text = "Jacky"
+verify_commit = true
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "jacky"
+expected_text = "jacky"
+verify_commit = true
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "asdfg"
+expected_text = "asdfg"
+verify_commit = true
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "YaIME"
+expected_text = "YaIME"
+verify_commit = true
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "hai"
+expected_text = "hai"
+verify_commit = true
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "hai"
+expected_text = "hail"
+verify_commit = true
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "Jacki"
+expected_text = "Jacki"
+verify_commit = true
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "Jacki"
+expected_text = "Jackie"
+verify_commit = true
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "a"
+expected_text = "a"
+verify_commit = true
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "I"
+expected_text = "I"
+verify_commit = true
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "Hello"
+expected_text = "Hello"
+verify_commit = true
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "The"
+expected_text = "The"
+verify_commit = true
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "WORLD"
+expected_text = "WORLD"
+verify_commit = true
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "JS"
+expected_text = "JavaScript"
+verify_commit = true
+
+[[candidate]]
+schema = "yaime_en_qwerty"
+keys = "iPhone"
+expected_text = "iPhone"
+verify_commit = true

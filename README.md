@@ -215,6 +215,7 @@
 
 - `rime-data/upstream-rime-ice/` — 只读上游 `iDvel/rime-ice` 词库（以 **Git Submodule** 锁定精确版本）。
 - `rime-data/yaime-overlay/` — YaIME 专属 RIME 方案叠加层（`default.custom.yaml`、`yaime_luanxu17.schema.yaml`、`yaime_en_t9.schema.yaml`、`yaime_en_qwerty.schema.yaml`）。
+- `tests/rime_schema/` — 基于 **Meson + Ninja + C++17** 的宿主机 RIME 方案验证器与纯数据驱动 `cases/*.toml` 测试用例。
 - `third_party/fcitx5-prebuilt.lock` — 唯一锁定文件，固定 `fcitx5-android/prebuilt` 预编译 Android 静态 `librime` + `librime-lua` 及底层依赖的提交版本。
 
 #### 本地构建步骤
@@ -236,15 +237,19 @@ git submodule update --init --depth 1
 
 #### 三层自动化测试
 
+> 第一层宿主机 RIME 验证器使用 **Meson + Ninja + C++17 + `tomlplusplus` + `librime`**。运行 `./scripts/rime_verifier_setup.sh` 可检查依赖（传 `--install` 可按发行版自动安装；Arch/CachyOS：`sudo pacman -S --needed meson ninja pkgconf gcc librime tomlplusplus`；Ubuntu/Debian：`sudo apt-get install -y librime-dev librime-bin librime-plugin-lua g++ meson ninja-build pkg-config libtomlplusplus-dev`）。
+>
 > 端到端测试环境由 [`uv`](https://docs.astral.sh/uv/getting-started/installation/) + `pytest` 管理（定义于根目录 `pyproject.toml` 与 `uv.lock`）。首次运行前请安装 `uv`（例如 Arch/CachyOS：`sudo pacman -S uv`；macOS/Linux：`curl -LsSf https://astral.sh/uv/install.sh | sh`）并执行 `uv sync`（`./scripts/avd_setup.sh` 亦会自动执行）。
 
 ```bash
-# 第一层：宿主机 RIME 方案与拼写运算验证（约 5 秒）
-python3 scripts/verify_rime_schemas.py
+# 第一层：宿主机 RIME 方案与拼写运算验证（Meson + Ninja，约 5 秒）
+./scripts/rime_verifier_setup.sh          # 检查宿主机依赖（可选 --install）
+python3 scripts/verify_rime_schemas.py    # 或：meson test -C build/rime-verifier --verbose
+python3 scripts/verify_rime_schemas.py --schema yaime_luanxu17 --filter ztgm  # 定向调试
 
-# 第二层：纯 Kotlin JVM 单元测试 + Python E2E 驱动/工具单元测试（无需 AVD）
+# 第二层：纯 Kotlin JVM 单元测试 + Python 工具/TOML 用例校验单元测试（无需 AVD / librime）
 ./gradlew testDebugUnitTest
-uv run pytest tests/e2e/unit tests/test_check_footprint.py
+uv run pytest tests/e2e/unit tests/test_check_footprint.py tests/test_rime_schema_cases.py
 
 # 第三层：KVM 加速 Android 15 (API 35) AVD 端到端与视觉回归测试
 ./scripts/avd_setup.sh                    # 首次初始化 AVD 快照并同步 uv 环境
@@ -258,6 +263,18 @@ uv run yaime-e2e --scenario luanxu17_uniform,cross_popup_2d --skip-install
 uv run yaime-e2e --tag english --fail-fast --skip-install
 uv run pytest tests/e2e/suites -m "chinese and not slow" -k disambiguation -x --skip-install
 ```
+
+#### 维护 RIME 方案测试用例
+
+所有宿主机 RIME 断言均为纯数据驱动 TOML 文件，位于 `tests/rime_schema/cases/`（`luanxu17.toml`、`luanxu17_regressions.toml`、`en_t9.toml`、`en_qwerty.toml`），新增或修改用例**无需重新编译 C++ 代码**：
+
+- `[[candidate]]` — 候选词查找（可选 `expected_comment_substr`、`max_rank`、`verify_commit = true`）
+- `[[regression]]` — 奇数长度 / 退格切分回归检查（`allowed_leading_syllables`、`required_single_char`）
+- `[[order]]` — 排序优先级断言（`expected_before` 必须排在 `expected_after` 之前）
+- `[[top_co_present]]` — 多候选同时出现在 `max_rank` 内
+- `[[user_dict_delete]]` — 用户词造词、重输可见及 `delete_candidate()` 删除验证
+
+编辑 `.toml` 后运行 `uv run pytest tests/test_rime_schema_cases.py` 与 `python3 scripts/verify_rime_schemas.py` 即可验证。若修改 `tests/rime_schema/src/` 中的 C++ 运行器，请额外运行 `clang-format`、`clang-tidy -p build/rime-verifier` 及 ASan/UBSan 构建（详见 `.agents/skills/yaime-rime-verifier/SKILL.md`）。
 
 ---
 
@@ -407,6 +424,7 @@ Upstream dependencies are strictly separated from YaIME's source code and pinned
 
 - `rime-data/upstream-rime-ice/` — Immutable upstream `iDvel/rime-ice` tracked as a pinned **Git submodule**.
 - `rime-data/yaime-overlay/` — YaIME schema overlays (`default.custom.yaml`, `yaime_luanxu17.schema.yaml`, `yaime_en_t9.schema.yaml`, `yaime_en_qwerty.schema.yaml`).
+- `tests/rime_schema/` — **Meson + Ninja + C++17** host RIME schema verifier and pure data-driven `cases/*.toml` test suites.
 - `third_party/fcitx5-prebuilt.lock` — Single source of truth pinning the exact commit of `fcitx5-android/prebuilt` static Android `librime` + `librime-lua` + dependencies.
 
 #### Reproducible Build
@@ -428,15 +446,19 @@ git submodule update --init --depth 1
 
 #### Three-Tier Testing
 
+> The Tier 1 host RIME verifier is built with **Meson + Ninja + C++17 + `tomlplusplus` + `librime`**. Run `./scripts/rime_verifier_setup.sh` to check prerequisites (`--install` runs your OS package manager; Arch/CachyOS: `sudo pacman -S --needed meson ninja pkgconf gcc librime tomlplusplus`; Ubuntu/Debian: `sudo apt-get install -y librime-dev librime-bin librime-plugin-lua g++ meson ninja-build pkg-config libtomlplusplus-dev`).
+>
 > The AVD E2E suite is managed with [`uv`](https://docs.astral.sh/uv/getting-started/installation/) + `pytest` (`pyproject.toml` & `uv.lock`). Install `uv` once before running E2E tests (e.g., Arch/CachyOS: `sudo pacman -S uv`; macOS/Linux: `curl -LsSf https://astral.sh/uv/install.sh | sh`) and run `uv sync` (also invoked automatically by `./scripts/avd_setup.sh`).
 
 ```bash
-# Tier 1: Host RIME schema & algebra verification (~5s)
-python3 scripts/verify_rime_schemas.py
+# Tier 1: Host RIME schema & algebra verification (Meson + Ninja, ~5s)
+./scripts/rime_verifier_setup.sh          # Check host dependencies (optional --install)
+python3 scripts/verify_rime_schemas.py    # or: meson test -C build/rime-verifier --verbose
+python3 scripts/verify_rime_schemas.py --schema yaime_luanxu17 --filter ztgm  # Targeted run
 
-# Tier 2: Pure-Kotlin JVM unit tests + host-only Python E2E driver/helper unit tests (no AVD needed)
+# Tier 2: Pure-Kotlin JVM unit tests + host-only Python E2E/footprint/TOML-case unit tests
 ./gradlew testDebugUnitTest
-uv run pytest tests/e2e/unit tests/test_check_footprint.py
+uv run pytest tests/e2e/unit tests/test_check_footprint.py tests/test_rime_schema_cases.py
 
 # Tier 3: KVM Android 15 (API 35) AVD E2E + visual-loopback suite
 ./scripts/avd_setup.sh                    # First-time AVD snapshot provisioning + `uv sync`
@@ -450,6 +472,18 @@ uv run yaime-e2e --scenario luanxu17_uniform,cross_popup_2d --skip-install
 uv run yaime-e2e --tag english --fail-fast --skip-install
 uv run pytest tests/e2e/suites -m "chinese and not slow" -k disambiguation -x --skip-install
 ```
+
+#### Maintaining RIME Schema Test Cases
+
+All host RIME assertions live as pure data-driven TOML files under `tests/rime_schema/cases/` (`luanxu17.toml`, `luanxu17_regressions.toml`, `en_t9.toml`, `en_qwerty.toml`), so adding or editing cases **does not require recompiling C++ code**:
+
+- `[[candidate]]` — candidate lookup (optional `expected_comment_substr`, `max_rank`, `verify_commit = true`)
+- `[[regression]]` — odd-length / BackSpace segmentation guard (`allowed_leading_syllables`, `required_single_char`)
+- `[[order]]` — relative ranking assertion (`expected_before` must outrank `expected_after`)
+- `[[top_co_present]]` — all `expected_texts` must appear within `max_rank`
+- `[[user_dict_delete]]` — user phrase creation, retype visibility, and `delete_candidate()` removal
+
+After editing `.toml` files, run `uv run pytest tests/test_rime_schema_cases.py` and `python3 scripts/verify_rime_schemas.py`. If you modify `tests/rime_schema/src/`, also run `clang-format`, `clang-tidy -p build/rime-verifier`, and an ASan/UBSan build (see `.agents/skills/yaime-rime-verifier/SKILL.md`).
 
 #### Bumping Upstream Dependencies
 
