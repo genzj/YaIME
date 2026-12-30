@@ -32,6 +32,7 @@ class HarnessClient:
     ) -> HarnessState:
         args = [
             "am", "start",
+            "-W",
             "--activity-clear-top",
             "-n", HARNESS_COMPONENT,
             "--es", "mode", mode,
@@ -42,19 +43,32 @@ class HarnessClient:
         self._adb.shell("am", "broadcast", "-a", f"{PKG}.debug.ACTION_SHOW_IME", "-p", PKG)
         deadline = time.time() + wait_ime_s
         last_state: Optional[HarnessState] = None
+        last_error: Optional[Exception] = None
+        need_show_ime = False
         should_verify = (
             verify_surface
             if verify_surface is not None
             else (self._verified_surface_epoch != self._adb.surface_epoch)
         )
         while time.time() < deadline:
-            last_state = self.query_state()
+            try:
+                last_state = self.query_state()
+            except RuntimeError as exc:
+                last_error = exc
+                need_show_ime = True
+                time.sleep(0.35)
+                continue
             if last_state.ime_visible and last_state.ime_inset_px > 200:
                 if should_verify:
                     return self.verify_or_recover_ime_surface(last_state, auto_recover=auto_recover_offset)
                 return last_state
+            if need_show_ime:
+                self._adb.shell("am", "broadcast", "-a", f"{PKG}.debug.ACTION_SHOW_IME", "-p", PKG, check=False)
+                need_show_ime = False
             time.sleep(0.35)
         if last_state is None:
+            if last_error is not None:
+                raise RuntimeError(f"Failed to query harness state before timeout: {last_error}") from last_error
             raise RuntimeError("Failed to query harness state")
         return last_state
 
