@@ -4,9 +4,9 @@ Python CLI lifecycle controller for YaIME's Android Virtual Device (yaime_api35)
 
 Usage:
   python3 scripts/avd_ctl.py init-snapshot
-  python3 scripts/avd_ctl.py start [--gui] [--cold]
+  python3 scripts/avd_ctl.py start [--gui] [--cold] [--gpu MODE]
   python3 scripts/avd_ctl.py stop
-  python3 scripts/avd_ctl.py restart [--gui] [--cold]
+  python3 scripts/avd_ctl.py restart [--gui] [--cold] [--gpu MODE]
   python3 scripts/avd_ctl.py status
   python3 scripts/avd_ctl.py screenshot <out.png>
   python3 scripts/avd_ctl.py logcat <out.txt>
@@ -29,10 +29,131 @@ EMULATOR = str(SDK_ROOT / "emulator/emulator")
 PID_FILE = pathlib.Path(f"/tmp/yaime_avd_{PORT}.pid")
 LOG_FILE = pathlib.Path(f"/tmp/yaime_avd_{PORT}.log")
 SNAPSHOT_DIR = pathlib.Path.home() / f".android/avd/{AVD_NAME}.avd/snapshots/clean-base"
+DEFAULT_LINUX_QT_PLATFORMS = frozenset({"xcb", "vnc", "offscreen", "linuxfb", "minimal"})
 
 
-def _env() -> dict:
+def _env() -> dict[str, str]:
     return {**os.environ, "ANDROID_HOME": str(SDK_ROOT), "ANDROID_SDK_ROOT": str(SDK_ROOT)}
+
+
+def _bundled_qt_platforms(sdk_root: pathlib.Path | None = None) -> frozenset[str]:
+    root = SDK_ROOT if sdk_root is None else sdk_root
+    platforms_dir = root / "emulator" / "lib64" / "qt" / "plugins" / "platforms"
+    if not platforms_dir.is_dir():
+        return DEFAULT_LINUX_QT_PLATFORMS
+    plugins: set[str] = set()
+    for entry in platforms_dir.iterdir():
+        name = entry.name
+        if not (name.startswith("libq") and name.endswith(".so")):
+            continue
+        stem = name[len("libq") : -len(".so")]
+        if stem.endswith("AndroidEmu"):
+            stem = stem[: -len("AndroidEmu")]
+        if stem:
+            plugins.add(stem)
+    return frozenset(plugins) if plugins else DEFAULT_LINUX_QT_PLATFORMS
+
+
+def _emulator_env(
+    gui: bool,
+    base_env: dict[str, str] | None = None,
+    platform: str | None = None,
+    sdk_root: pathlib.Path | None = None,
+) -> dict[str, str]:
+    env = dict(_env() if base_env is None else base_env)
+    plat = sys.platform if platform is None else platform
+    if not gui or not plat.startswith("linux"):
+        return env
+
+    available = _bundled_qt_platforms(sdk_root)
+    raw_qpa = env.get("QT_QPA_PLATFORM", "").strip()
+    if raw_qpa:
+        candidates = [tok.strip() for tok in raw_qpa.split(";") if tok.strip()]
+        chosen = next((tok for tok in candidates if tok in available), None)
+        if chosen is None:
+            chosen = "xcb" if "xcb" in available else next(iter(sorted(available)))
+        if chosen != raw_qpa:
+            print(
+                f"Note: QT_QPA_PLATFORM={raw_qpa!r} is not supported by Android Emulator's "
+                f"bundled Qt ({', '.join(sorted(available))}); using QT_QPA_PLATFORM={chosen!r}.",
+                file=sys.stderr,
+            )
+            env["QT_QPA_PLATFORM"] = chosen
+    else:
+        chosen = "xcb" if "xcb" in available else ""
+        if chosen == "xcb" and env.get("WAYLAND_DISPLAY") and "wayland" not in available:
+            env["QT_QPA_PLATFORM"] = "xcb"
+
+    if chosen == "xcb" and not env.get("DISPLAY"):
+        raise RuntimeError(
+            "Cannot start AVD with --gui: DISPLAY is not set. "
+            "Android Emulator's bundled Qt uses X11/XWayland (xcb); ensure DISPLAY is exported "
+            "(for example via XWayland) or omit --gui to run headlessly."
+        )
+    return env
+
+
+def _build_emulator_args(
+    gui: bool = False,
+    cold: bool = False,
+    gpu: str | None = None,
+    has_snapshot: bool | None = None,
+) -> list[str]:
+    use_snapshot = (not cold) and (SNAPSHOT_DIR.exists() if has_snapshot is None else has_snapshot)
+    if gpu is not None:
+        gpu_mode = gpu
+    elif use_snapshot or not gui:
+        # clean-base is recorded with swiftshader; matching its renderer avoids
+        # "Change of GLES renderer detected -> Failed to load snapshot" cold-boot fallbacks.
+        gpu_mode = "swiftshader"
+    else:
+        gpu_mode = "auto"
+
+    args = [EMULATOR, "-avd", AVD_NAME, "-port", str(PORT), "-no-audio", "-no-boot-anim", "-no-snapshot-save"]
+    if not gui:
+        args += ["-no-window"]
+    args += ["-gpu", gpu_mode]
+    if use_snapshot:
+        args += ["-snapshot", "clean-base"]
+    else:
+        args += ["-no-snapshot-load"]
+    return args
+
+
+def _read_log_tail(max_lines: int = 40) -> str:
+    if not LOG_FILE.exists():
+        return "(no emulator log available)"
+    try:
+        lines = LOG_FILE.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as exc:
+        return f"(failed to read {LOG_FILE}: {exc})"
+    if not lines:
+        return "(emulator log is empty)"
+    return "\n".join(lines[-max_lines:])
+
+
+def _cleanup_pid_file(expected_pid: int | None = None) -> None:
+    if not PID_FILE.exists():
+        return
+    if expected_pid is not None:
+        try:
+            if int(PID_FILE.read_text(encoding="utf-8").strip()) != expected_pid:
+                return
+        except (OSError, ValueError):
+            pass
+    PID_FILE.unlink(missing_ok=True)
+
+
+def _ensure_proc_alive(proc: subprocess.Popen | None) -> None:
+    if proc is None:
+        return
+    rc = proc.poll()
+    if rc is not None:
+        _cleanup_pid_file(expected_pid=proc.pid)
+        raise RuntimeError(
+            f"Emulator process (pid={proc.pid}) exited prematurely with code {rc}.\n"
+            f"Recent log ({LOG_FILE}):\n{_read_log_tail()}"
+        )
 
 
 def _adb(*args: str, check: bool = True, timeout: int = 60) -> subprocess.CompletedProcess:
@@ -48,43 +169,69 @@ def is_running() -> bool:
     return False
 
 
-def wait_ready(timeout_s: int = 120) -> None:
-    subprocess.run([ADB, "-s", SERIAL, "wait-for-device"], check=True, timeout=timeout_s, env=_env())
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
-        res = _adb("shell", "getprop", "sys.boot_completed", check=False)
-        if res.stdout.strip() == "1":
+def wait_ready(timeout_s: int = 120, proc: subprocess.Popen | None = None) -> None:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        _ensure_proc_alive(proc)
+        if is_running():
+            break
+        time.sleep(0.5)
+    else:
+        _ensure_proc_alive(proc)
+        raise TimeoutError(
+            f"AVD {SERIAL} did not appear in `adb devices` within {timeout_s}s.\n"
+            f"Recent log ({LOG_FILE}):\n{_read_log_tail()}"
+        )
+
+    while time.monotonic() < deadline:
+        _ensure_proc_alive(proc)
+        remaining = max(1, int(deadline - time.monotonic()))
+        try:
+            res = _adb("shell", "getprop", "sys.boot_completed", check=False, timeout=min(15, remaining))
+        except subprocess.TimeoutExpired:
+            res = None
+        if res is not None and res.stdout.strip() == "1":
             break
         time.sleep(1.0)
     else:
-        raise TimeoutError(f"AVD {SERIAL} did not finish booting within {timeout_s}s")
+        _ensure_proc_alive(proc)
+        raise TimeoutError(
+            f"AVD {SERIAL} did not finish booting within {timeout_s}s.\n"
+            f"Recent log ({LOG_FILE}):\n{_read_log_tail()}"
+        )
+
     time.sleep(2.0)
+    _ensure_proc_alive(proc)
     _adb("shell", "wm", "dismiss-keyguard", check=False)
     _adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1", check=False)
 
 
-def start_avd(gui: bool = False, cold: bool = False) -> str:
+def start_avd(gui: bool = False, cold: bool = False, gpu: str | None = None) -> str:
     subprocess.run([ADB, "start-server"], capture_output=True, check=False, env=_env())
     if is_running():
+        if gui:
+            print(
+                f"Note: {SERIAL} is already running. Use `restart --gui` to relaunch with a GUI window.",
+                file=sys.stderr,
+            )
         print(SERIAL)
         return SERIAL
 
-    args = [EMULATOR, "-avd", AVD_NAME, "-port", str(PORT), "-no-audio", "-no-boot-anim", "-no-snapshot-save"]
-    if gui:
-        args += ["-gpu", "auto"]
-    else:
-        args += ["-no-window", "-gpu", "swiftshader"]
+    emu_env = _emulator_env(gui=gui)
+    args = _build_emulator_args(gui=gui, cold=cold, gpu=gpu)
 
-    if cold or not SNAPSHOT_DIR.exists():
-        args += ["-no-snapshot-load"]
-    else:
-        args += ["-snapshot", "clean-base"]
-
-    log_f = open(LOG_FILE, "wb")
-    proc = subprocess.Popen(args, stdout=log_f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, env=_env())
+    with open(LOG_FILE, "wb") as log_f:
+        proc = subprocess.Popen(
+            args,
+            stdout=log_f,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+            env=emu_env,
+        )
     PID_FILE.write_text(str(proc.pid), encoding="utf-8")
 
-    wait_ready(timeout_s=150)
+    wait_ready(timeout_s=150, proc=proc)
     print(SERIAL)
     return SERIAL
 
@@ -173,10 +320,12 @@ def main() -> int:
     p_start = sub.add_parser("start")
     p_start.add_argument("--gui", action="store_true")
     p_start.add_argument("--cold", action="store_true")
+    p_start.add_argument("--gpu", default=None, help="Override emulator -gpu mode (e.g. swiftshader, auto, host)")
     sub.add_parser("stop")
     p_restart = sub.add_parser("restart")
     p_restart.add_argument("--gui", action="store_true")
     p_restart.add_argument("--cold", action="store_true")
+    p_restart.add_argument("--gpu", default=None, help="Override emulator -gpu mode (e.g. swiftshader, auto, host)")
     sub.add_parser("status")
     p_shot = sub.add_parser("screenshot")
     p_shot.add_argument("out_path")
@@ -184,21 +333,25 @@ def main() -> int:
     p_log.add_argument("out_path")
 
     args = parser.parse_args()
-    if args.cmd == "init-snapshot":
-        init_snapshot()
-    elif args.cmd == "start":
-        start_avd(gui=args.gui, cold=args.cold)
-    elif args.cmd == "stop":
-        stop_avd()
-    elif args.cmd == "restart":
-        stop_avd()
-        start_avd(gui=args.gui, cold=args.cold)
-    elif args.cmd == "status":
-        cmd_status()
-    elif args.cmd == "screenshot":
-        cmd_screenshot(args.out_path)
-    elif args.cmd == "logcat":
-        cmd_logcat(args.out_path)
+    try:
+        if args.cmd == "init-snapshot":
+            init_snapshot()
+        elif args.cmd == "start":
+            start_avd(gui=args.gui, cold=args.cold, gpu=args.gpu)
+        elif args.cmd == "stop":
+            stop_avd()
+        elif args.cmd == "restart":
+            stop_avd()
+            start_avd(gui=args.gui, cold=args.cold, gpu=args.gpu)
+        elif args.cmd == "status":
+            cmd_status()
+        elif args.cmd == "screenshot":
+            cmd_screenshot(args.out_path)
+        elif args.cmd == "logcat":
+            cmd_logcat(args.out_path)
+    except (RuntimeError, TimeoutError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 
