@@ -23,8 +23,8 @@ class EditorInputPolicyTest {
             restarting = false,
             previousSignature = null,
             currentSignature = sig,
-            currentMode = InputMode.LUANXU_17,
-            previousMainMode = InputMode.LUANXU_17,
+            currentMode = InputMode.CHINESE,
+            previousMainMode = InputMode.CHINESE,
             wasAutoSwitchedForEditor = false
         )
 
@@ -47,8 +47,8 @@ class EditorInputPolicyTest {
             restarting = false,
             previousSignature = null,
             currentSignature = sig,
-            currentMode = InputMode.LUANXU_17,
-            previousMainMode = InputMode.LUANXU_17,
+            currentMode = InputMode.CHINESE,
+            previousMainMode = InputMode.CHINESE,
             wasAutoSwitchedForEditor = false
         )
 
@@ -67,7 +67,7 @@ class EditorInputPolicyTest {
         assertFalse(
             EditorInputPolicy.shouldBypassRimeForKey(
                 directCommitEnglish = true,
-                currentMode = InputMode.LUANXU_17,
+                currentMode = InputMode.CHINESE,
                 isEmojiSearchActive = false
             )
         )
@@ -99,8 +99,8 @@ class EditorInputPolicyTest {
             restarting = true,
             previousSignature = sig,
             currentSignature = sig,
-            currentMode = InputMode.LUANXU_17,
-            previousMainMode = InputMode.LUANXU_17,
+            currentMode = InputMode.CHINESE,
+            previousMainMode = InputMode.CHINESE,
             wasAutoSwitchedForEditor = false
         )
 
@@ -123,8 +123,8 @@ class EditorInputPolicyTest {
             restarting = true,
             previousSignature = prevSig,
             currentSignature = newSig,
-            currentMode = InputMode.LUANXU_17,
-            previousMainMode = InputMode.LUANXU_17,
+            currentMode = InputMode.CHINESE,
+            previousMainMode = InputMode.CHINESE,
             wasAutoSwitchedForEditor = false
         )
 
@@ -147,13 +147,13 @@ class EditorInputPolicyTest {
             previousSignature = prevSig,
             currentSignature = newSig,
             currentMode = InputMode.ENGLISH,
-            previousMainMode = InputMode.LUANXU_17,
+            previousMainMode = InputMode.CHINESE,
             wasAutoSwitchedForEditor = true
         )
 
         assertEquals(EditorInputPolicy.EditorKind.URI, transition.kind)
         assertFalse(transition.directCommitEnglish)
-        assertEquals(InputMode.LUANXU_17, transition.targetMode)
+        assertEquals(InputMode.CHINESE, transition.targetMode)
         assertFalse(transition.wasAutoSwitchedForEditor)
     }
 
@@ -170,13 +170,13 @@ class EditorInputPolicyTest {
             previousSignature = prevSig,
             currentSignature = newSig,
             currentMode = InputMode.ENGLISH,
-            previousMainMode = InputMode.LUANXU_17,
+            previousMainMode = InputMode.CHINESE,
             wasAutoSwitchedForEditor = true
         )
 
         assertEquals(EditorInputPolicy.EditorKind.TEXT, transition.kind)
         assertFalse(transition.directCommitEnglish)
-        assertEquals(InputMode.LUANXU_17, transition.targetMode)
+        assertEquals(InputMode.CHINESE, transition.targetMode)
         assertFalse(transition.wasAutoSwitchedForEditor)
     }
 

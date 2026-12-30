@@ -7,7 +7,11 @@ from typing import Any, Dict, Optional, Tuple
 from yaime_e2e.driver.client import AvdImeDriver
 from yaime_e2e.driver.models import HarnessState
 
+# TODO(backlog): Rename existing Luanxu-17-specific E2E test suites/cases once multi-layout
+# Chinese E2E coverage expands; keep LUANXU_17 here so all 39 legacy scenarios stay deterministic.
 BASELINE_PREFS: Dict[str, Any] = {
+    "chinese_mode": "LUANXU_17",
+    "setup_wizard_completed": True,
     "grid_style": "UNIFORM_6COL",
     "finals_hint": True,
     "english_mode": "QWERTY_26",

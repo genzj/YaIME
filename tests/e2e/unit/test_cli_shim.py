@@ -14,10 +14,10 @@ from yaime_e2e.cli import (
 )
 
 
-def test_scenario_catalog_has_all_39_unique_scenarios() -> None:
+def test_scenario_catalog_has_all_40_unique_scenarios() -> None:
     names = [s.name for s in SCENARIO_CATALOG]
-    assert len(names) == 39
-    assert len(set(names)) == 39
+    assert len(names) == 40
+    assert len(set(names)) == 40
     assert set(SCENARIO_MAP.keys()) == set(names)
 
 
@@ -49,7 +49,7 @@ def test_cli_build_pytest_args_specific_and_unknown_scenarios() -> None:
 
 def test_format_scenario_list_mentions_every_scenario() -> None:
     listing = format_scenario_list()
-    assert "39 total" in listing
+    assert "40 total" in listing
     for spec in SCENARIO_CATALOG:
         assert spec.name in listing
 

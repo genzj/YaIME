@@ -342,4 +342,22 @@ class PinyinCandidateFilterTest {
         assertEquals("pao", PinyinCandidateFilter.retainSelectionAcrossEdit(withPrefix, withPrefixBs, "pao"))
         assertNull(PinyinCandidateFilter.retainSelectionAcrossEdit(withPrefix, prefixUndone, "pao"))
     }
+
+    @Test
+    fun fullPinyin26SplitsConfirmedPrefixAndHidesDisambiguationPills() {
+        val state = RimeUiState(
+            isReady = true,
+            activeSchema = RimeSchema.FULL_PINYIN_26,
+            rawInput = "nihaoma",
+            preedit = "你hao ma",
+            realPinyinHint = "你 hao ma",
+            candidates = listOf(RimeCandidate("好吗", "hao ma"), RimeCandidate("好嘛", "hao ma"))
+        )
+        val sel = PinyinCandidateFilter.compute(state, selectedPinyin = null)
+        assertTrue(sel.pinyinOptions.isEmpty())
+        assertNull(sel.selectedPinyin)
+        assertEquals("你", sel.confirmedPrefix)
+        assertEquals("hao ma", sel.displayHint)
+        assertEquals(2, sel.filteredCandidates.size)
+    }
 }

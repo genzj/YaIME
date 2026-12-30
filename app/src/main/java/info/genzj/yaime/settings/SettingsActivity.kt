@@ -37,9 +37,11 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var heightRow: SettingsNavRow
     private lateinit var hapticRow: SettingsNavRow
     private lateinit var generalRow: SettingsNavRow
+    private lateinit var wizardRow: SettingsNavRow
     private lateinit var systemImeRow: SettingsNavRow
     private lateinit var aboutRow: SettingsNavRow
     private lateinit var buildInfoSummary: AppBuildInfo
+    private var hasCheckedAutoWizard: Boolean = false
 
     private val sectionCards = mutableListOf<MaterialCardView>()
     private val sectionTitles = mutableListOf<TextView>()
@@ -98,6 +100,20 @@ class SettingsActivity : AppCompatActivity() {
         selectBtnParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         setupButtons.addView(selectBtn, selectBtnParams)
         setupInner.addView(setupButtons)
+
+        val wizardLaunchBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "启动快速设置向导"
+            setOnClickListener {
+                startActivity(Intent(this@SettingsActivity, SetupWizardActivity::class.java))
+            }
+        }
+        outlinedButtons.add(wizardLaunchBtn)
+        setupInner.addView(
+            wizardLaunchBtn,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(8)
+            }
+        )
 
         // --- 2. Input & Languages ---
         val inputCard = SettingsUiComponents.makeSectionCard(
@@ -168,6 +184,15 @@ class SettingsActivity : AppCompatActivity() {
         val systemCard = SettingsUiComponents.makeSectionCard(
             this, scaffold.content, "系统与关于", sectionCards, sectionTitles, tightContent = true
         )
+        wizardRow = SettingsUiComponents.addNavRow(
+            context = this,
+            parent = systemCard,
+            title = "快速设置向导",
+            summary = "重新选择首选中文布局、外观主题与启用引导",
+            showDivider = true
+        ) {
+            startActivity(Intent(this@SettingsActivity, SetupWizardActivity::class.java))
+        }
         systemImeRow = SettingsUiComponents.addNavRow(
             context = this,
             parent = systemCard,
@@ -188,12 +213,14 @@ class SettingsActivity : AppCompatActivity() {
             startActivity(Intent(this@SettingsActivity, AboutActivity::class.java))
         }
         aboutRow.badgeView?.text = buildInfoSummary.buildBadgeLabel()
+        navRows.add(wizardRow)
         navRows.add(systemImeRow)
         navRows.add(aboutRow)
 
         setContentView(scaffold.rootView)
         refreshStatusAndSummaries()
         applyCurrentTheme()
+        maybeAutoLaunchSetupWizard()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -210,6 +237,23 @@ class SettingsActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         preferences.release()
+    }
+
+    private fun maybeAutoLaunchSetupWizard() {
+        if (hasCheckedAutoWizard) return
+        hasCheckedAutoWizard = true
+        val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        val isEnabled = imm.enabledInputMethodList.any { it.packageName == packageName }
+        val defaultIme = Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD).orEmpty()
+        val isSelected = defaultIme.startsWith("$packageName/")
+        val setupState = SettingsSummaryFormatter.resolveImeSetupState(isEnabled, isSelected)
+        if (SetupWizardController.shouldAutoLaunchWizard(preferences.current().setupWizardCompleted, setupState)) {
+            startActivity(
+                Intent(this, SetupWizardActivity::class.java).apply {
+                    putExtra(SetupWizardActivity.EXTRA_AUTO_LAUNCHED, true)
+                }
+            )
+        }
     }
 
     private fun refreshStatusAndSummaries() {

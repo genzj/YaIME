@@ -1,11 +1,16 @@
 package info.genzj.yaime.keyboard.model
 
 enum class InputMode {
-    LUANXU_17,
+    CHINESE,
     ENGLISH,
     NUMPAD_9,
     SYMBOLS,
     CLIPBOARD
+}
+
+enum class ChineseLayoutMode {
+    FULL_PINYIN_26,
+    LUANXU_17
 }
 
 enum class Luanxu17GridStyle {

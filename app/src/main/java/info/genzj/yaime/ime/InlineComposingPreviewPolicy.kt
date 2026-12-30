@@ -43,9 +43,14 @@ object InlineComposingPreviewPolicy {
         currentMode: InputMode,
         isEnglishQwerty: Boolean,
         shiftState: ShiftState,
-        isEmojiSearchActive: Boolean
+        isEmojiSearchActive: Boolean,
+        isChineseCapsEnglish: Boolean = false
     ): String? {
         if (isEmojiSearchActive || !state.isComposing) return null
+
+        if (isChineseCapsEnglish) {
+            return state.rawInput.uppercase()
+        }
 
         if (isEnglishQwerty) {
             return state.rawInput
@@ -58,7 +63,7 @@ object InlineComposingPreviewPolicy {
             return applyEnglishCasing(base, shiftState)
         }
 
-        if (state.activeSchema == RimeSchema.LUANXU_17) {
+        if (state.activeSchema.isChinese) {
             // Option B: whenever the candidate list is non-empty (including single/odd-key
             // prefix completions like 'd' -> "的" or 'wxd' -> "我的"), preview the top candidate
             // (with any already-confirmed partial prefix prepended).
@@ -88,11 +93,12 @@ object InlineComposingPreviewPolicy {
         currentMode: InputMode,
         isEnglishQwerty: Boolean,
         shiftState: ShiftState,
-        isEmojiSearchActive: Boolean
+        isEmojiSearchActive: Boolean,
+        isChineseCapsEnglish: Boolean = false
     ): AutoCommitPlan? {
         if (isEmojiSearchActive || !state.isComposing) return null
 
-        if (isEnglishQwerty) {
+        if (isEnglishQwerty || isChineseCapsEnglish) {
             return AutoCommitPlan(
                 commitCandidateIndex = null,
                 commitToLearn = false,
@@ -109,7 +115,7 @@ object InlineComposingPreviewPolicy {
             )
         }
 
-        if (state.activeSchema == RimeSchema.LUANXU_17) {
+        if (state.activeSchema.isChinese) {
             val targetIdx = if (selector.selectedPinyin != null) {
                 selector.filteredCandidates.firstOrNull()?.originalIndex
             } else {

@@ -1,5 +1,6 @@
 package info.genzj.yaime.settings
 
+import info.genzj.yaime.keyboard.model.ChineseLayoutMode
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.keyboard.model.EnglishLayoutMode
 import info.genzj.yaime.prefs.ImeSettings
@@ -32,13 +33,16 @@ object SettingsSummaryFormatter {
         ImeSetupState.NOT_ENABLED -> "尚未启用，请先在系统设置中开启 YaIME"
     }
 
-    fun chineseSummary(settings: ImeSettings): String {
-        val style = when (settings.luanxu17GridStyle) {
-            Luanxu17GridStyle.UNIFORM_6COL -> "6列均匀"
-            Luanxu17GridStyle.SPLIT_3X3 -> "左右分离"
+    fun chineseSummary(settings: ImeSettings): String = when (settings.chineseMode) {
+        ChineseLayoutMode.FULL_PINYIN_26 -> "26键全拼 · 简拼纠错 · 中英混输"
+        ChineseLayoutMode.LUANXU_17 -> {
+            val style = when (settings.luanxu17GridStyle) {
+                Luanxu17GridStyle.UNIFORM_6COL -> "6列均匀"
+                Luanxu17GridStyle.SPLIT_3X3 -> "左右分离"
+            }
+            val hint = if (settings.showLuanxuFinalsHint) "显示韵母提示" else "隐藏韵母提示"
+            "百度乱序17拼音 · $style · $hint"
         }
-        val hint = if (settings.showLuanxuFinalsHint) "显示韵母提示" else "隐藏韵母提示"
-        return "百度乱序17拼音 · $style · $hint"
     }
 
     fun englishSummary(settings: ImeSettings): String {

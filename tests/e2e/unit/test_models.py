@@ -18,6 +18,8 @@ def test_harness_state_from_json_defaults() -> None:
     assert st.ime_visible is False
     assert st.screen_w == 1080
     assert st.screen_h == 2400
+    assert st.chinese_mode == "FULL_PINYIN_26"
+    assert st.setup_wizard_completed is False
     assert st.grid_style == "UNIFORM_6COL"
     assert st.english_mode == "QWERTY_26"
     assert st.height_portrait_dp == 268

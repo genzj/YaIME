@@ -142,7 +142,7 @@ class RimeEngine(context: Context) {
         }
         val handled = RimeNative.nativeProcessKey(sessionId, keyCode, mask)
         val committed = RimeNative.nativeGetCommitText(sessionId)
-        val resetHighlight = keyCode == KEY_BACKSPACE && currentSchema == RimeSchema.LUANXU_17
+        val resetHighlight = keyCode == KEY_BACKSPACE && currentSchema.isChinese
         val state = publishSnapshot(resetHighlightAfterBackspace = resetHighlight)
         RimeActionResult(handled = handled, committedText = committed, uiState = state)
     }

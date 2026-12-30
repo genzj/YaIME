@@ -13,6 +13,7 @@
     <string name="general_settings_title">通用与剪贴板</string>
     <string name="about_settings_title">关于与开源许可</string>
     <string name="licenses_title">开源许可与致谢</string>
+    <string name="setup_wizard_title">快速设置向导</string>
 
     <string name="settings_ui_label_language_title">符号与数字键盘标签语言</string>
     <string name="ui_lang_follow_input_layout">跟随输入布局</string>

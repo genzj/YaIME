@@ -91,9 +91,14 @@ def _declared_schemas() -> set[str]:
 
 def test_toml_cases_schema_and_counts() -> None:
     toml_files = sorted(CASES_DIR.glob("*.toml"))
-    assert len(toml_files) >= 4
+    assert len(toml_files) >= 5
     declared_schemas = _declared_schemas()
-    assert declared_schemas == {"yaime_luanxu17", "yaime_en_t9", "yaime_en_qwerty"}
+    assert declared_schemas == {
+        "yaime_pinyin26",
+        "yaime_luanxu17",
+        "yaime_en_t9",
+        "yaime_en_qwerty",
+    }
 
     counts = {k: 0 for k in ALLOWED_TOP_KEYS}
     for path in toml_files:

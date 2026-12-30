@@ -34,6 +34,14 @@ verifier = executable(
   cpp_args: extra_args,
 )
 
+executable(
+  'yaime_rime_bench',
+  files('src/bench_main.cpp'),
+  include_directories: include_directories('src'),
+  dependencies: [rime_dep],
+  cpp_args: extra_args,
+)
+
 repo_root = meson.current_source_dir() / '..' / '..'
 verify_script = repo_root / 'scripts' / 'verify_rime_schemas.py'
 test(

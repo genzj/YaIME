@@ -3,6 +3,7 @@ package info.genzj.yaime.settings
 import info.genzj.yaime.haptics.ClassicHapticDuration
 import info.genzj.yaime.haptics.HapticStrength
 import info.genzj.yaime.haptics.HapticTheme
+import info.genzj.yaime.keyboard.model.ChineseLayoutMode
 import info.genzj.yaime.keyboard.model.EnglishLayoutMode
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.prefs.ImeSettings
@@ -31,8 +32,16 @@ class SettingsSummaryFormatterTest {
 
     @Test
     fun chineseAndEnglishSummariesReflectSettings() {
+        assertEquals(
+            "26键全拼 · 简拼纠错 · 中英混输",
+            SettingsSummaryFormatter.chineseSummary(ImeSettings())
+        )
         val cn = SettingsSummaryFormatter.chineseSummary(
-            ImeSettings(luanxu17GridStyle = Luanxu17GridStyle.SPLIT_3X3, showLuanxuFinalsHint = false)
+            ImeSettings(
+                chineseMode = ChineseLayoutMode.LUANXU_17,
+                luanxu17GridStyle = Luanxu17GridStyle.SPLIT_3X3,
+                showLuanxuFinalsHint = false
+            )
         )
         assertEquals("百度乱序17拼音 · 左右分离 · 隐藏韵母提示", cn)
 

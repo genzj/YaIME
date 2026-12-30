@@ -35,11 +35,11 @@ class RimeAssetManager(private val context: Context) {
         val upstreamRev = versionLines.getOrElse(1) { "unknown" }
 
         val installedStamp = File(sharedDir, ".yaime_version")
-        val buildMarker = File(userDir, "build/yaime_luanxu17.schema.yaml")
+        val allBuilt = REQUIRED_BUILD_ARTIFACTS.all { File(userDir, it).isFile }
         val needsExtract = forceExtract ||
             !installedStamp.exists() ||
             installedStamp.readText().trim() != expectedHash ||
-            !buildMarker.exists()
+            !allBuilt
 
         if (needsExtract) {
             // Clear stale shared data cleanly while keeping user/ userdb intact
@@ -107,7 +107,9 @@ class RimeAssetManager(private val context: Context) {
         private val REQUIRED_BUILD_ARTIFACTS = listOf(
             "build/rime_ice.table.bin",
             "build/melt_eng.table.bin",
-            "build/yaime_luanxu17.schema.yaml"
+            "build/yaime_luanxu17.schema.yaml",
+            "build/yaime_pinyin26.schema.yaml",
+            "build/yaime_pinyin26.prism.bin"
         )
 
         internal fun pruneDeployedDictionarySourcesInternal(sharedDir: File, userDir: File): Boolean {
@@ -119,12 +121,22 @@ class RimeAssetManager(private val context: Context) {
             if (!allBuilt) return false
 
             var removedAny = false
-            listOf("cn_dicts", "en_dicts").forEach { dirName ->
-                val dir = File(sharedDir, dirName)
-                if (dir.exists()) {
-                    if (dir.deleteRecursively()) {
-                        removedAny = true
+            val cnDir = File(sharedDir, "cn_dicts")
+            if (cnDir.exists() && cnDir.deleteRecursively()) {
+                removedAny = true
+            }
+            // Preserve runtime en_dicts/cn_en.txt (stabledb for yaime_pinyin26) while removing raw dict sources
+            val enDir = File(sharedDir, "en_dicts")
+            if (enDir.isDirectory) {
+                enDir.listFiles()
+                    ?.filter { it.isFile && (it.name.endsWith(".dict.yaml") || it.name != "cn_en.txt") }
+                    ?.forEach { file ->
+                        if (file.delete()) {
+                            removedAny = true
+                        }
                     }
+                if (enDir.listFiles()?.isEmpty() == true) {
+                    enDir.delete()
                 }
             }
             sharedDir.listFiles()

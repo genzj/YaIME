@@ -71,7 +71,7 @@ class EnglishAutoCapsPolicyTest {
         assertFalse(
             EnglishAutoCapsPolicy.shouldAutoCapitalize(
                 enabled = true,
-                currentMode = InputMode.LUANXU_17,
+                currentMode = InputMode.CHINESE,
                 directCommitEnglish = false,
                 isEmojiSearchActive = false,
                 isComposing = false,

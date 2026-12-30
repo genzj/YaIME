@@ -11,6 +11,7 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.materialswitch.MaterialSwitch
 import info.genzj.yaime.R
+import info.genzj.yaime.keyboard.model.ChineseLayoutMode
 import info.genzj.yaime.keyboard.model.Luanxu17GridStyle
 import info.genzj.yaime.prefs.ImePreferences
 import info.genzj.yaime.theme.SettingsThemeStyler
@@ -23,6 +24,11 @@ class ChineseSettingsActivity : AppCompatActivity() {
 
     private lateinit var preferences: ImePreferences
     private lateinit var scaffold: SettingsScaffold
+    private lateinit var modeGroup: MaterialButtonToggleGroup
+    private lateinit var btnPinyin26: MaterialButton
+    private lateinit var btnLuanxu17: MaterialButton
+    private lateinit var pinyin26Caption: TextView
+    private lateinit var luanxuOptionsContainer: LinearLayout
     private lateinit var gridGroup: MaterialButtonToggleGroup
     private lateinit var btnUniform: MaterialButton
     private lateinit var btnSplit: MaterialButton
@@ -56,12 +62,54 @@ class ChineseSettingsActivity : AppCompatActivity() {
         )
 
         val activeSchemaLabel = TextView(this).apply {
-            text = "当前方案：百度乱序17拼音"
+            text = "中文输入方案"
             textSize = 13.5f
-            setPadding(0, 0, 0, dp(10))
+            setPadding(0, 0, 0, dp(6))
         }
         secondaryTexts.add(activeSchemaLabel)
         lxCard.addView(activeSchemaLabel)
+
+        modeGroup = MaterialButtonToggleGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+        }
+        btnPinyin26 = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            id = View.generateViewId()
+            text = "26键全拼"
+        }
+        btnLuanxu17 = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            id = View.generateViewId()
+            text = "百度乱序17拼音"
+        }
+        modeGroup.addView(btnPinyin26, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        modeGroup.addView(btnLuanxu17, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        modeGroup.check(
+            if (current.chineseMode == ChineseLayoutMode.FULL_PINYIN_26) btnPinyin26.id else btnLuanxu17.id
+        )
+        modeGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked || isSyncingUi) return@addOnButtonCheckedListener
+            val mode = if (checkedId == btnPinyin26.id) ChineseLayoutMode.FULL_PINYIN_26 else ChineseLayoutMode.LUANXU_17
+            preferences.setChineseMode(mode)
+            updateModeSpecificVisibility(mode)
+        }
+        toggleGroups.add(modeGroup)
+        lxCard.addView(
+            modeGroup,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        )
+
+        pinyin26Caption = TextView(this).apply {
+            text = "支持全拼、超级简拼、v→ü、纠错与中英混输；输入拼音时左下角自动切换为「分词」键，开启大写锁定时进入全大写英文词库模式。"
+            textSize = 13f
+        }
+        secondaryTexts.add(pinyin26Caption)
+        lxCard.addView(pinyin26Caption)
+
+        luanxuOptionsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
 
         val gridLabel = TextView(this).apply {
             text = "键位排布风格"
@@ -69,7 +117,7 @@ class ChineseSettingsActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(6))
         }
         secondaryTexts.add(gridLabel)
-        lxCard.addView(gridLabel)
+        luanxuOptionsContainer.addView(gridLabel)
 
         gridGroup = MaterialButtonToggleGroup(this).apply {
             isSingleSelection = true
@@ -94,7 +142,7 @@ class ChineseSettingsActivity : AppCompatActivity() {
             preferences.setLuanxu17GridStyle(style)
         }
         toggleGroups.add(gridGroup)
-        lxCard.addView(
+        luanxuOptionsContainer.addView(
             gridGroup,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(12)
@@ -111,7 +159,15 @@ class ChineseSettingsActivity : AppCompatActivity() {
             }
         }
         switches.add(finalsSwitch)
-        lxCard.addView(finalsSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        luanxuOptionsContainer.addView(
+            finalsSwitch,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+        lxCard.addView(
+            luanxuOptionsContainer,
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        )
+        updateModeSpecificVisibility(current.chineseMode)
 
         setContentView(scaffold.rootView)
         applyCurrentTheme()
@@ -121,10 +177,18 @@ class ChineseSettingsActivity : AppCompatActivity() {
         super.onResume()
         val s = preferences.current()
         isSyncingUi = true
+        modeGroup.check(if (s.chineseMode == ChineseLayoutMode.FULL_PINYIN_26) btnPinyin26.id else btnLuanxu17.id)
         gridGroup.check(if (s.luanxu17GridStyle == Luanxu17GridStyle.UNIFORM_6COL) btnUniform.id else btnSplit.id)
         finalsSwitch.isChecked = s.showLuanxuFinalsHint
         isSyncingUi = false
+        updateModeSpecificVisibility(s.chineseMode)
         applyCurrentTheme()
+    }
+
+    private fun updateModeSpecificVisibility(mode: ChineseLayoutMode) {
+        val isLuanxu = mode == ChineseLayoutMode.LUANXU_17
+        luanxuOptionsContainer.visibility = if (isLuanxu) View.VISIBLE else View.GONE
+        pinyin26Caption.visibility = if (isLuanxu) View.GONE else View.VISIBLE
     }
 
     override fun onDestroy() {

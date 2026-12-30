@@ -126,10 +126,17 @@ val prepareRimeAssets by tasks.registering {
                 src.copyRecursively(File(targetRimeDir, rel), overwrite = true)
             }
         }
-        // Exclude bulk/optional upstream Chinese dicts not used by YaIME (overlay rime_ice.dict.yaml omits them)
+        // Exclude bulk/optional upstream Chinese dicts and double-pinyin cn_en tables not used by YaIME
         val excludedUpstreamFiles = listOf(
             "cn_dicts/tencent.dict.yaml",
-            "cn_dicts/41448.dict.yaml"
+            "cn_dicts/41448.dict.yaml",
+            "en_dicts/cn_en_abc.txt",
+            "en_dicts/cn_en_double_pinyin.txt",
+            "en_dicts/cn_en_flypy.txt",
+            "en_dicts/cn_en_jiajia.txt",
+            "en_dicts/cn_en_mspy.txt",
+            "en_dicts/cn_en_sogou.txt",
+            "en_dicts/cn_en_ziguang.txt"
         )
         excludedUpstreamFiles.forEach { rel ->
             File(targetRimeDir, rel).delete()

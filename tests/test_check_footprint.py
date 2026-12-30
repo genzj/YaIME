@@ -69,6 +69,8 @@ class CheckFootprintTests(unittest.TestCase):
             (build_dir / "rime_ice.table.bin").write_bytes(b"\x01" * table_size_bytes)
             (build_dir / "melt_eng.table.bin").write_bytes(b"\x02" * 50_000)
             (build_dir / "yaime_luanxu17.schema.yaml").write_text("schema:\n  schema_id: yaime_luanxu17\n")
+            (build_dir / "yaime_pinyin26.schema.yaml").write_text("schema:\n  schema_id: yaime_pinyin26\n")
+            (build_dir / "yaime_pinyin26.prism.bin").write_bytes(b"\x03" * 39_000)
             res = mock.Mock()
             res.returncode = 0
             res.stdout = "deployed"

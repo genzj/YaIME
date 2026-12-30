@@ -43,9 +43,13 @@ data class RimeContextSnapshot(
 }
 
 enum class RimeSchema(val schemaId: String) {
+    FULL_PINYIN_26("yaime_pinyin26"),
     LUANXU_17("yaime_luanxu17"),
     ENGLISH_T9("yaime_en_t9"),
-    ENGLISH_QWERTY("yaime_en_qwerty")
+    ENGLISH_QWERTY("yaime_en_qwerty");
+
+    val isChinese: Boolean
+        get() = this == FULL_PINYIN_26 || this == LUANXU_17
 }
 
 data class RimeUiState(

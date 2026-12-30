@@ -46,6 +46,8 @@ REQUIRED_RIME_BUILD_ARTIFACTS = (
     "build/rime_ice.table.bin",
     "build/melt_eng.table.bin",
     "build/yaime_luanxu17.schema.yaml",
+    "build/yaime_pinyin26.schema.yaml",
+    "build/yaime_pinyin26.prism.bin",
 )
 
 
@@ -244,10 +246,17 @@ def _prune_deployed_dictionary_sources(shared_dir: Path, user_dir: Path) -> None
             "RIME deployment did not produce required build artifacts: " + ", ".join(missing)
         )
 
-    for dir_name in ("cn_dicts", "en_dicts"):
-        target = shared_dir / dir_name
-        if target.exists():
-            shutil.rmtree(target)
+    cn_dir = shared_dir / "cn_dicts"
+    if cn_dir.exists():
+        shutil.rmtree(cn_dir)
+
+    en_dir = shared_dir / "en_dicts"
+    if en_dir.is_dir():
+        for entry in list(en_dir.iterdir()):
+            if entry.is_file() and (entry.name.endswith(".dict.yaml") or entry.name != "cn_en.txt"):
+                entry.unlink()
+        if not any(en_dir.iterdir()):
+            en_dir.rmdir()
 
     for dict_file in shared_dir.glob("*.dict.yaml"):
         if dict_file.is_file():

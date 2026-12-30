@@ -34,7 +34,9 @@ import info.genzj.yaime.keyboard.emoji.EmojiRepository
 import info.genzj.yaime.keyboard.layouts.EnglishLayouts
 import info.genzj.yaime.keyboard.layouts.Luanxu17Layouts
 import info.genzj.yaime.keyboard.layouts.Numpad9Layout
+import info.genzj.yaime.keyboard.layouts.Pinyin26Layout
 import info.genzj.yaime.keyboard.layouts.SymbolCatalog
+import info.genzj.yaime.keyboard.model.ChineseLayoutMode
 import info.genzj.yaime.keyboard.model.EnglishLayoutMode
 import info.genzj.yaime.keyboard.model.InputMode
 import info.genzj.yaime.keyboard.model.KeyAction
@@ -98,8 +100,8 @@ class YaImeService : InputMethodService() {
     private var candidateDeleteOverlay: CandidateDeleteOverlay? = null
     private val candidateBarLoc = IntArray(2)
 
-    private var currentMode: InputMode = InputMode.LUANXU_17
-    private var previousMainMode: InputMode = InputMode.LUANXU_17
+    private var currentMode: InputMode = InputMode.CHINESE
+    private var previousMainMode: InputMode = InputMode.CHINESE
     private var shiftState: ShiftState = ShiftState.LOWER
     private var t9WordCasing: ShiftState = ShiftState.LOWER
     private var isAutoShifted: Boolean = false
@@ -111,7 +113,9 @@ class YaImeService : InputMethodService() {
     private var directCommitEnglish: Boolean = false
     private var wasAutoSwitchedForEditor: Boolean = false
     private var lastEditorSignature: EditorInputPolicy.EditorSignature? = null
-    private var requestedRimeSchema: RimeSchema = RimeSchema.LUANXU_17
+    private var requestedRimeSchema: RimeSchema = RimeSchema.FULL_PINYIN_26
+    private var lastChineseMode: ChineseLayoutMode? = null
+    private var lastRenderedChineseComposingKey: Boolean = false
     private var isCandidateExpanded: Boolean = false
     private var isResizingInline: Boolean = false
     private var isEmojiTabActive: Boolean = false
@@ -760,6 +764,13 @@ class YaImeService : InputMethodService() {
     }
 
     private fun applySettings(settings: ImeSettings) {
+        val chineseModeChanged = lastChineseMode != null && lastChineseMode != settings.chineseMode
+        lastChineseMode = settings.chineseMode
+        if (chineseModeChanged) {
+            shiftState = ShiftState.LOWER
+            isAutoShifted = false
+            selectedPinyinFilter = null
+        }
         hapticController.applySettings(settings)
         applyThemePalette(settings)
         updateDeckHeight(currentConfiguredHeightDp(settings))
@@ -963,6 +974,7 @@ class YaImeService : InputMethodService() {
         }
 
         val isQwertyEn = isEnglishQwertyMode()
+        val isChineseCapsEn = isChineseCapsLockEnglishMode()
         val isT9En = currentMode == InputMode.ENGLISH && !isQwertyEn
         val prevState = currentRimeState
         if (!isEmojiSearchActive && isT9En && action.rawChar in '2'..'9') {
@@ -989,7 +1001,11 @@ class YaImeService : InputMethodService() {
             )
             var committedNow = false
             if (!result.committedText.isNullOrEmpty()) {
-                val out = if (isQwertyEn) result.committedText else applyEnglishCasingIfNeeded(result.committedText)
+                val out = when {
+                    isChineseCapsEn -> result.committedText.uppercase()
+                    isQwertyEn -> result.committedText
+                    else -> applyEnglishCasingIfNeeded(result.committedText)
+                }
                 if (!result.uiState.isComposing) {
                     t9WordCasing = ShiftState.LOWER
                 }
@@ -1005,16 +1021,21 @@ class YaImeService : InputMethodService() {
                 if (!result.uiState.isComposing) {
                     t9WordCasing = ShiftState.LOWER
                 }
+                val rawOut = if (isChineseCapsEn) {
+                    action.rawChar.uppercaseChar().toString()
+                } else {
+                    action.rawChar.toString()
+                }
                 if (isEmojiSearchActive) {
-                    appendEmojiSearchText(action.rawChar.toString())
+                    appendEmojiSearchText(rawOut)
                 } else {
                     composingTracker.onComposingClearedByIme()
-                    currentInputConnection?.commitText(action.rawChar.toString(), 1)
+                    currentInputConnection?.commitText(rawOut, 1)
                 }
                 committedNow = true
                 consumeSingleShift()
-            } else if (isQwertyEn && action.rawChar.isLetter()) {
-                // Single-shift in 26-key English drops back to lowercase immediately after typing one letter
+            } else if ((isQwertyEn || isChinesePinyin26Mode()) && action.rawChar.isLetter()) {
+                // Single-shift in 26-key drops back to lowercase immediately after typing one letter
                 consumeSingleShift()
             }
             syncInputConnectionComposing(result.uiState, committedJustNow = committedNow)
@@ -1106,12 +1127,13 @@ class YaImeService : InputMethodService() {
         }
         if (currentRimeState.isComposing) {
             val state = currentRimeState
-            if (isEnglishQwertyMode()) {
+            val isChineseCapsEn = isChineseCapsLockEnglishMode()
+            if (isEnglishQwertyMode() || isChineseCapsEn) {
                 val token = composingTracker.captureToken()
                 isSpaceCommitInFlight = true
                 serviceScope.launch {
                     try {
-                        val raw = state.rawInput
+                        val raw = if (isChineseCapsEn) state.rawInput.uppercase() else state.rawInput
                         currentRimeState = rimeEngine.clearComposition()
                         if (!composingTracker.isUninterruptedByExternalEvent(token)) return@launch
                         if (raw.isNotEmpty()) {
@@ -1210,7 +1232,8 @@ class YaImeService : InputMethodService() {
         }
         if (currentRimeState.isComposing) {
             selectedPinyinFilter = null
-            val raw = currentRimeState.rawInput
+            val isChineseCapsEn = isChineseCapsLockEnglishMode()
+            val raw = if (isChineseCapsEn) currentRimeState.rawInput.uppercase() else currentRimeState.rawInput
             val token = composingTracker.captureToken()
             serviceScope.launch {
                 rimeEngine.clearComposition()
@@ -1240,7 +1263,25 @@ class YaImeService : InputMethodService() {
         }
     }
 
+    private fun exitChineseCapsLockMode() {
+        shiftState = ShiftState.LOWER
+        isAutoShifted = false
+        lastShiftTapMs = 0L
+        syncRimeSchemaForCurrentMode()
+        refreshKeyboardLayout()
+    }
+
     private fun handleShift() {
+        // Shift/CapsLock can only be turned on or off before Chinese composing (not during)
+        if (isActiveChinesePinyin26Composing()) return
+        if (isChineseCapsLockEnglishMode()) {
+            if (currentRimeState.isComposing) {
+                commitRimeCompositionThen { exitChineseCapsLockMode() }
+            } else {
+                exitChineseCapsLockMode()
+            }
+            return
+        }
         val now = SystemClock.uptimeMillis()
         val isT9En = !isEmojiSearchActive && isEnglishT9Mode()
         if (isAutoShifted && shiftState == ShiftState.SHIFTED) {
@@ -1281,6 +1322,7 @@ class YaImeService : InputMethodService() {
                 isComposing = currentRimeState.isComposing
             )
         }
+        syncRimeSchemaForCurrentMode()
         refreshKeyboardLayout()
         if (isT9En && currentRimeState.isComposing) {
             renderRimeUi(currentRimeState)
@@ -1289,6 +1331,15 @@ class YaImeService : InputMethodService() {
     }
 
     private fun handleToggleCapsLock() {
+        if (isActiveChinesePinyin26Composing()) return
+        if (isChineseCapsLockEnglishMode()) {
+            if (currentRimeState.isComposing) {
+                commitRimeCompositionThen { exitChineseCapsLockMode() }
+            } else {
+                exitChineseCapsLockMode()
+            }
+            return
+        }
         val isT9En = !isEmojiSearchActive && isEnglishT9Mode()
         shiftState = if (shiftState == ShiftState.CAPS_LOCK) ShiftState.LOWER else ShiftState.CAPS_LOCK
         isAutoShifted = false
@@ -1301,6 +1352,7 @@ class YaImeService : InputMethodService() {
                 isComposing = currentRimeState.isComposing
             )
         }
+        syncRimeSchemaForCurrentMode()
         refreshKeyboardLayout()
         if (isT9En && currentRimeState.isComposing) {
             renderRimeUi(currentRimeState)
@@ -1381,7 +1433,7 @@ class YaImeService : InputMethodService() {
 
     private fun toggleChineseEnglish() {
         commitRimeCompositionThen {
-            val next = if (currentMode == InputMode.LUANXU_17) InputMode.ENGLISH else InputMode.LUANXU_17
+            val next = if (currentMode == InputMode.CHINESE) InputMode.ENGLISH else InputMode.CHINESE
             switchToMode(next)
         }
     }
@@ -1393,9 +1445,12 @@ class YaImeService : InputMethodService() {
         if (!preserveAutoSpace) {
             autoSpaceTracker.reset()
         }
-        if (rememberAsMainMode && (mode == InputMode.LUANXU_17 || mode == InputMode.ENGLISH)) {
+        if (rememberAsMainMode && (mode == InputMode.CHINESE || mode == InputMode.ENGLISH)) {
             previousMainMode = mode
             wasAutoSwitchedForEditor = false
+        }
+        if (previousMode != mode && shiftState == ShiftState.CAPS_LOCK && previousMode == InputMode.CHINESE && mode == InputMode.ENGLISH) {
+            shiftState = ShiftState.LOWER
         }
         currentMode = mode
         t9WordCasing = ShiftState.LOWER
@@ -1489,7 +1544,7 @@ class YaImeService : InputMethodService() {
 
     private fun resolveLocalizedContext(forMode: InputMode = currentMode): Context {
         val isEnglishInputLayout = forMode == InputMode.ENGLISH ||
-            (forMode != InputMode.LUANXU_17 && isEnglishMainMode())
+            (forMode != InputMode.CHINESE && isEnglishMainMode())
         return preferences.current().uiLabelLanguage.localizedContext(
             base = this,
             isEnglishInputLayout = isEnglishInputLayout
@@ -1607,8 +1662,8 @@ class YaImeService : InputMethodService() {
         val composingDisplay = when {
             !state.isComposing -> ""
             isQwertyEn -> state.rawInput
-            state.activeSchema == RimeSchema.LUANXU_17 -> {
-                currentSelectorState.composingText.ifEmpty { state.realPinyinHint.ifEmpty { state.rawInput } }
+            state.activeSchema.isChinese -> {
+                state.realPinyinHint.ifEmpty { currentSelectorState.composingText.ifEmpty { state.rawInput } }
             }
             else -> state.commitPreview.ifEmpty { state.realPinyinHint.ifEmpty { state.rawInput } }
         }
@@ -1662,7 +1717,14 @@ class YaImeService : InputMethodService() {
     private fun syncRimeSchemaForCurrentMode() {
         val settings = preferences.current()
         val targetSchema = when (currentMode) {
-            InputMode.LUANXU_17 -> RimeSchema.LUANXU_17
+            InputMode.CHINESE -> when (settings.chineseMode) {
+                ChineseLayoutMode.FULL_PINYIN_26 -> if (isChineseCapsLockEnglishMode()) {
+                    RimeSchema.ENGLISH_QWERTY
+                } else {
+                    RimeSchema.FULL_PINYIN_26
+                }
+                ChineseLayoutMode.LUANXU_17 -> RimeSchema.LUANXU_17
+            }
             InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, currentEditorKind.forceEnglishQwerty)) {
                 RimeSchema.ENGLISH_T9
             } else {
@@ -1682,6 +1744,7 @@ class YaImeService : InputMethodService() {
     private fun selectRimeCandidate(index: Int, trackSpaceCommit: Boolean = false) {
         candidateDeleteOverlay?.dismissToastIfShowing()
         val isQwertyEn = isEnglishQwertyMode()
+        val isChineseCapsEn = isChineseCapsLockEnglishMode()
         val wordCasing = effectiveEnglishCasing()
         selectedPinyinFilter = null
         val token = composingTracker.captureToken()
@@ -1697,10 +1760,11 @@ class YaImeService : InputMethodService() {
                 }
                 var committedNow = false
                 if (!result.committedText.isNullOrEmpty()) {
-                    val out = if (currentMode == InputMode.ENGLISH && !isQwertyEn) {
-                        InlineComposingPreviewPolicy.applyEnglishCasing(result.committedText, wordCasing)
-                    } else {
-                        result.committedText
+                    val out = when {
+                        isChineseCapsEn -> result.committedText.uppercase()
+                        currentMode == InputMode.ENGLISH && !isQwertyEn ->
+                            InlineComposingPreviewPolicy.applyEnglishCasing(result.committedText, wordCasing)
+                        else -> result.committedText
                     }
                     if (!result.uiState.isComposing) {
                         t9WordCasing = ShiftState.LOWER
@@ -1765,8 +1829,9 @@ class YaImeService : InputMethodService() {
             return
         }
         val isQwertyEn = isEnglishQwertyMode()
+        val isChineseCapsEn = isChineseCapsLockEnglishMode()
         val wordCasing = effectiveEnglishCasing()
-        val rawSnapshot = currentRimeState.rawInput
+        val rawSnapshot = if (isChineseCapsEn) currentRimeState.rawInput.uppercase() else currentRimeState.rawInput
         val filteredTarget = if (selectedPinyinFilter != null) {
             currentSelectorState.filteredCandidates.firstOrNull()
         } else {
@@ -1800,7 +1865,7 @@ class YaImeService : InputMethodService() {
 
         serviceScope.launch {
             var directTextAppended = false
-            if (isQwertyEn) {
+            if (isQwertyEn || isChineseCapsEn) {
                 rimeEngine.clearComposition()
                 if (!isEmojiSearchActive && !composingTracker.isUninterruptedByExternalEvent(token)) {
                     return@launch
@@ -1890,7 +1955,8 @@ class YaImeService : InputMethodService() {
             currentMode = currentMode,
             isEnglishQwerty = isEnglishQwertyMode(),
             shiftState = effectiveEnglishCasing(),
-            isEmojiSearchActive = isEmojiSearchActive
+            isEmojiSearchActive = isEmojiSearchActive,
+            isChineseCapsEnglish = isChineseCapsLockEnglishMode()
         )
     }
 
@@ -1955,6 +2021,25 @@ class YaImeService : InputMethodService() {
         }
     }
 
+    private fun isChinesePinyin26Mode(): Boolean {
+        return currentMode == InputMode.CHINESE &&
+            preferences.current().chineseMode == ChineseLayoutMode.FULL_PINYIN_26
+    }
+
+    private fun isChineseCapsLockEnglishMode(): Boolean {
+        return isChinesePinyin26Mode() &&
+            shiftState == ShiftState.CAPS_LOCK &&
+            !isEmojiSearchActive
+    }
+
+    private fun isActiveChinesePinyin26Composing(state: RimeUiState = currentRimeState): Boolean {
+        return isChinesePinyin26Mode() &&
+            !isEmojiSearchActive &&
+            shiftState == ShiftState.LOWER &&
+            state.activeSchema == RimeSchema.FULL_PINYIN_26 &&
+            state.isComposing
+    }
+
     private fun isEnglishQwertyMode(): Boolean {
         return currentMode == InputMode.ENGLISH &&
             (currentEditorKind.forceEnglishQwerty || preferences.current().englishMode == EnglishLayoutMode.QWERTY_26)
@@ -1973,6 +2058,7 @@ class YaImeService : InputMethodService() {
     }
 
     private fun shouldUppercaseEnglishCandidates(): Boolean {
+        if (isChineseCapsLockEnglishMode()) return true
         return EnglishT9CasingPolicy.shouldUppercaseCandidates(
             isEnglishT9 = isEnglishT9Mode(),
             isEmojiSearchActive = isEmojiSearchActive,
@@ -1999,7 +2085,8 @@ class YaImeService : InputMethodService() {
                 currentMode = currentMode,
                 isEnglishQwerty = isEnglishQwertyMode(),
                 shiftState = effectiveEnglishCasing(),
-                isEmojiSearchActive = false
+                isEmojiSearchActive = false,
+                isChineseCapsEnglish = isChineseCapsLockEnglishMode()
             )
             if (preview != null) {
                 composingTracker.onComposingWrittenByIme()
@@ -2016,6 +2103,14 @@ class YaImeService : InputMethodService() {
         currentSelectorState = selector
         val uppercaseCandidates = shouldUppercaseEnglishCandidates()
         candidateBar?.renderRimeState(state, selector, uppercaseCandidates)
+        if (isChinesePinyin26Mode()) {
+            val wantSepKey = isActiveChinesePinyin26Composing(state)
+            if (wantSepKey != lastRenderedChineseComposingKey) {
+                if (autoCapsRefreshGuard.tryRunDeferredLayoutRefresh()) {
+                    refreshKeyboardLayout()
+                }
+            }
+        }
         if (isEmojiSearchActive) {
             refreshEmojiSearchBar(state)
         }
@@ -2096,7 +2191,8 @@ class YaImeService : InputMethodService() {
 
         val badge = when {
             isEmojiSearchActive -> resContext.getString(R.string.badge_emoji_search)
-            currentMode == InputMode.LUANXU_17 -> "拼音"
+            isChineseCapsLockEnglishMode() -> "EN 大写"
+            currentMode == InputMode.CHINESE -> "拼音"
             currentMode == InputMode.ENGLISH -> {
                 val isT9 = EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, currentEditorKind.forceEnglishQwerty)
                 resContext.getString(if (isT9) R.string.badge_en_t9 else R.string.badge_en_qwerty)
@@ -2109,21 +2205,38 @@ class YaImeService : InputMethodService() {
         candidateBar?.setModeBadge(badge)
 
         val layout = when (currentMode) {
-            InputMode.LUANXU_17 -> when (settings.luanxu17GridStyle) {
-                Luanxu17GridStyle.UNIFORM_6COL ->
-                    Luanxu17Layouts.buildUniform6Col(
-                        showFinalsHint = settings.showLuanxuFinalsHint,
+            InputMode.CHINESE -> when (settings.chineseMode) {
+                ChineseLayoutMode.FULL_PINYIN_26 -> {
+                    val showSep = isActiveChinesePinyin26Composing()
+                    lastRenderedChineseComposingKey = showSep
+                    Pinyin26Layout.build(
+                        shiftState = shiftState,
+                        isChineseComposing = showSep,
                         enterLabel = enterLabel,
                         isHeightResizeActive = isResizingInline,
-                        symbolLabel = symbolLabel
+                        symbolLabel = symbolLabel,
+                        spaceLabel = resContext.getString(R.string.key_space)
                     )
-                Luanxu17GridStyle.SPLIT_3X3 ->
-                    Luanxu17Layouts.buildSplit3x3(
-                        showFinalsHint = settings.showLuanxuFinalsHint,
-                        enterLabel = enterLabel,
-                        isHeightResizeActive = isResizingInline,
-                        symbolLabel = symbolLabel
-                    )
+                }
+                ChineseLayoutMode.LUANXU_17 -> {
+                    lastRenderedChineseComposingKey = false
+                    when (settings.luanxu17GridStyle) {
+                        Luanxu17GridStyle.UNIFORM_6COL ->
+                            Luanxu17Layouts.buildUniform6Col(
+                                showFinalsHint = settings.showLuanxuFinalsHint,
+                                enterLabel = enterLabel,
+                                isHeightResizeActive = isResizingInline,
+                                symbolLabel = symbolLabel
+                            )
+                        Luanxu17GridStyle.SPLIT_3X3 ->
+                            Luanxu17Layouts.buildSplit3x3(
+                                showFinalsHint = settings.showLuanxuFinalsHint,
+                                enterLabel = enterLabel,
+                                isHeightResizeActive = isResizingInline,
+                                symbolLabel = symbolLabel
+                            )
+                    }
+                }
             }
             InputMode.ENGLISH -> if (EditorInputPolicy.shouldUseEnglishT9(settings.englishMode, currentEditorKind.forceEnglishQwerty)) {
                 EnglishLayouts.buildT9(

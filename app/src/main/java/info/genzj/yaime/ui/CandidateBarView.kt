@@ -414,7 +414,7 @@ class CandidateBarView @JvmOverloads constructor(
 
         if (state.isComposing) {
             val isLuanxu = state.activeSchema == RimeSchema.LUANXU_17
-            val hasConfirmed = isLuanxu && selectorState.confirmedPrefix.isNotEmpty()
+            val hasConfirmed = state.activeSchema.isChinese && selectorState.confirmedPrefix.isNotEmpty()
             confirmedPrefixText.visibility = if (hasConfirmed) VISIBLE else GONE
             if (hasConfirmed) {
                 confirmedPrefixText.text = selectorState.confirmedPrefix
@@ -423,7 +423,9 @@ class CandidateBarView @JvmOverloads constructor(
             val showPills = selectorState.pinyinOptions.size >= 2
             val trailingHint = if (isLuanxu) selectorState.trailingInitialHint else null
             val tailCompletedText = when {
-                !isLuanxu -> selectorState.displayHint.ifEmpty { state.rawInput }
+                !isLuanxu -> selectorState.displayHint.ifEmpty {
+                    if (hasConfirmed) "" else state.rawInput
+                }
                 showPills -> selectorState.remainingSyllablesAfterLeading.joinToString(" ")
                 else -> selectorState.completedSyllables.joinToString(" ")
                     .ifEmpty {

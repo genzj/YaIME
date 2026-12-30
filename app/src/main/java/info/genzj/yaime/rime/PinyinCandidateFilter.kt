@@ -72,7 +72,28 @@ object PinyinCandidateFilter {
 
     fun compute(state: RimeUiState, selectedPinyin: String?): PinyinSelectorState {
         val allIndexed = state.candidates.mapIndexed { idx, cand -> IndexedCandidate(idx, cand) }
-        if (!state.isComposing || state.activeSchema != RimeSchema.LUANXU_17) {
+        if (!state.isComposing) {
+            return PinyinSelectorState(
+                pinyinOptions = emptyList(),
+                selectedPinyin = null,
+                filteredCandidates = allIndexed,
+                displayHint = state.realPinyinHint
+            )
+        }
+        if (state.activeSchema == RimeSchema.FULL_PINYIN_26) {
+            val (confirmedPrefix, activePinyin) = RealPinyinFormatter.formatFullPinyin26Parts(
+                preedit = state.preedit,
+                rawInput = state.rawInput
+            )
+            return PinyinSelectorState(
+                pinyinOptions = emptyList(),
+                selectedPinyin = null,
+                filteredCandidates = allIndexed,
+                displayHint = activePinyin.ifEmpty { state.realPinyinHint },
+                confirmedPrefix = confirmedPrefix
+            )
+        }
+        if (state.activeSchema != RimeSchema.LUANXU_17) {
             return PinyinSelectorState(
                 pinyinOptions = emptyList(),
                 selectedPinyin = null,
