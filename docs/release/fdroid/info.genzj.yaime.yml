@@ -17,7 +17,7 @@ Builds:
     submodules: true
     sudo:
       - apt-get update
-      - apt-get install -y --no-install-recommends ghc cabal-install cmake ninja-build autoconf automake libtool pkg-config
+      - apt-get install -y --no-install-recommends build-essential ghc cabal-install cmake ninja-build autoconf automake libtool pkg-config
     gradle:
       - yes
     gradleprops:
@@ -44,7 +44,7 @@ Builds:
     submodules: true
     sudo:
       - apt-get update
-      - apt-get install -y --no-install-recommends ghc cabal-install cmake ninja-build autoconf automake libtool pkg-config
+      - apt-get install -y --no-install-recommends build-essential ghc cabal-install cmake ninja-build autoconf automake libtool pkg-config
     gradle:
       - yes
     gradleprops:
@@ -71,7 +71,7 @@ Builds:
     submodules: true
     sudo:
       - apt-get update
-      - apt-get install -y --no-install-recommends ghc cabal-install cmake ninja-build autoconf automake libtool pkg-config
+      - apt-get install -y --no-install-recommends build-essential ghc cabal-install cmake ninja-build autoconf automake libtool pkg-config
     gradle:
       - yes
     gradleprops:

@@ -241,7 +241,7 @@ if [ "$MODE" = "build" ]; then
             -v "$ANDROID_SDK_HOST:/opt/android-sdk:ro" \
             -w /repo \
             "$FDROID_IMAGE" \
-            -c "apt-get update && apt-get install -y --no-install-recommends ghc cabal-install cmake ninja-build autoconf automake libtool pkg-config && FDROID_BIN=\"\$(command -v fdroid || echo /home/vagrant/fdroidserver/fdroid)\" && \"\$FDROID_BIN\" build -v -l --stop '$APP_ID'"
+            -c "apt-get update && apt-get install -y --no-install-recommends build-essential ghc cabal-install cmake ninja-build autoconf automake libtool pkg-config && FDROID_BIN=\"\$(command -v fdroid || echo /home/vagrant/fdroidserver/fdroid)\" && \"\$FDROID_BIN\" build -v -l --stop '$APP_ID'"
     fi
 fi
 

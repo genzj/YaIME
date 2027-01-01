@@ -309,8 +309,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.findByName("release")
+            val releaseSigningConfig = signingConfigs.findByName("release")
                 ?: if (signReleaseWithDebug) signingConfigs.getByName("debug") else null
+            signingConfig = releaseSigningConfig
             ndk {
                 debugSymbolLevel = "SYMBOL_TABLE"
             }
