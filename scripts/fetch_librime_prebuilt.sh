@@ -62,4 +62,14 @@ if [ "$ACTUAL_REF" != "$PINNED_REF" ]; then
     exit 1
 fi
 
+LOCKED_PREBUILDER_REF="$(read_lock_value prebuilder_ref)"
+TOOLCHAIN_JSON="$PREBUILT_DIR/toolchain-versions.json"
+if [ -n "$LOCKED_PREBUILDER_REF" ] && [ -f "$TOOLCHAIN_JSON" ]; then
+    ACTUAL_PREBUILDER_REF="$(awk -F'"' '/"prebuilder"/ { print $4; exit }' "$TOOLCHAIN_JSON")"
+    if [ "$ACTUAL_PREBUILDER_REF" != "$LOCKED_PREBUILDER_REF" ]; then
+        echo "Error: toolchain-versions.json prebuilder ($ACTUAL_PREBUILDER_REF) != $LOCK_FILE prebuilder_ref ($LOCKED_PREBUILDER_REF)" >&2
+        exit 1
+    fi
+fi
+
 echo "Prebuilt librime ready at $PREBUILT_DIR ($ACTUAL_REF)"

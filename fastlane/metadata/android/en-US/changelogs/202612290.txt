@@ -1,0 +1,4 @@
+- Added 26-key Chinese Full Pinyin with mixed English-Chinese input and setup wizard
+- Added 2D four-way cross long-press popup with frosted backdrop and live key preview
+- Added 8 color palettes, 4 tactile haptic profiles, bilingual emoji search, and offline clipboard
+- Added F-Droid source-build and Fastlane metadata support

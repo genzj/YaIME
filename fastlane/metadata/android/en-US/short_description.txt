@@ -1,0 +1,1 @@
+Offline native Android IME powered by RIME (Luanxu 17, Pinyin 26 & English)

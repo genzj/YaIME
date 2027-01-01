@@ -1,3 +1,4 @@
+import com.android.build.api.variant.FilterConfiguration
 import java.security.MessageDigest
 
 plugins {
@@ -58,20 +59,47 @@ fun readLockfileRef(lockFile: File): String = runCatching {
 fun String.escapeForBuildConfig(): String =
     replace("\\", "\\\\").replace("\"", "\\\"")
 
+val defaultVersionName = "1.1.0"
+val defaultVersionCode = 20261229
+
+val abiVersionCodeOffsets = mapOf(
+    "universal" to 0,
+    "armeabi-v7a" to 1,
+    "arm64-v8a" to 2,
+    "x86_64" to 3,
+)
+
 val baseVersionName = (findProperty("yaimeVersionName") as String?)
     ?.trim()
     ?.takeIf { it.isNotEmpty() }
-    ?: "1.1.0"
+    ?: defaultVersionName
 val baseVersionCode = (findProperty("yaimeVersionCode") as String?)
     ?.trim()
     ?.toIntOrNull()
-    ?: 20261229
+    ?: defaultVersionCode
 val isOfficialRelease = (findProperty("yaimeOfficialRelease") as String?)
     ?.equals("true", ignoreCase = true) == true
 val enableAbiSplits = (findProperty("yaimeEnableAbiSplits") as String?)
     ?.equals("true", ignoreCase = true) == true
+val targetAbi = (findProperty("yaimeTargetAbi") as String?)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+if (targetAbi != null && targetAbi !in (abiVersionCodeOffsets.keys - "universal")) {
+    throw GradleException("Unsupported yaimeTargetAbi='$targetAbi'. Expected one of: armeabi-v7a, arm64-v8a, x86_64")
+}
+if (targetAbi != null && enableAbiSplits) {
+    throw GradleException("Cannot combine yaimeTargetAbi='$targetAbi' with yaimeEnableAbiSplits=true")
+}
+val skipFootprintCheck = (findProperty("yaimeSkipFootprintCheck") as String?)
+    ?.equals("true", ignoreCase = true) == true
 val signReleaseWithDebug = (findProperty("yaimeSignReleaseWithDebug") as String?)
     ?.equals("true", ignoreCase = true) == true
+
+val resolvedVersionCode = baseVersionCode * 10 + (targetAbi?.let { abiVersionCodeOffsets.getValue(it) } ?: 0)
+val yaimePrebuiltDir = (findProperty("yaimePrebuiltDir") as String?)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: rootProject.file("third_party/fcitx5-prebuilt").absolutePath
 
 val yaimeGitShaShort = resolveGitHeadSha(rootProject.projectDir)
 val yaimeGitDirty = !isOfficialRelease && isGitWorktreeDirty(rootProject.projectDir)
@@ -83,7 +111,10 @@ val computedVersionName = if (isOfficialRelease) {
     "${baseVersionName}-local+${yaimeGitShaShort.take(7)}$dirtySuffix"
 }
 
-val librimePrebuiltSha = readLockfileRef(rootProject.file("third_party/fcitx5-prebuilt.lock"))
+val librimePrebuiltSha = (findProperty("yaimeLibrimeSourceRef") as String?)
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+    ?: readLockfileRef(rootProject.file("third_party/fcitx5-prebuilt.lock"))
 val rimeIceSha = resolveGitHeadSha(rootProject.file("rime-data/upstream-rime-ice"))
 
 val rimeAssetsDir = layout.buildDirectory.dir("generated/rime-assets")
@@ -212,7 +243,7 @@ android {
         applicationId = "info.genzj.yaime"
         minSdk = 26
         targetSdk = 35
-        versionCode = baseVersionCode
+        versionCode = resolvedVersionCode
         versionName = computedVersionName
 
         buildConfigField("boolean", "IS_OFFICIAL_RELEASE", isOfficialRelease.toString())
@@ -223,7 +254,11 @@ android {
 
         if (!enableAbiSplits) {
             ndk {
-                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+                if (targetAbi != null) {
+                    abiFilters += listOf(targetAbi)
+                } else {
+                    abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+                }
             }
         }
 
@@ -232,7 +267,7 @@ android {
                 cppFlags += listOf("-std=c++17", "-fexceptions", "-frtti")
                 arguments += listOf(
                     "-DANDROID_STL=c++_shared",
-                    "-DYAIME_PREBUILT_DIR=${rootProject.file("third_party/fcitx5-prebuilt").absolutePath}"
+                    "-DYAIME_PREBUILT_DIR=$yaimePrebuiltDir"
                 )
             }
         }
@@ -274,8 +309,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.findByName("release")
+            val releaseSigningConfig = signingConfigs.findByName("release")
                 ?: if (signReleaseWithDebug) signingConfigs.getByName("debug") else null
+            signingConfig = releaseSigningConfig
             ndk {
                 debugSymbolLevel = "SYMBOL_TABLE"
             }
@@ -316,6 +352,20 @@ android {
     }
 }
 
+androidComponents {
+    onVariants { variant ->
+        if (enableAbiSplits) {
+            variant.outputs.forEach { output ->
+                val abiFilter = output.filters.find {
+                    it.filterType == FilterConfiguration.FilterType.ABI
+                }?.identifier
+                val offset = abiVersionCodeOffsets[abiFilter ?: "universal"] ?: 0
+                output.versionCode.set(baseVersionCode * 10 + offset)
+            }
+        }
+    }
+}
+
 tasks.named("preBuild") {
     dependsOn(prepareRimeAssets, prepareLegalAssets)
 }
@@ -328,7 +378,7 @@ val verifyReleaseApkSize by tasks.registering(Exec::class) {
     val apkOutDir = layout.buildDirectory.dir("outputs/apk/release")
 
     onlyIf {
-        tasks.findByName("assembleRelease")?.state?.failure == null
+        !skipFootprintCheck && tasks.findByName("assembleRelease")?.state?.failure == null
     }
 
     workingDir = rootProject.projectDir
@@ -351,7 +401,7 @@ val verifyReleaseBundleSize by tasks.registering(Exec::class) {
     val aabFile = layout.buildDirectory.file("outputs/bundle/release/app-release.aab")
 
     onlyIf {
-        tasks.findByName("bundleRelease")?.state?.failure == null
+        !skipFootprintCheck && tasks.findByName("bundleRelease")?.state?.failure == null
     }
 
     workingDir = rootProject.projectDir
