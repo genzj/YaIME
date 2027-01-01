@@ -60,18 +60,8 @@ if [ "$MODE" = "install" ]; then
         echo "F-Droid verification runtime already available: $RUNTIME"
         exit 0
     fi
-    if command -v pacman >/dev/null 2>&1; then
-        sudo pacman -S --needed podman
-    elif command -v apt-get >/dev/null 2>&1; then
-        sudo apt-get update
-        sudo apt-get install -y podman
-    elif command -v dnf >/dev/null 2>&1; then
-        sudo dnf install -y podman
-    else
-        print_install_hint
-        exit 1
-    fi
-    exit 0
+    print_install_hint
+    exit 1
 fi
 
 RUNTIME="$(detect_runtime)"
@@ -103,15 +93,15 @@ cleanup() {
     if [ ! -d "$WORK_DIR" ]; then
         return 0
     fi
-    if ! rm -rf "$WORK_DIR" 2>/dev/null; then
+    if ! python3 -c 'import shutil, sys; shutil.rmtree(sys.argv[1])' "$WORK_DIR" 2>/dev/null; then
         if [ "$RUNTIME" = "docker" ] || [ "$RUNTIME" = "podman" ]; then
             "$RUNTIME" run --rm \
                 --entrypoint /bin/sh \
                 -v "$WORK_DIR:/repo:Z" \
                 "$FDROID_IMAGE" \
-                -c 'rm -rf /repo/* /repo/.[!.]* /repo/..?*' 2>/dev/null || true
+                -c 'find /repo -mindepth 1 -delete' 2>/dev/null || true
         fi
-        rm -rf "$WORK_DIR" 2>/dev/null || true
+        python3 -c 'import shutil, sys; shutil.rmtree(sys.argv[1], ignore_errors=True)' "$WORK_DIR" 2>/dev/null || true
     fi
 }
 trap cleanup EXIT
