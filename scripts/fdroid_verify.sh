@@ -184,6 +184,9 @@ run_fdroid_cmd() {
             sdk_mount=(-v "$ANDROID_SDK_HOST:/opt/android-sdk:ro")
         fi
         "$RUNTIME" run --rm \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0='*' \
             -v "$WORK_DIR:/repo:Z" \
             -v "$ROOT_DIR:/src:ro" \
             "${sdk_mount[@]}" \
@@ -222,6 +225,9 @@ if [ "$MODE" = "build" ]; then
     else
         "$RUNTIME" run --rm \
             --entrypoint /bin/bash \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0='*' \
             -v "$WORK_DIR:/repo:Z" \
             -v "$ROOT_DIR:/src:ro" \
             -v "$ANDROID_SDK_HOST:/opt/android-sdk:ro" \
