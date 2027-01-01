@@ -99,7 +99,22 @@ if [ ! -f "$RECIPE_SRC" ]; then
 fi
 
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/yaime-fdroid.XXXXXX")"
-trap 'rm -rf "$WORK_DIR"' EXIT
+cleanup() {
+    if [ ! -d "$WORK_DIR" ]; then
+        return 0
+    fi
+    if ! rm -rf "$WORK_DIR" 2>/dev/null; then
+        if [ "$RUNTIME" = "docker" ] || [ "$RUNTIME" = "podman" ]; then
+            "$RUNTIME" run --rm \
+                --entrypoint /bin/sh \
+                -v "$WORK_DIR:/repo:Z" \
+                "$FDROID_IMAGE" \
+                -c 'rm -rf /repo/* /repo/.[!.]* /repo/..?*' 2>/dev/null || true
+        fi
+        rm -rf "$WORK_DIR" 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT
 
 mkdir -p "$WORK_DIR/metadata" "$WORK_DIR/srclibs" "$WORK_DIR/config" "$WORK_DIR/stats" "$WORK_DIR/build/$APP_ID"
 cp "$RECIPE_SRC" "$WORK_DIR/metadata/${APP_ID}.yml"
