@@ -160,31 +160,34 @@ None of the CI signing keys from `generate_keys_offline.sh` is used for `git tag
    > ```
 2. **Bump version & Fastlane changelogs in `app/build.gradle.kts` & `fastlane/`**:
    - Increment `defaultVersionCode` strictly monotonically (e.g., `20261229` → `20261231`). YaIME automatically derives deterministic per-ABI `versionCode`s (`defaultVersionCode * 10 + offset`: `0`=universal/AAB, `1`=`armeabi-v7a`, `2`=`arm64-v8a`, `3`=`x86_64`).
-   - Update `defaultVersionName` (e.g., `"1.1.0"` → `"1.2.0"`).
+   - Set `defaultVersionName` to the initial RC version (e.g., `"1.2.0-rc.1"`).
    - Write concise (`<= 500` chars) release notes in `fastlane/metadata/android/en-US/changelogs/<defaultVersionCode>0.txt` and `fastlane/metadata/android/zh-CN/changelogs/<defaultVersionCode>0.txt`, then run:
      ```bash
      python3 scripts/release/sync_fastlane_changelogs.py
      ```
      to create the per-ABI changelog symlinks (`*1.txt`, `*2.txt`, `*3.txt`).
-   - Commit and push to `main` (wait for `CI` workflow — including `fdroid-check` — to pass).
-3. **Optional QA Prerelease Tag (recommended before public release)**:
-   - Because F-Droid's `checkupdates` bot polls **stable** Git tags (`^v[0-9]+\.[0-9]+\.[0-9]+$`), it strictly ignores prerelease tags like `v1.2.0-rc.1`.
-   - To run offline human QA on real devices before F-Droid picks up the release, temporarily tag `v1.2.0-rc.1` (with `defaultVersionName = "1.2.0-rc.1"`), verify the Draft Prerelease artifacts, and only push the final `v1.2.0` tag after QA signs off.
-4. **Create and push the final signed Git tag**:
-   ```bash
-   git tag -s v1.2.0 -m "Release v1.2.0"
-   git push origin v1.2.0
-   ```
-   This single signed tag on `main` triggers **both** GitHub Actions (`release.yml`) and F-Droid's automatic update bot (`UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$`).
-   *(Only open a `fdroiddata` MR if you bumped `prebuilder_ref` in `third_party/fcitx5-prebuilt.lock` or changed Android NDK/build requirements; normal app releases are picked up by F-Droid automatically.)*
-4. **Approve the GitHub Actions `release` Environment gate**:
-   - Job 1 (`verify`) validates tag == `baseVersionName` and runs **Tier 1** (host RIME schema verifier) + **Tier 2** (Python unit tests, JVM unit tests, release compile, and lint).
+   - **Sign the commit** (`git commit -S`) and push to `main` (wait for `CI` workflow — including `fdroid-check` — to pass). When working with an agent, the agent should stage the changes and ask the human author to sign and commit.
+3. **Mandatory RC Prerelease Tag for Human QA (required once published on F-Droid)**:
+   - Every release **always begins with an RC tag** (e.g., `git tag -s v1.2.0-rc.1 -m "Release v1.2.0-rc.1" && git push origin v1.2.0-rc.1`).
+   - Because F-Droid's `checkupdates` bot polls **stable** Git tags (`^v[0-9]+\.[0-9]+\.[0-9]+$`), it strictly ignores `-rc.N` tags while GitHub Actions builds the Draft Prerelease artifacts for offline human QA.
+   - **If bugs are identified during QA**: fix them on `main`, cut a **new** RC tag (`v1.2.0-rc.2`, etc.), and never release or reuse the old RC tag on a different commit.
+4. **Create and push the final signed release tag**:
+   - Once RC QA signs off, update `defaultVersionName` to the final version (e.g., `"1.2.0"`) in a signed commit (`git commit -S`) on `main`, then tag and push:
+     ```bash
+     git tag -s v1.2.0 -m "Release v1.2.0"
+     git push origin v1.2.0
+     ```
+   - This single signed tag on `main` triggers **both** GitHub Actions (`release.yml`) and F-Droid's automatic update bot (`UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$`).
+   - **If the F-Droid release process encounters a problem after tagging**: fix the issue via a new RC tag (`v1.2.0-rc.N`), verify it, and move (force-tag) the `v1.2.0` release tag to the verified RC commit (`git tag -s -f v1.2.0 ... && git push -f origin v1.2.0`) to keep the same version number.
+   - *(Only open a `fdroiddata` MR if you bumped `prebuilder_ref` in `third_party/fcitx5-prebuilt.lock` or changed Android NDK/build requirements; normal app releases are picked up by F-Droid automatically.)*
+5. **Approve the GitHub Actions `release` Environment gate**:
+   - Job 1 (`verify`) validates tag == `defaultVersionName` and runs **Tier 1** (host RIME schema verifier) + **Tier 2** (Python unit tests, JVM unit tests, release compile, and lint).
    - Job 2 (`verify-flash-usage`) builds the universal release APK (enforcing the `>= 5 MiB` build-size gate) and simulates post-deploy RIME flash usage against `scripts/release/footprint-baseline.json` (aborting if total flash usage grows by **`> 10 MiB`**, with a component and file delta breakdown in the logs and Job Summary).
    - Job 3 (`verify-e2e`, triggered after `verify` on tagged releases only) provisions a KVM-accelerated Android 15 AVD and runs the full **Tier 3** AVD E2E suite (`uv run yaime-e2e --scenario all`), publishing the report to the Job Summary and uploading `yaime-tier3-e2e-<tag>` (report, `logcat`, emulator log, and screenshots) as a workflow artifact.
    - All three jobs (`verify`, `verify-flash-usage`, and `verify-e2e`) **must pass** before GitHub notifies required reviewers to approve Job 4 (`build-sign-publish`).
    - If either size or flash guardrail aborts, **do not bypass it**: inspect the component delta table, confirm whether the increase is expected, and raise a new commit on `main` either fixing the regression or updating `scripts/release/footprint-baseline.json` (`python3 scripts/release/check_footprint.py --update-baseline ...`).
    - Review the `verify`, `verify-flash-usage`, and `verify-e2e` outputs (and optional E2E screenshots), then click **Approve and deploy** on Job 4 (`build-sign-publish`).
-5. **Review & Publish Draft GitHub Release**:
+6. **Review & Publish Draft GitHub Release**:
    - Inspect the generated Draft Release on GitHub:
      - `YaIME-v0.2.0-arm64-v8a.apk`
      - `YaIME-v0.2.0-armeabi-v7a.apk`
@@ -193,7 +196,7 @@ None of the CI signing keys from `generate_keys_offline.sh` is used for `git tag
      - `SHA256SUMS` & `SHA256SUMS.mldsa87.sig`
      - `LICENSE` & `THIRD_PARTY_LICENSES.md`
    - Refine release notes and click **Publish release**.
-6. **Upload to Google Play Console (Semi-Automated)**:
+7. **Upload to Google Play Console (Semi-Automated)**:
    - Download the private workflow artifact `yaime-play-store-v0.2.0` from the GitHub Actions run summary.
    - Verify the `.aab` SHA-256 matches `# Play-Upload-AAB-SHA256` inside the signed `SHA256SUMS`.
    - Upload `YaIME-v0.2.0-play-upload.aab` to **Internal testing** → verify on a test device → promote to **Closed testing / Production**.
