@@ -75,7 +75,7 @@ jobs:
             exit 1
           fi
           VERSION="${BASH_REMATCH[1]}"
-          GRADLE_VER="$(awk '/val baseVersionName/,/\?:/' app/build.gradle.kts | grep -oE '"[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?"' | tr -d '"' | head -n 1)"
+          GRADLE_VER="$(awk -F'"' '/^val defaultVersionName = / { print $2; exit }' app/build.gradle.kts)"
           if [ "$VERSION" != "$GRADLE_VER" ]; then
             echo "Error: Tag version ($VERSION) does not match app/build.gradle.kts baseVersionName ($GRADLE_VER)" >&2
             exit 1

@@ -43,10 +43,10 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Tier 2 — Run Python E2E helper, AVD controller, footprint & RIME case unit tests
+      - name: Tier 2 — Run Python E2E helper, AVD controller, footprint, Fastlane & RIME case unit tests
         run: |
           uv sync --locked
-          uv run pytest tests/e2e/unit tests/test_avd_ctl.py tests/test_check_footprint.py tests/test_rime_schema_cases.py
+          uv run pytest tests/e2e/unit tests/test_avd_ctl.py tests/test_check_footprint.py tests/test_rime_schema_cases.py tests/test_fastlane_metadata.py
 
       - name: Cache prebuilt librime (keyed on lockfile)
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -73,3 +73,66 @@ jobs:
 
       - name: Tier 2 — Run JVM unit tests, release compile, and lint
         run: ./gradlew testDebugUnitTest compileReleaseKotlin lintRelease --no-daemon --stacktrace
+
+  fdroid-check:
+    name: F-Droid Metadata, Scanner & Single-ABI Build Check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository (with rime-ice submodule)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          fetch-depth: 1
+
+      - name: Validate Fastlane changelog symlinks
+        run: python3 scripts/release/sync_fastlane_changelogs.py --check
+
+      - name: Run F-Droid readmeta, lint, and source scanner
+        run: ./scripts/fdroid_verify.sh --lint
+
+      - name: Cache prebuilt librime (keyed on lockfile)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: third_party/fcitx5-prebuilt
+          key: fcitx5-prebuilt-${{ hashFiles('third_party/fcitx5-prebuilt.lock') }}
+
+      - name: Fetch pinned prebuilt librime
+        run: ./scripts/fetch_librime_prebuilt.sh
+
+      - name: Set up JDK 17 for Gradle / AGP 8.9
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Ensure pinned Android NDK & CMake are installed
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;28.0.13004108" \
+            "cmake;3.22.1"
+
+      - name: Verify F-Droid single-ABI Gradle build (arm64-v8a)
+        run: |
+          ./gradlew assembleRelease \
+            -PyaimeOfficialRelease=true \
+            -PyaimeSkipFootprintCheck=true \
+            -PyaimeTargetAbi=arm64-v8a \
+            -PyaimeLibrimeSourceRef=prebuilder:ci-check \
+            --no-daemon --stacktrace
+          APK="app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -f "$APK"
+          AAPT2="$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -n 1)"
+          BADGING="$("$AAPT2" dump badging "$APK")"
+          echo "$BADGING" | grep -E "package:|native-code:"
+          EXPECTED_VER="$(awk -F'"' '/^val defaultVersionName = / { print $2; exit }' app/build.gradle.kts)"
+          EXPECTED_BASE="$(awk -F'=' '/^val defaultVersionCode = / { gsub(/[^0-9]/, "", $2); print $2; exit }' app/build.gradle.kts)"
+          EXPECTED_CODE="$((EXPECTED_BASE * 10 + 2))"
+          echo "$BADGING" | grep -q "versionCode='${EXPECTED_CODE}'"
+          echo "$BADGING" | grep -q "versionName='${EXPECTED_VER}'"
+          echo "$BADGING" | grep -q "native-code: 'arm64-v8a'"

@@ -10,6 +10,7 @@ This runbook covers one-time cryptographic key provisioning, KeePassXC vault bac
 |---|---|---|---|---|
 | **Google Play Store** | `YaIME-vX.Y.Z-play-upload.aab` (manual upload from CI workflow artifact) | **Google Play App Signing** (HSM/KMS) | `yaime-play-upload.p12` (RSA-4096, resettable via Play Console) | Google-managed **APK Sig v3.2 hybrid (ML-DSA-65 + RSA-4096)** on Android 17+ |
 | **GitHub Releases** (Obtainium / IzzyOnDroid) | 4 signed APKs: `arm64-v8a`, `armeabi-v7a`, `x86_64`, `universal` | **Developer-managed** (offline-backed-up in KeePassXC) | `yaime-direct-standalone.p12` + `yaime-direct-hybrid.p12` + v3.2 lineages | **APK Sig v3.2 hybrid (ECDSA P-384 + ML-DSA-65)** on Android 17+, v2/v3 fallback on Android 8–16 |
+| **F-Droid (Main Repo)** | 3 per-ABI source-built APKs (`armeabi-v7a`, `arm64-v8a`, `x86_64`) built automatically from stable `vX.Y.Z` tags | **F-Droid-managed** (built from source via `fcitx5-android-prebuilder` `srclib`) | None (F-Droid buildserver signs with F-Droid key) | F-Droid buildserver verification from pinned source commits |
 | **Release Manifest & Provenance** | `SHA256SUMS` + `SHA256SUMS.mldsa87.sig` + GitHub SLSA attestation | **Developer-managed** (`docs/release/yaime-release-mldsa87.pub.pem`) | `yaime-manifest-mldsa87.enc.pem` | **OpenSSL 3.5+ ML-DSA-87 (FIPS 204)** detached signature |
 | **Git Release Tags (`git tag -s`)** | Signed Git tags (`vX.Y.Z`) | **Personal developer key (strictly local, never in CI)** | SSH `Ed25519` (via KeePassXC SSH Agent) or hardware FIDO2/GPG key | Classical `Ed25519` for GitHub Verified badge + tag/commit SHA co-signed by **ML-DSA-87** in `SHA256SUMS` |
 | **Cold Backup** | KeePassXC `.kdbx` + optional `yaime-keys-master.tar.age` | **Maintainer manual custody** | KeePassXC master key + optional `age -pq` identity | **Argon2id + ChaCha20/AES-256** (128-bit PQ symmetric) + **`age` `mlkem768x25519`** (FIPS 203 + X25519) |
@@ -157,15 +158,25 @@ None of the CI signing keys from `generate_keys_offline.sh` is used for `git tag
    > ```bash
    > gh workflow run release.yml -f mode=flash_usage_only -f ref=main
    > ```
-2. **Bump version in `app/build.gradle.kts`**:
-   - Increment `baseVersionCode` strictly monotonically (e.g., `1` → `2`).
-   - Update `baseVersionName` (e.g., `"0.1.0"` → `"0.2.0"`).
-   - Commit and push to `main` (wait for `CI` workflow to pass).
-3. **Create and push a signed Git tag**:
+2. **Bump version & Fastlane changelogs in `app/build.gradle.kts` & `fastlane/`**:
+   - Increment `defaultVersionCode` strictly monotonically (e.g., `20261229` → `20261231`). YaIME automatically derives deterministic per-ABI `versionCode`s (`defaultVersionCode * 10 + offset`: `0`=universal/AAB, `1`=`armeabi-v7a`, `2`=`arm64-v8a`, `3`=`x86_64`).
+   - Update `defaultVersionName` (e.g., `"1.1.0"` → `"1.2.0"`).
+   - Write concise (`<= 500` chars) release notes in `fastlane/metadata/android/en-US/changelogs/<defaultVersionCode>0.txt` and `fastlane/metadata/android/zh-CN/changelogs/<defaultVersionCode>0.txt`, then run:
+     ```bash
+     python3 scripts/release/sync_fastlane_changelogs.py
+     ```
+     to create the per-ABI changelog symlinks (`*1.txt`, `*2.txt`, `*3.txt`).
+   - Commit and push to `main` (wait for `CI` workflow — including `fdroid-check` — to pass).
+3. **Optional QA Prerelease Tag (recommended before public release)**:
+   - Because F-Droid's `checkupdates` bot polls **stable** Git tags (`^v[0-9]+\.[0-9]+\.[0-9]+$`), it strictly ignores prerelease tags like `v1.2.0-rc.1`.
+   - To run offline human QA on real devices before F-Droid picks up the release, temporarily tag `v1.2.0-rc.1` (with `defaultVersionName = "1.2.0-rc.1"`), verify the Draft Prerelease artifacts, and only push the final `v1.2.0` tag after QA signs off.
+4. **Create and push the final signed Git tag**:
    ```bash
-   git tag -s v0.2.0 -m "Release v0.2.0"
-   git push origin v0.2.0
+   git tag -s v1.2.0 -m "Release v1.2.0"
+   git push origin v1.2.0
    ```
+   This single signed tag on `main` triggers **both** GitHub Actions (`release.yml`) and F-Droid's automatic update bot (`UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$`).
+   *(Only open a `fdroiddata` MR if you bumped `prebuilder_ref` in `third_party/fcitx5-prebuilt.lock` or changed Android NDK/build requirements; normal app releases are picked up by F-Droid automatically.)*
 4. **Approve the GitHub Actions `release` Environment gate**:
    - Job 1 (`verify`) validates tag == `baseVersionName` and runs **Tier 1** (host RIME schema verifier) + **Tier 2** (Python unit tests, JVM unit tests, release compile, and lint).
    - Job 2 (`verify-flash-usage`) builds the universal release APK (enforcing the `>= 5 MiB` build-size gate) and simulates post-deploy RIME flash usage against `scripts/release/footprint-baseline.json` (aborting if total flash usage grows by **`> 10 MiB`**, with a component and file delta breakdown in the logs and Job Summary).
@@ -213,4 +224,15 @@ Deferred from Stage 1 (architecture already compatible):
 - **Huawei AppGallery**: Enable AppGallery Connect App Signing (store-managed key) and provision a dedicated `yaime-appgallery-upload.p12` upload key.
 - **Amazon Appstore**: Store-managed re-signing (upload unsigned/direct APK per Amazon portal rules).
 - **Samsung Galaxy Store / Xiaomi GetApps / OPPO / vivo**: Upload `YaIME-vX.Y.Z-universal.apk` (Channel B Direct-signed). Verify portal ingestion accepts APK Signature Scheme v3.2 block ID `0x70e1c89f`; use `sign_apk_v32.sh --classical-only` only if a legacy store parser rejects unknown block IDs.
-- **F-Droid (Main Repo)**: Source-built by F-Droid build server (or reproducible build matching GitHub Release APK; `dependenciesInfo` is already disabled in `app/build.gradle.kts`).
+
+---
+
+## 6. F-Droid Submission & Maintenance
+
+- Reference recipe: `docs/release/fdroid/info.genzj.yaime.yml` (copied to `metadata/info.genzj.yaime.yml` in a fork of `https://gitlab.com/fdroid/fdroiddata`).
+- Local verification before opening/updating a `fdroiddata` Merge Request:
+  ```bash
+  ./scripts/fdroid_verify.sh --check   # Verify podman/docker/fdroid availability (or --install)
+  ./scripts/fdroid_verify.sh --lint    # Run fdroid readmeta + lint + source scanner
+  ./scripts/fdroid_verify.sh --build   # Run full source build via fcitx5-android-prebuilder
+  ```

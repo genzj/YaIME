@@ -1,0 +1,24 @@
+YaIME (Yet Another IME) is a lightweight, 100% offline, native Android multi-layout keyboard powered by the RIME input engine (librime + librime-lua) and the Rime-ICE dictionary.
+
+Rendered directly with native Android View/Canvas and pure-Kotlin gesture state machines, YaIME delivers sub-frame responsiveness without proprietary SDKs, trackers, or network permissions.
+
+Key Features:
+- Chinese Layouts Powered by RIME & Rime-ICE:
+  * Baidu Luanxu 17 Pinyin (6-column Uniform Grid and Split 3+3 Center-Punctuation Grid) with dual-layer real pinyin hints.
+  * 26-Key Full Pinyin with mixed English-Chinese input and dynamic user-dictionary learning.
+- Unified English Layouts:
+  * 26-Key QWERTY with staggered flick-up digits and flick-down ASCII symbols.
+  * 9-Key T9 predictive English with unified Shift/CapsLock LED glow.
+- 2D Four-Way Cross Long-Press Popup:
+  * Compact four-way cross centered on the pressed key with frosted backdrop focus, live character preview on the anchor key, EN badges for half-width ASCII symbols in Chinese mode, Latin diacritics in English mode, and automatic edge flipping.
+- Drag-Up User Dictionary Deletion:
+  * Drag any learned candidate straight upward from the candidate bar or expanded grid to prune typos immediately from RIME's user dictionary.
+- Bilingual Offline Emoji Picker & Privacy-Aware Clipboard:
+  * 1,700+ emojis from Rime-ICE with Top-10 frequent bar and Chinese/English offline search.
+  * Offline clipboard manager with Quick Paste chip, Pinned tab, configurable expiry TTL, and automatic filtering of Android EXTRA_IS_SENSITIVE passwords/OTPs.
+- 8 Curated Color Themes & 4 Tactile Haptic Profiles:
+  * Default Material, Solarized, Selenized, Gruvbox, Nord, Catppuccin, Tokyo Night, and Rosé Pine (Follow System or Force Dark) with a 3-scene live preview.
+  * Hardware-primitive haptic themes (Crisp Linear, Mechanical Keyboard, Wooden Tap, Classic Single-Pulse) with an interactive try-out pad.
+- Inline Height Resize & Privacy First:
+  * Drag to resize portrait and landscape keyboard heights with a magnetic default detent.
+  * Zero network permissions (VIBRATE is the sole permission in AndroidManifest.xml).
