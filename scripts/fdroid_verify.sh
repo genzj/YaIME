@@ -169,6 +169,11 @@ EOF
 
 ANDROID_SDK_HOST="${ANDROID_HOME:-$HOME/Android/Sdk}"
 
+cat <<'EOF' > "$WORK_DIR/.gitconfig"
+[safe]
+    directory = *
+EOF
+
 cat <<'EOF' > "$WORK_DIR/config.yml"
 sdk_path: /opt/android-sdk
 ndk_paths:
@@ -184,10 +189,9 @@ run_fdroid_cmd() {
             sdk_mount=(-v "$ANDROID_SDK_HOST:/opt/android-sdk:ro")
         fi
         "$RUNTIME" run --rm \
-            -e GIT_CONFIG_COUNT=1 \
-            -e GIT_CONFIG_KEY_0=safe.directory \
-            -e GIT_CONFIG_VALUE_0='*' \
             -v "$WORK_DIR:/repo:Z" \
+            -v "$WORK_DIR/.gitconfig:/root/.gitconfig:ro,Z" \
+            -v "$WORK_DIR/.gitconfig:/home/vagrant/.gitconfig:ro,Z" \
             -v "$ROOT_DIR:/src:ro" \
             "${sdk_mount[@]}" \
             -w /repo \
@@ -225,15 +229,14 @@ if [ "$MODE" = "build" ]; then
     else
         "$RUNTIME" run --rm \
             --entrypoint /bin/bash \
-            -e GIT_CONFIG_COUNT=1 \
-            -e GIT_CONFIG_KEY_0=safe.directory \
-            -e GIT_CONFIG_VALUE_0='*' \
             -v "$WORK_DIR:/repo:Z" \
+            -v "$WORK_DIR/.gitconfig:/root/.gitconfig:ro,Z" \
+            -v "$WORK_DIR/.gitconfig:/home/vagrant/.gitconfig:ro,Z" \
             -v "$ROOT_DIR:/src:ro" \
             -v "$ANDROID_SDK_HOST:/opt/android-sdk:ro" \
             -w /repo \
             "$FDROID_IMAGE" \
-            -c "apt-get update && apt-get install -y --no-install-recommends ghc cabal-install cmake ninja-build autoconf automake libtool pkg-config && fdroid build -v -l --stop '$APP_ID'"
+            -c "apt-get update && apt-get install -y --no-install-recommends ghc cabal-install cmake ninja-build autoconf automake libtool pkg-config && FDROID_BIN=\"\$(command -v fdroid || echo /home/vagrant/fdroidserver/fdroid)\" && \"\$FDROID_BIN\" build -v -l --stop '$APP_ID'"
     fi
 fi
 
