@@ -267,7 +267,8 @@ android {
                 cppFlags += listOf("-std=c++17", "-fexceptions", "-frtti")
                 arguments += listOf(
                     "-DANDROID_STL=c++_shared",
-                    "-DYAIME_PREBUILT_DIR=$yaimePrebuiltDir"
+                    "-DYAIME_PREBUILT_DIR=$yaimePrebuiltDir",
+                    "-DYAIME_DISTRIBUTION_VERSION=$computedVersionName"
                 )
             }
         }

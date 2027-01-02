@@ -47,13 +47,17 @@ jstring StdStringToJString(JNIEnv* env, const char* cstr) {
     return env->NewStringUTF(cstr);
 }
 
+#ifndef YAIME_DISTRIBUTION_VERSION
+#define YAIME_DISTRIBUTION_VERSION "unknown"
+#endif
+
 RimeTraits MakeTraits() {
     RIME_STRUCT(RimeTraits, traits);
     traits.shared_data_dir = g_shared_dir.c_str();
     traits.user_data_dir = g_user_dir.c_str();
     traits.distribution_name = "YaIME";
     traits.distribution_code_name = "yaime";
-    traits.distribution_version = "1.1.0";
+    traits.distribution_version = YAIME_DISTRIBUTION_VERSION;
     traits.app_name = "rime.yaime";
     traits.min_log_level = 1; // WARNING+
     traits.log_dir = g_log_dir.c_str();

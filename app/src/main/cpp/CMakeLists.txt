@@ -32,8 +32,16 @@ yaime_add_static_lib(prebuilt_boost_iostreams boost libboost_iostreams.a)
 yaime_add_static_lib(prebuilt_boost_container boost libboost_container.a)
 yaime_add_static_lib(prebuilt_boost_random boost libboost_random.a)
 
+if(NOT DEFINED YAIME_DISTRIBUTION_VERSION OR YAIME_DISTRIBUTION_VERSION STREQUAL "")
+    set(YAIME_DISTRIBUTION_VERSION "unknown")
+endif()
+
 add_library(yaime_rime SHARED
     yaime_rime_jni.cpp
+)
+
+target_compile_definitions(yaime_rime PRIVATE
+    YAIME_DISTRIBUTION_VERSION="${YAIME_DISTRIBUTION_VERSION}"
 )
 
 target_include_directories(yaime_rime PRIVATE
