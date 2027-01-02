@@ -75,9 +75,10 @@ jobs:
             exit 1
           fi
           VERSION="${BASH_REMATCH[1]}"
+          BASE_VERSION="${VERSION%%-*}"
           GRADLE_VER="$(awk -F'"' '/^val defaultVersionName = / { print $2; exit }' app/build.gradle.kts)"
-          if [ "$VERSION" != "$GRADLE_VER" ]; then
-            echo "Error: Tag version ($VERSION) does not match app/build.gradle.kts baseVersionName ($GRADLE_VER)" >&2
+          if [ "$VERSION" != "$GRADLE_VER" ] && [ "$BASE_VERSION" != "$GRADLE_VER" ]; then
+            echo "Error: Tag version ($VERSION, base $BASE_VERSION) does not match app/build.gradle.kts defaultVersionName ($GRADLE_VER)" >&2
             exit 1
           fi
           IS_PRE="false"
@@ -390,12 +391,14 @@ jobs:
         run: |
           ./gradlew bundleRelease \
             -PyaimeOfficialRelease=true \
+            -PyaimeVersionName=${{ needs.verify.outputs.release_version }} \
             --no-daemon --no-build-cache --stacktrace
 
       - name: Build 4 unsigned release APKs (arm64-v8a, armeabi-v7a, x86_64, universal)
         run: |
           ./gradlew assembleRelease \
             -PyaimeOfficialRelease=true \
+            -PyaimeVersionName=${{ needs.verify.outputs.release_version }} \
             -PyaimeEnableAbiSplits=true \
             --no-daemon --no-build-cache --stacktrace
 

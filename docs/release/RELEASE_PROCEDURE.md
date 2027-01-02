@@ -160,22 +160,22 @@ None of the CI signing keys from `generate_keys_offline.sh` is used for `git tag
    > ```
 2. **Bump version & Fastlane changelogs in `app/build.gradle.kts` & `fastlane/`**:
    - Increment `defaultVersionCode` strictly monotonically (e.g., `20261229` → `20261231`). YaIME automatically derives deterministic per-ABI `versionCode`s (`defaultVersionCode * 10 + offset`: `0`=universal/AAB, `1`=`armeabi-v7a`, `2`=`arm64-v8a`, `3`=`x86_64`).
-   - Set `defaultVersionName` to the initial RC version (e.g., `"1.2.0-rc.1"`).
+   - Set `defaultVersionName` to the target release version (e.g., `"2.0.0"`).
    - Write concise (`<= 500` chars) release notes in `fastlane/metadata/android/en-US/changelogs/<defaultVersionCode>0.txt` and `fastlane/metadata/android/zh-CN/changelogs/<defaultVersionCode>0.txt`, then run:
      ```bash
      python3 scripts/release/sync_fastlane_changelogs.py
      ```
      to create the per-ABI changelog symlinks (`*1.txt`, `*2.txt`, `*3.txt`).
-   - **Sign the commit** (`git commit -S`) and push to `main` (wait for `CI` workflow — including `fdroid-check` — to pass). When working with an agent, the agent should stage the changes and ask the human author to sign and commit.
+   - **Sign the commit** (`git commit -S`) and push to `main` (via PR; wait for `CI` workflow — including `fdroid-check` — to pass). When working with an agent, the agent should stage the changes and ask the human author to sign and commit.
 3. **Mandatory RC Prerelease Tag for Human QA (required once published on F-Droid)**:
-   - Every release **always begins with an RC tag** (e.g., `git tag -s v1.2.0-rc.1 -m "Release v1.2.0-rc.1" && git push origin v1.2.0-rc.1`).
-   - Because F-Droid's `checkupdates` bot polls **stable** Git tags (`^v[0-9]+\.[0-9]+\.[0-9]+$`), it strictly ignores `-rc.N` tags while GitHub Actions builds the Draft Prerelease artifacts for offline human QA.
-   - **If bugs are identified during QA**: fix them on `main`, cut a **new** RC tag (`v1.2.0-rc.2`, etc.), and never release or reuse the old RC tag on a different commit.
+   - Every release **always begins with an RC tag** on that `main` commit (e.g., `git tag -s v2.0.0-rc1 -m "Release v2.0.0-rc1" && git push origin v2.0.0-rc1`). `release.yml` validates the tag's base SemVer (`2.0.0`) against `defaultVersionName` and embeds the full prerelease version (`2.0.0-rc1`) into the built RC APK/AAB via `-PyaimeVersionName`.
+   - Because F-Droid's `checkupdates` bot polls **stable** Git tags (`^v[0-9]+\.[0-9]+\.[0-9]+$`), it strictly ignores `-rc*` tags while GitHub Actions builds the Draft Prerelease artifacts for offline human QA.
+   - **If bugs are identified during QA**: fix them on `main`, cut a **new** RC tag (`v2.0.0-rc2`, etc.), and never release or reuse the old RC tag on a different commit.
 4. **Create and push the final signed release tag**:
-   - Once RC QA signs off, update `defaultVersionName` to the final version (e.g., `"1.2.0"`) in a signed commit (`git commit -S`) on `main`, then tag and push:
+   - Once RC QA signs off, tag the exact same verified `main` commit with the final release tag and push:
      ```bash
-     git tag -s v1.2.0 -m "Release v1.2.0"
-     git push origin v1.2.0
+     git tag -s v2.0.0 -m "Release v2.0.0"
+     git push origin v2.0.0
      ```
    - This single signed tag on `main` triggers **both** GitHub Actions (`release.yml`) and F-Droid's automatic update bot (`UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$`).
    - **If the F-Droid release process encounters a problem after tagging**: fix the issue via a new RC tag (`v1.2.0-rc.N`), verify it, and move (force-tag) the `v1.2.0` release tag to the verified RC commit (`git tag -s -f v1.2.0 ... && git push -f origin v1.2.0`) to keep the same version number.
