@@ -59,8 +59,8 @@ fun readLockfileRef(lockFile: File): String = runCatching {
 fun String.escapeForBuildConfig(): String =
     replace("\\", "\\\\").replace("\"", "\\\"")
 
-val defaultVersionName = "1.1.0"
-val defaultVersionCode = 20261229
+val defaultVersionName = "2.0.0"
+val defaultVersionCode = 20270102
 
 val abiVersionCodeOffsets = mapOf(
     "universal" to 0,
