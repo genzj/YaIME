@@ -1,0 +1,3 @@
+- Added 26-key Chinese Full Pinyin layout with mixed English-Chinese input
+- Added first-run Setup Wizard for enabling and configuring YaIME
+- Added F-Droid source-build support, per-ABI version codes, and Fastlane store metadata
